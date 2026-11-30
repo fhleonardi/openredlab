@@ -1307,6 +1307,13 @@ var Motor = (function () {
     return tocados;
   }
 
+  // En una pregunta ARP viajan dos tramas, la del que pregunta y la respuesta: los conmutadores del
+  // camino aprenden las dos MAC.
+  function aprenderDelArp(estado, idPregunta, ifPregunta, respondio, registrar) {
+    aprenderEnConmutadores(estado, idPregunta, ifPregunta.id, ifPregunta.mac, registrar);
+    aprenderEnConmutadores(estado, respondio.dispositivo.id, respondio.interfaz.id, respondio.interfaz.mac, registrar);
+  }
+
   /* ---------------- Dominios de colisión y de broadcast ----------------
    * Unión de conjuntos sobre los enlaces. Colisión: comparten el medio los
    * enlaces de un mismo hub y los de una misma celda inalámbrica (un puerto
@@ -2572,6 +2579,7 @@ var Motor = (function () {
         actualIp = ifOtra.ip;
         return { cruzo: true };
       }
+      aprenderDelArp(estado, otra.id, ifOtra, resp[0], registrar);
       anotarTrama(otra.id, ifOtra, resp[0].dispositivo.id, resp[0].interfaz, ttl);
       saltos.push({ dispositivo: resp[0].dispositivo.id, interfaz: resp[0].interfaz.id });
       actualId = resp[0].dispositivo.id;
@@ -2952,6 +2960,7 @@ var Motor = (function () {
           };
         }
         agregarArp(estado, actualId, gw, respGw[0].interfaz.mac, registrar);
+        aprenderDelArp(estado, actualId, actualIface, respGw[0], registrar);
         agregarPaso("Averiguar la dirección MAC de la puerta de enlace (ARP)",
           nom(actualId) + " pregunta en su red quién tiene " + gw + ", y " + nom(respGw[0].dispositivo.id) +
           " responde con su dirección MAC.", true, 2);
@@ -3165,6 +3174,7 @@ var Motor = (function () {
         siguienteIp = vecinos[0].interfaz.ip;
         agregarArp(estado, router.id, ruta.siguienteSalto, vecinos[0].interfaz.mac, registrar);
         agregarArp(estado, vecinos[0].dispositivo.id, egreso.ip, egreso.mac, registrar);
+        aprenderDelArp(estado, router.id, egreso, vecinos[0], registrar);
       }
       // La respuesta de un servidor publicado: el router que redirigió el
       // pedido le devuelve el origen público (IP y puerto), haga o no NAT.
@@ -6667,6 +6677,26 @@ var Motor = (function () {
       ping(conHub, "p1", "192.168.5.13");
       comparar("tabla MAC: el hub sigue sin aprender", [tablaMac(conHub, "sw2"), puertos(conHub, "sw1", ["p1", "p3"])],
         [[], ["fa0/1", "fa0/8"]]);
+      // También al salir de la red: la pregunta por la puerta de enlace y por el siguiente router.
+      var ruteada = crearEstado(fabTopo(
+        [fabPc("p1", "192.168.1.11", 24, "192.168.1.1"), fabSwitch("sw1"), fabSwitch("sw2"), fabPc("p2", "192.168.3.12", 24, "192.168.3.1"),
+          fabRouter("r1", [{ id: "g0/0", ip: "192.168.1.1" }, { id: "g0/1", ip: "192.168.2.1" }],
+            [{ destino: "192.168.3.0", prefijo: 24, siguienteSalto: "192.168.2.2" }]),
+          fabRouter("r2", [{ id: "g0/0", ip: "192.168.2.2" }, { id: "g0/1", ip: "192.168.3.1" }],
+            [{ destino: "192.168.1.0", prefijo: 24, siguienteSalto: "192.168.2.1" }])],
+        [fabEnlace("l1", "p1", "eth0", "sw1", "fa0/1"), fabEnlace("l2", "r1", "g0/0", "sw1", "fa0/2"),
+          fabEnlace("l3", "r1", "g0/1", "sw2", "fa0/3"), fabEnlace("l4", "r2", "g0/0", "sw2", "fa0/4"),
+          fabEnlace("l5", "r2", "g0/1", "p2", "eth0")]));
+      function puerto(idSw, idDev, idIf) {
+        var mac = buscarInterfaz(buscarDispositivo(ruteada, idDev), idIf).mac;
+        var fila = tablaMac(ruteada, idSw).filter(function (x) { return x.mac === mac; })[0];
+        return fila ? fila.puerto : null;
+      }
+      comparar("tabla MAC: el ping ruteado llega", ping(ruteada, "p1", "192.168.3.12").exito, true);
+      comparar("tabla MAC: el switch de la PC aprende a la PC y a su puerta de enlace",
+        [puerto("sw1", "p1", "eth0"), puerto("sw1", "r1", "g0/0")], ["fa0/1", "fa0/2"]);
+      comparar("tabla MAC: el switch entre routers aprende a los dos",
+        [puerto("sw2", "r1", "g0/1"), puerto("sw2", "r2", "g0/0")], ["fa0/3", "fa0/4"]);
     })();
 
     return { total: total, pasadas: pasadas, fallos: fallos };
