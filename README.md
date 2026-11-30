@@ -17,7 +17,8 @@ No hace falta instalar nada: es un único archivo HTML, sin dependencias y sin c
 
 ## Qué podés hacer
 
-- **Armar la red** con PC, servidores, routers, firewalls, switches, cámaras, dispositivos IoT, puntos de acceso y una nube Internet, unidos por cables de cobre, fibra o enlaces inalámbricos.
+- **Armar la red** con PC, servidores, routers, firewalls, switches, cámaras, dispositivos IoT, puntos de acceso, equipos de fibra (OLT, splitter y ONT) y una nube Internet, unidos por cables de cobre, fibra o enlaces inalámbricos.
+- **Llevar fibra hasta el hogar (GPON):** la OLT del proveedor, un splitter óptico 1:8 o 1:32 y una ONT por casa. El recorrido explica la subida por turnos y la bajada en difusión, la animación muestra las copias y cada cable tiene su longitud: si el presupuesto óptico (28 dB) no alcanza, el diagnóstico dice cuántos dB faltan (D37). El ejemplo *Barrio con GPON* viene armado.
 - **Elegir el equipo como en la realidad:** un router estándar (g0/0, fib0…) o tipo MikroTik (ether1, sfp1…), un firewall (wan, lan, dmz), switches de 8, 24 o 48 puertos, o un hub. En routers y firewalls podés agregar o quitar puertos y elegir el medio de cada uno.
 - **Hacer ping** entre equipos o a un nombre (google.com) y seguir el recorrido: la decisión con IP «AND» máscara, la puerta de enlace, ARP, las tablas de rutas de cada router y la vuelta de la respuesta.
 - **Ver las capas y el encapsulamiento:** cada paso del recorrido dice en qué capa ocurre (modelos OSI y TCP/IP), y *Cómo viaja el paquete* muestra las tramas de cada tramo: cambian las MAC en cada router, el paquete IP conserva su origen y su destino y el TTL baja uno por router.
@@ -32,7 +33,7 @@ No hace falta instalar nada: es un único archivo HTML, sin dependencias y sin c
 - **Resolver nombres reales de internet (a pedido):** con el interruptor «Resolver nombres reales» prendido, los nombres que la simulación no conoce (example.com, por ejemplo) se consultan a Cloudflare por DNS sobre HTTPS. Es lo único que la página manda por la red: viene apagado, sólo sale el nombre que escribís, y una política de seguridad la limita a ese único servidor.
 - **Resolver nombres con DNS:** un servidor DNS propio con su zona (registros A, CNAME, MX, NS y PTR) y, para los nombres de internet, la resolución por la jerarquía: consulta recursiva al servidor y consultas iterativas a la raíz, al TLD y al autoritativo, con caché. El DNS inverso también: un servidor con una zona `in-addr.arpa` responde qué nombre tiene una IP. **Consultar DNS** muestra la respuesta como `nslookup`, para cualquier tipo de registro.
 - **Cortar y apagar en vivo:** un clic corta un cable o apaga un equipo, y otro lo restaura, sin cambiar el diseño; después se repite el ping, el DNS o la conexión para ver qué pasa cuando algo se cae.
-- **Entender las fallas:** cada problema tiene un diagnóstico (D01 a D35) que explica qué pasó en lenguaje llano y sugiere qué revisar: máscara mal elegida, puerta de enlace fuera de la red, ruta de vuelta faltante, IP duplicada, cable caído, regla de filtrado, entre otros.
+- **Entender las fallas:** cada problema tiene un diagnóstico (D01 a D37) que explica qué pasó en lenguaje llano y sugiere qué revisar: máscara mal elegida, puerta de enlace fuera de la red, ruta de vuelta faltante, IP duplicada, cable caído, regla de filtrado, entre otros.
 - **Calcular subredes** con el equipo seleccionado: IP y máscara en binario, clase de la IP (y si es privada o pública), red, broadcast, rango de hosts y si la puerta de enlace está en la red.
 - **Ver DHCP** con los cuatro mensajes DORA animados sobre los cables.
 - **Salir a internet con NAT:** el router o firewall de borde cambia la IP privada de origen por su IP pública, y a la respuesta la traduce de vuelta; se ve en el recorrido y en las tramas. Sin NAT, el pedido llega pero la respuesta no vuelve, y el simulador lo explica (D28).
@@ -45,7 +46,7 @@ No hace falta instalar nada: es un único archivo HTML, sin dependencias y sin c
 
 ## Escenarios
 
-En el selector **Ejemplos…** vienen redes listas: una básica, dos subredes, un complejo turístico completo, el mismo complejo con fallas, un desafío VLSM, un router de 8 puertos, un MikroTik de fábrica (con bridge), una oficina con DNS propio y cuatro topologías: estrella, bus (con un hub), malla entre routers y dos LAN unidas por una WAN, y dos proveedores de internet unidos por peering, con un proveedor de tránsito. La dirección de la página nombra el ejemplo abierto (por ejemplo [`#ejemplo=mikrotik`](https://fhleonardi.github.io/openredlab/#ejemplo=mikrotik)), así se puede compartir como enlace.
+En el selector **Ejemplos…** vienen redes listas: una básica, dos subredes, un complejo turístico completo, el mismo complejo con fallas, un desafío VLSM, un router de 8 puertos, un MikroTik de fábrica (con bridge), una oficina con DNS propio y cuatro topologías: estrella, bus (con un hub), malla entre routers y dos LAN unidas por una WAN, y dos proveedores de internet unidos por peering, con un proveedor de tránsito, además de un barrio con fibra hasta el hogar (GPON). La dirección de la página nombra el ejemplo abierto (por ejemplo [`#ejemplo=mikrotik`](https://fhleonardi.github.io/openredlab/#ejemplo=mikrotik)), así se puede compartir como enlace.
 
 En [`escenarios/`](escenarios/) hay archivos para abrir con **Importar** o arrastrándolos al lienzo:
 
@@ -105,7 +106,7 @@ OpenRedLab numera sus versiones como MAYOR.MENOR.PARCHE. La versión actual figu
 
 ## Simplificaciones
 
-Es una herramienta para aprender, no un emulador: las rutas se cargan a mano (no hay OSPF, BGP ni RIP), no hay VLAN ni IPv6, el NAT es de salida y con redirección de puertos (sin otras formas de NAT de destino), no hay retransmisiones ni control de congestión en TCP, DHCP reparte un rango por router y sin relay, y el wireless se modela por distancia. La pestaña **Ayuda** del simulador lista todas.
+Es una herramienta para aprender, no un emulador: las rutas se cargan a mano (no hay OSPF, BGP ni RIP), no hay VLAN ni IPv6, el NAT es de salida y con redirección de puertos (sin otras formas de NAT de destino), no hay retransmisiones ni control de congestión en TCP, DHCP reparte un rango por router y sin relay, el wireless se modela por distancia, y en GPON no hay longitudes de onda ni ranging y el presupuesto óptico usa valores didácticos (0,35 dB por km; 10,5 y 17,5 dB por splitter; máximo 28 dB). La pestaña **Ayuda** del simulador lista todas.
 
 ## Reportar un problema
 

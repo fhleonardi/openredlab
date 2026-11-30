@@ -17,19 +17,20 @@ Esta guía explica cómo usar OpenRedLab en clase, qué mostrar en cada unidad d
 
 **Para proyectar.** La tecla **F** (o *Presentación*) oculta la paleta y las propiedades, agranda los rótulos y deja la franja de abajo en una línea. *Tema oscuro* ayuda con algunos proyectores. Al abrir un ejemplo o un archivo, la red aparece entera en pantalla.
 
-**Los ejemplos.** En **Ejemplos…** hay catorce redes listas:
+**Los ejemplos.** En **Ejemplos…** hay dieciséis redes listas:
 
 | Para | Ejemplos |
 |---|---|
 | Direccionamiento y subnetting | *Básica*, *Dos subredes*, *Complejo turístico*, *Complejo roto (docente)* (con fallas y objetivos), *Desafío VLSM (complejo)*, *Router de 8 puertos* y *MikroTik de fábrica* |
 | Topologías y dispositivos | *Topología en estrella*, *Bus (medio compartido con un hub)*, *Malla entre tres routers* y *Dos LAN unidas por una WAN* |
 | Internet, NAT y servicios | *Oficina con DNS propio*, *Dos ISP: peering y tránsito*, *Dos sitios por internet* y *Servidor publicado con redirección de puertos* |
+| Redes de acceso | *Barrio con GPON* |
 
 La forma más rápida de mostrar una idea es hacer un ping, mostrar el recorrido paso a paso y romper algo a propósito (cambiar una máscara, borrar una ruta, cortar un cable) para que vean el diagnóstico.
 
 **Compartir un ejemplo.** Al elegir un ejemplo, la dirección de la página termina en `#ejemplo=` y su nombre (por ejemplo, `https://fhleonardi.github.io/openredlab/#ejemplo=mikrotik`). Copiala y pegala en el aula virtual: quien la abra ve ese ejemplo. Si en esa computadora quedó una red guardada, el simulador no la pisa: ofrece recuperarla o abrir el ejemplo. El enlace sólo sirve para los ejemplos incluidos; una red propia se comparte como archivo (*Exportar*).
 
-**El Autotest.** El botón **Autotest** también sirve de demostración: recorre diecisiete situaciones típicas (máscara mal elegida, ruta de vuelta faltante, mismo switch con subredes distintas, puerto cerrado, firewall con y sin estado, dos sitios por internet, servidor publicado…) y explica qué debe pasar en cada una.
+**El Autotest.** El botón **Autotest** también sirve de demostración: recorre veintiuna situaciones típicas (máscara mal elegida, ruta de vuelta faltante, mismo switch con subredes distintas, puerto cerrado, firewall con y sin estado, dos sitios por internet, servidor publicado…) y explica qué debe pasar en cada una.
 
 **Qué entregan los alumnos y cómo corregir.** La [guía del alumno](guia-rapida-alumno.md#qué-entregar) les pide capturas del recorrido, el registro de eventos (*Exportar registro*), su red corregida (*Exportar*, como `ApellidoNombre_lab.json`) y una línea por problema. Para corregir, abrí su `.json` con **Importar** (o arrastrándolo al lienzo) y apretá **Verificar**: en un laboratorio vas a ver qué objetivos cumple; en un desafío, el diseño sector por sector. El registro anota algunos eventos del simulador, como cambios de la red y resultados de pruebas, con hora; no es un historial completo. Conserva como máximo las últimas 400 entradas y, si descartó anteriores, el archivo exportado lo indica.
 
@@ -50,6 +51,7 @@ La forma más rápida de mostrar una idea es hacer un ping, mostrar el recorrido
 | 10 | Análisis de tráfico | *Oficina con DNS propio*, con la pestaña **Captura** | — |
 | 11 | Firewalls | *Complejo turístico*, *Servidor publicado…* | Regla agregada (D27) |
 | 11 | Calidad de servicio | Cualquiera, con la pérdida y el jitter de un cable | — |
+| Acceso | Fibra hasta el hogar (GPON) | *Barrio con GPON* | Cable de una casa caído (D02) |
 
 ### Unidad 7: topologías y dispositivos de red
 
@@ -103,6 +105,14 @@ Cada paso del recorrido indica su capa (OSI, y TCP/IP al pasar el mouse). Despu�
 **Calidad de servicio.** Cada cable tiene latencia, jitter y pérdida (en sus propiedades). Mandando 10 o 50 pings se ven las tres medidas como en la consola real: el jitter hace variar los tiempos (el resultado informa mínimo, media, máximo y la variación) y la pérdida se lleva paquetes, a la ida y a la vuelta. Con 100 % de pérdida el camino existe pero no vuelve nada: D32, un problema de calidad y no de configuración.
 
 **Fallas en vivo.** En la paleta, la sección **Fallas en vivo** (*Cortar cable*, *Apagar equipo* y *Restaurar todo*) deja que la clase corte un cable o apague un equipo con un clic y repita la prueba en el momento, sin editar nada ni armar un laboratorio. No cambian el diseño: no se guardan, no se exportan y «Verificar diseño» no las ve, así que se pueden probar sobre la red de un alumno sin dejar rastro. Buenas preguntas: «¿qué cable se puede cortar sin que se caiga el servicio?», «¿y si se apaga el router de borde?». Combinadas con la calidad del enlace sirven para hablar de redundancia y de puntos únicos de falla. En un laboratorio (modo Docente) las fallas del *diseño* siguen siendo las de la pestaña Laboratorio.
+
+### Redes de acceso: GPON
+
+El ejemplo *Barrio con GPON* muestra la fibra hasta el hogar con una OLT, un splitter 1:8 y tres casas. Sirve para (1) comparar medios compartidos: el hub choca (CSMA/CD), el Wi-Fi evita (CSMA/CA) y la subida de GPON se reparte por turnos (TDMA), cosa que *Transmitir a la vez* entre dos ONT explica; (2) pausar la animación en la bajada y preguntar quién recibe la trama y quién la usa, y por qué va cifrada; (3) hacer cuentas de **presupuesto óptico**: cambiar el splitter a 1:32 (Configuración → Modelo) o la longitud de los cables y predecir cuándo aparece el D37.
+
+Simplificaciones: no hay longitudes de onda, ranging, asignación dinámica de turnos, conectores ni empalmes, ni saturación del receptor por poca pérdida; entre dos ONT el tráfico vuelve por la OLT (muchos proveedores aíslan a los abonados); y la OLT no admite una ONT conectada sin splitter. Los valores (0,35 dB/km; 10,5 y 17,5 dB; 28 dB de la clase B+) son didácticos. Un laboratorio con GPON puede usar las fallas de siempre, por ejemplo *Cable caído* sobre el troncal; la longitud de un cable se cambia en la red antes de armarlo.
+
+En el archivo, la OLT es un `switch-l2` con `"modelo": "olt"`, la ONT un `router` con `"modelo": "ont"`, el splitter el tipo `"splitter"` (1:32 con `"modelo": "1x32"`) y la longitud de un cable es `"distanciaKm"` (1 si falta). Una red con estos equipos no se abre en versiones anteriores a la 1.14.0.
 
 ## 3. Armar un laboratorio de diagnóstico
 

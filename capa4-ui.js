@@ -98,10 +98,13 @@ var UI = (function () {
     { tipo: "camara", etiqueta: "Cámara" },
     { tipo: "iot", etiqueta: "IoT" },
     { tipo: "ap", etiqueta: "Punto de acceso" },
-    { tipo: "internet", etiqueta: "Internet" }
+    { tipo: "internet", etiqueta: "Internet" },
+    { tipo: "olt", etiqueta: "OLT" },
+    { tipo: "splitter", etiqueta: "Splitter" },
+    { tipo: "ont", etiqueta: "ONT" }
   ];
 
-  var PREFIJOS_NOMBRES = { servidor: "SRV", pc: "PC-", router: "R", firewall: "FW-", "switch-l2": "SW", camara: "CAM", iot: "IOT", ap: "AP-", internet: "Internet-" };
+  var PREFIJOS_NOMBRES = { servidor: "SRV", pc: "PC-", router: "R", firewall: "FW-", "switch-l2": "SW", camara: "CAM", iot: "IOT", ap: "AP-", internet: "Internet-", olt: "OLT-", splitter: "SPL-", ont: "ONT-" };
 
   /* ---------------- Utilidades ---------------- */
 
@@ -178,6 +181,7 @@ var UI = (function () {
   /* Rótulo bajo el ícono, en líneas cortas para que no se pisen entre
    * vecinos: la IP en una y el gateway en otra. Sin IP, no hay tercera. */
   function lineasResumen(disp) {
+    if (disp && disp.tipo === "splitter") { return [(disp.modelo === "1x32" ? "1:32" : "1:8") + " · pasivo"]; }
     // Un router tiene una IP en cada red que conecta: se muestran todas,
     // con el nombre de su interfaz.
     if (disp && disp.tipo === "router") {
@@ -196,7 +200,7 @@ var UI = (function () {
     return lineas;
   }
 
-  var NOMBRES_TIPO = { hub: "hub", servidor: "servidor", pc: "PC", router: "router", "router-8": "router de 8 puertos", firewall: "firewall", internet: "internet", "switch-l2": "switch", camara: "cámara", iot: "IoT", ap: "punto de acceso" };
+  var NOMBRES_TIPO = { hub: "hub", servidor: "servidor", pc: "PC", router: "router", "router-8": "router de 8 puertos", firewall: "firewall", internet: "internet", "switch-l2": "switch", camara: "cámara", iot: "IoT", ap: "punto de acceso", olt: "OLT", splitter: "splitter óptico", ont: "ONT" };
 
   // Clave de paleta e ícono: el tipo, salvo el router de 8 puertos y el
   // firewall, que son tipo "router" con modelo "8-puertos" o "firewall".
@@ -204,12 +208,16 @@ var UI = (function () {
     if (d && d.tipo === "router" && d.modelo === "8-puertos") { return "router-8"; }
     if (d && d.tipo === "router" && d.modelo === "firewall") { return "firewall"; }
     if (d && d.tipo === "switch-l2" && d.modelo === "hub") { return "hub"; }
+    if (d && d.tipo === "switch-l2" && d.modelo === "olt") { return "olt"; }
+    if (d && d.tipo === "router" && d.modelo === "ont") { return "ont"; }
     return d ? d.tipo : "";
   }
 
   function equipoDeClave(clave) {
     if (clave === "router-8") { return { tipo: "router", modelo: "8-puertos" }; }
     if (clave === "firewall") { return { tipo: "router", modelo: "firewall" }; }
+    if (clave === "olt") { return { tipo: "switch-l2", modelo: "olt" }; }
+    if (clave === "ont") { return { tipo: "router", modelo: "ont" }; }
     return { tipo: clave, modelo: null };
   }
 
@@ -273,6 +281,26 @@ var UI = (function () {
     }
     if (tipo === "internet") {
       return [iface("eth0", "ethernet", true)];
+    }
+    if (tipo === "olt") {
+      return [iface("up1", "ethernet", true), iface("pon0", "fibra", true)];
+    }
+    if (tipo === "splitter") {
+      var salidas = [iface("in", "fibra", true)];
+      for (var s = 1; s <= 8; s++) { salidas.push(iface("out" + s, "fibra", true)); }
+      return salidas;
+    }
+    if (tipo === "ont") {
+      // Como sale de fábrica: NAT en pon0, y la LAN y el Wi-Fi en un bridge (las IP se cargan).
+      var wan = iface("pon0", "fibra", true);
+      wan.nat = true;
+      var casa = [wan];
+      for (var n = 1; n <= 4; n++) { casa.push(iface("lan" + n, "ethernet", true)); }
+      var wifi = iface("wlan0", "wireless", true);
+      wifi.modoRadio = "ap";
+      casa.push(wifi);
+      casa.slice(1).forEach(function (f) { f.enBridge = true; });
+      return casa;
     }
     if (tipo === "firewall") {
       // Como los equipos reales, el firewall trae NAT en su puerto wan.
@@ -418,7 +446,7 @@ var UI = (function () {
     ".palitem.armado{outline:2px solid var(--sim-acento);outline-offset:1px;}",
     ".palitem svg{width:28px;height:28px;flex:0 0 28px;}",
     ".palgrid{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:4px;margin-bottom:4px;}",
-    ".palgrid .palitem{gap:3px;padding:3px 4px;margin:0;}",
+    ".palgrid .palitem{gap:3px;padding:1px 4px;margin:0;}",
     ".palcab{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:2px 0 6px;}",
     ".palcab h2{margin:0;}",
     ".palcab button{font-size:11px;padding:1px 6px;}",
@@ -789,6 +817,9 @@ var UI = (function () {
     "ap": "<path d='M12 12l0 .01'/><path d='M14.828 9.172a4 4 0 0 1 0 5.656'/><path d='M17.657 6.343a8 8 0 0 1 0 11.314'/><path d='M9.168 14.828a4 4 0 0 1 0 -5.656'/><path d='M6.337 17.657a8 8 0 0 1 0 -11.314'/>",
     "iot": "<path d='M5 6a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1l0 -12'/><path d='M9 9h6v6h-6l0 -6'/><path d='M3 10h2'/><path d='M3 14h2'/><path d='M10 3v2'/><path d='M14 3v2'/><path d='M21 10h-2'/><path d='M21 14h-2'/><path d='M14 21v-2'/><path d='M10 21v-2'/>",
     "router": "<circle cx='12' cy='12' r='10.5'/><path d='M12 5V19M5 12H19'/><path d='M9.8 7.2L12 5L14.2 7.2M9.8 16.8L12 19L14.2 16.8M7.2 9.8L5 12L7.2 14.2M16.8 9.8L19 12L16.8 14.2'/>",
+    "olt": "<path d='M3 6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2l0 -12'/><path d='M3 12h18'/><path d='M7 8h.01M11 8h.01M15 8h2'/><path d='M7 16h.01M11 16h.01M15 16h2'/>",
+    "splitter": "<path d='M2 12h7'/><path d='M9 12l12 -8M9 12l12 -3M9 12l12 3M9 12l12 8'/><circle cx='9' cy='12' r='1.5'/>",
+    "ont": "<path d='M3 15a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1l0 -4'/><path d='M7 17h.01M11 17h.01'/><path d='M16 14v-3'/><path d='M13.5 8.5a3.5 3.5 0 0 1 5 0'/><path d='M11 6a7 7 0 0 1 10 0'/>",
     "switch-l2": "<rect x='2' y='8.5' width='20' height='7' rx='2'/><path d='M6 12l0 .01M10 12l0 .01M14 12l0 .01M18 12l0 .01'/><path d='M7 4.5H17M14.5 2L17 4.5L14.5 7M17 19.5H7M9.5 17L7 19.5L9.5 22'/>"
   };
   var COLORES_ICONO = {
@@ -801,7 +832,10 @@ var UI = (function () {
     "iot": ["#c9daf8", "#0b5fa5"],
     "router": ["#f6d186", "#8a5a00"],
     "switch-l2": ["#b6d7a8", "#1a7f37"],
-    "hub": ["#e0e0e0", "#555555"]
+    "hub": ["#e0e0e0", "#555555"],
+    "olt": ["#ffd8a8", "#8a4500"],
+    "splitter": ["#eeeeee", "#555555"],
+    "ont": ["#c8e6c9", "#1b5e20"]
   };
 
   // El borde, del color del tipo y atenuado, mantiene visible el recuadro claro sobre un lienzo claro.
@@ -1313,6 +1347,59 @@ var UI = (function () {
     });
   }
 
+  /* ---------------- GPON en la interfaz ---------------- */
+
+  // Un cable de la red óptica: toca un splitter o el puerto de fibra de una OLT o de una ONT.
+  function esCablePon(e) {
+    return [e.a, e.b].some(function (x) {
+      var d = buscarDisp(x.dispositivo), f = buscarIface(d, x.interfaz);
+      return !!d && (Motor.esSplitter(d) || (!!f && f.medio === "fibra" && (Motor.esOlt(d) || Motor.esOnt(d))));
+    });
+  }
+
+  // Lo que se avisa en el lienzo de un cable sin señal. En un laboratorio y en modo Docente no se
+  // marca: encontrarlo es el ejercicio.
+  function sinSenalPon(e) {
+    var esc = S.topologia.escenario;
+    if (!S.estado || enlaceCaido(e) || S.modo === "docente" || !!(esc && esc.objetivos && esc.objetivos.length)) { return null; }
+    try { return Motor.problemaPon(S.estado, e); } catch (err) { return null; }
+  }
+
+  function textoDb(x) { return String(Math.round(x * 100) / 100).replace(".", ","); }
+
+  function kmDeCable(e) {
+    return e.distanciaKm === undefined || e.distanciaKm === null ? Motor.PON_KM_POR_DEFECTO : e.distanciaKm;
+  }
+
+  // La cuenta del presupuesto óptico de una ONT, para su panel y su tooltip.
+  function textoSenalOnt(d) {
+    var f = (d.interfaces || []).filter(function (x) { return x.medio === "fibra"; })[0];
+    var p = null;
+    try { p = f && S.estado ? Motor.presupuestoPon(S.estado, d.id, f.id) : null; } catch (err) { p = null; }
+    if (!p) { return "Sin camino óptico hasta una OLT."; }
+    return textoDb(p.km) + " km de fibra y " + textoDb(p.dbDivisores) + " dB de splitters: " + textoDb(p.db) +
+      " dB de pérdida, de " + p.maximo + " admitidos" + (p.alcanza ? "." : ": faltan " + textoDb(p.db - p.maximo) + " dB.");
+  }
+
+  function campoLongitudPon(c, e) {
+    var inp = document.createElement("input");
+    inp.type = "number"; inp.min = "0"; inp.max = "100"; inp.step = "0.1";
+    inp.value = kmDeCable(e);
+    inp.addEventListener("change", function () {
+      var n = Number(inp.value);
+      if (inp.value === "" || !(n >= 0 && n <= 100)) { avisar("Longitud (km): va de 0 a 100."); inp.value = kmDeCable(e); return; }
+      empujarHistorial();
+      e.distanciaKm = n;
+      reconstruirEstado(); renderLienzo(); renderPropiedades();
+      registrar("gpon", "Longitud del cable " + e.id + ": " + textoDb(n) + " km.");
+    });
+    c.appendChild(etiqueta("Longitud de la fibra (km)", inp)); c.appendChild(inp);
+    c.appendChild(el("p", "leyenda", "Presupuesto óptico: cada kilómetro resta 0,35 dB; un splitter 1:8, 10,5 dB y un 1:32, 17,5 dB. El máximo es " +
+      Motor.PON_PRESUPUESTO_DB + " dB."));
+    var problema = sinSenalPon(e);
+    if (problema) { c.appendChild(el("div", "advertencia", escapar(problema.detalle) + " <small>" + escapar(problema.codigo) + "</small>")); }
+  }
+
   /* ---------------- Lienzo: zoom, paneo, dibujo ---------------- */
 
   function escalaRotulos() {
@@ -1373,6 +1460,10 @@ var UI = (function () {
     if (disp && disp.tipo === "router" && disp.modelo === "8-puertos" && total > 1) {
       return { arriba: 1, anchoArriba: 12, anchoAbajo: 12 * (total - 1) };
     }
+    // El splitter: la entrada arriba y las salidas en una tira abajo.
+    if (disp && disp.tipo === "splitter" && total > 1) {
+      return { arriba: 1, anchoArriba: 12, anchoAbajo: Math.max(56, 12 * (total - 1)) };
+    }
     // Mitad arriba y mitad abajo; con muchos puertos (un switch de 48) cada
     // fila se ensancha para que no se encimen.
     var arriba = Math.ceil(total / 2);
@@ -1391,7 +1482,7 @@ var UI = (function () {
     return { x: disp.x - dp.anchoAbajo / 2 + (j + 0.5) * (dp.anchoAbajo / abajo), y: disp.y + h / 2 };
   }
 
-  function colorEnlace(e) { return enlaceCaido(e) ? "var(--sim-mal)" : "var(--sim-ok)"; }
+  function colorEnlace(e) { return enlaceCaido(e) || sinSenalPon(e) ? "var(--sim-mal)" : "var(--sim-ok)"; }
 
   // Los colores del tema (var(--sim-…)) van como estilo: en un atributo SVG no todos los navegadores
   // resuelven las variables.
@@ -1501,7 +1592,8 @@ var UI = (function () {
       }
       // El estado no depende sólo del color (verde y rojo se confunden con
       // daltonismo): un enlace caído además se dibuja con guiones largos.
-      if (enlaceCaido(e) && e.tipo !== "wireless") {
+      var sinSenal = sinSenalPon(e);
+      if ((enlaceCaido(e) || sinSenal) && e.tipo !== "wireless") {
         dib.setAttribute("stroke-dasharray", "12 8");
         dib.setAttribute("stroke-linecap", "butt");
         if (brillo) { brillo.setAttribute("stroke-dasharray", "12 8"); brillo.setAttribute("stroke-linecap", "butt"); }
@@ -1512,9 +1604,16 @@ var UI = (function () {
       mid.setAttribute("x", (x1 + x2) / 2 + 6); mid.setAttribute("y", (y1 + y2) / 2 - 6);
       mid.setAttribute("font-size", S.presentacion ? String(Math.round(15 * escalaRotulos())) : "12");
       pintarSvg(mid, "fill", colorEnlace(e));
-      mid.textContent = e.id + (enlaceEnFalla(e) ? " \u26A1 cortado en vivo" : (e.estado === "down" ? " (caído)" : ""));
+      mid.textContent = e.id + (enlaceEnFalla(e) ? " \u26A1 cortado en vivo" : (e.estado === "down" ? " (caído)"
+        : ""));
+      if (sinSenal) {
+        mid.textContent = sinSenal.codigo === "D37" ? "faltan " + sinSenal.ctx.faltan + " dB" : "mal conectado";
+        var haciaA = Motor.esOnt(buscarDisp(e.a.dispositivo)) ? 0.35 : (Motor.esOnt(buscarDisp(e.b.dispositivo)) ? 0.65 : 0.5);
+        mid.setAttribute("x", x1 + (x2 - x1) * haciaA + 6);
+        mid.setAttribute("y", y1 + (y2 - y1) * haciaA - 6);
+      }
       // Al proyectar, los nombres de enlace sólo estorban: quedan los caídos.
-      if (!S.presentacion || enlaceCaido(e)) { g.appendChild(mid); }
+      if (!S.presentacion || enlaceCaido(e) || sinSenal) { g.appendChild(mid); }
       g.addEventListener("pointerenter", function (ev) { mostrarTipEnlace(ev, e); });
       g.addEventListener("pointerleave", ocultarTip);
       g.addEventListener("focus", function () { mostrarTipEnlace(puntoDe(g), e); });
@@ -1825,6 +1924,13 @@ var UI = (function () {
 
   function mostrarTipNodo(ev, d) {
     var prim = primeraIp(d);
+    if (Motor.esSplitter(d)) {
+      S.tooltip.innerHTML = "<b>" + escapar(d.nombre || d.id) + "</b> (splitter " + (d.modelo === "1x32" ? "1:32" : "1:8") + ")<br>" +
+        "pasivo: sin IP ni energía";
+      S.tooltip.style.display = "block";
+      posicionarTip(ev);
+      return;
+    }
     S.tooltip.innerHTML = "<b>" + escapar(d.nombre || d.id) + "</b> (" + escapar(d.tipo) + ")<br>" +
       (prim ? escapar(prim.ip + "/" + prim.prefijo) : "sin IP") + "<br>" +
       (equipoEnFalla(d) ? "apagado en vivo" : (d.encendido ? "encendido" : "apagado"));
@@ -1853,7 +1959,9 @@ var UI = (function () {
     }
     S.tooltip.innerHTML = "<b>" + escapar(e.id) + "</b> " + escapar(e.tipo) + "<br>" +
       "velocidad " + escapar(String(e.velocidadMbps)) + " Mbps, retardo " +
-      escapar(String(e.retardoMs)) + " ms<br>estado " + (enlaceEnFalla(e) ? "cortado en vivo" : escapar(e.estado)) + d;
+      escapar(String(e.retardoMs)) + " ms<br>estado " + (enlaceEnFalla(e) ? "cortado en vivo" : escapar(e.estado)) + d +
+      (esCablePon(e) ? "<br>longitud " + textoDb(kmDeCable(e)) + " km" : "") +
+      (sinSenalPon(e) ? "<br>" + escapar(sinSenalPon(e).detalle) : "");
     S.tooltip.style.display = "block";
     posicionarTip(ev);
   }
@@ -2181,6 +2289,10 @@ var UI = (function () {
       texto = "\u26A1 " + (esEnlace ? mayus(quien) + " restaurado" : quien + " encendido") + " (" + hora + ")" +
         (sigueCaido ? ", pero sigue " + (esEnlace ? "caído" : "apagado") + " en el diseño" : "");
     } else {
+      if (!esEnlace && Motor.esSplitter(elem)) {
+        avisar("Un splitter no tiene alimentación: no se puede apagar. Para dejarlo sin señal, cortá el cable de su entrada.");
+        return false;
+      }
       if (esEnlace ? elem.estado !== "up" : !elem.encendido) {
         avisar((esEnlace ? mayus(quien) + " ya está caído" : quien + " ya está apagado") + " en el diseño: no hace falta cortarlo.");
         return false;
@@ -2556,6 +2668,7 @@ var UI = (function () {
     // las respuestas de lo que salió (estado).
     if (equipo.modelo === "firewall") { nuevo.reglas = [{ accion: "bloquear", origen: "0.0.0.0/0", destino: "0.0.0.0/0", entrada: "wan" }]; }
     if (tipo === "servidor") { nuevo.servicios = { dns: { zona: "red.local", recursivo: true, registros: [] } }; }
+    if (equipo.modelo === "ont") { nuevo.bridge = { ip: null, prefijo: 24 }; }
     lista.push(nuevo);
     S.guias[id] = true;
     delete S.guiaPaso[id];
@@ -2868,6 +2981,7 @@ var UI = (function () {
         c.appendChild(el("p", "", escapar(nombreDe(e.a.dispositivo) + " (" + e.a.interfaz + ")") + " — " +
           escapar(nombreDe(e.b.dispositivo) + " (" + e.b.interfaz + ")") +
           "<br>Tipo: " + escapar(palabraCable(e.tipo)) + "<br>Velocidad: " + escapar(String(e.velocidadMbps)) + " Mbps" + extra));
+        if (esCablePon(e)) { campoLongitudPon(c, e); }
         // Calidad del enlace (QoS): la usa el ping de varios paquetes.
         c.appendChild(el("p", "leyenda", "<b>Calidad del enlace</b>: la latencia es lo que tarda en cruzarlo; el jitter, cuánto varía; la pérdida, qué parte de los paquetes no llega."));
         [["retardoMs", "Latencia (ms)", 0, 1000], ["jitterMs", "Jitter (ms)", 0, 1000], ["perdidaPct", "Pérdida (%)", 0, 100]].forEach(function (cfg) {
@@ -2904,6 +3018,7 @@ var UI = (function () {
     if (d.tipo !== "router") {
       nombres = nombres.filter(function (p) { return ["rutas", "filtrado", "nat", "dhcp"].indexOf(p[0]) < 0; });
     }
+    if (d.tipo === "splitter") { nombres = [["config", "Configuración"]]; }
     if (d.tipo === "servidor") { nombres.splice(2, 0, ["servicios", "Servicios"], ["dns", "DNS"]); }
     if (!nombres.some(function (p) { return p[0] === S.pestañaProps; })) { S.pestañaProps = "config"; }
     var idPanel = armarPestañas(tabs, nombres, S.pestañaProps, "prop", function (clave) { S.pestañaProps = clave; renderPropiedades(); });
@@ -2948,8 +3063,25 @@ var UI = (function () {
 
   var MODELOS_UI = {
     router: [["", "Router estándar (g0/0, fib0…)"], ["8-puertos", "Router tipo MikroTik (ether1, sfp1…)"], ["firewall", "Firewall (wan, lan, dmz)"]],
-    "switch-l2": [["", "Switch de 8 puertos"], ["24-puertos", "Switch de 24 puertos"], ["48-puertos", "Switch de 48 puertos"], ["hub", "Hub de 8 puertos"]]
+    "switch-l2": [["", "Switch de 8 puertos"], ["24-puertos", "Switch de 24 puertos"], ["48-puertos", "Switch de 48 puertos"], ["hub", "Hub de 8 puertos"],
+      ["olt", "OLT de fibra (up1, pon0)"]],
+    splitter: [["", "Splitter 1:8"], ["1x32", "Splitter 1:32"]]
   };
+  MODELOS_UI.router.push(["ont", "ONT de fibra (pon0, lan1…, Wi-Fi)"]);
+
+  // El splitter no tiene nada que configurar: se muestra qué hace y qué hay en cada puerto.
+  function panelSplitter(c, d) {
+    c.appendChild(el("p", "", "Reparte la luz de la entrada entre sus salidas, sin energía y sin IP. Cada copia llega más débil: resta " +
+      (d.modelo === "1x32" ? "17,5" : "10,5") + " dB. Lo que sube de una ONT va sólo hacia la OLT."));
+    var usados = (d.interfaces || []).map(function (f) {
+      var e = enlaceEnPuerto(d.id, f.id);
+      if (!e) { return null; }
+      var otro = e.a.dispositivo === d.id && e.a.interfaz === f.id ? e.b : e.a;
+      return "<li><b>" + escapar(f.id) + "</b>: " + escapar(nombreDe(otro.dispositivo) + " (" + otro.interfaz + ")") + "</li>";
+    }).filter(Boolean);
+    c.appendChild(el("p", "", "<b>Puertos con cable</b>"));
+    c.appendChild(el("ul", "", usados.length ? usados.join("") : "<li>Ninguno.</li>"));
+  }
 
   function panelConfig(c, d) {
     campoTexto(c, "Nombre", d.nombre, function (v) {
@@ -2977,6 +3109,8 @@ var UI = (function () {
       });
       c.appendChild(etiqueta("Modelo", selModelo)); c.appendChild(selModelo);
     }
+    if (d.tipo === "splitter") { panelSplitter(c, d); return; }
+    if (Motor.esOnt(d)) { c.appendChild(el("p", "senalpon", "<b>Señal óptica:</b> " + escapar(textoSenalOnt(d)))); }
     var habiles = (d.interfaces || []).filter(function (f) { return f.habilitada; });
     var principal = primeraIp(d);
     var selIf = document.createElement("select");
@@ -3956,7 +4090,7 @@ var UI = (function () {
 
   function opcionesEquipos(sel, excluirSwitches) {
     (S.topologia.dispositivos || []).forEach(function (d) {
-      if (excluirSwitches && d.tipo === "switch-l2") { return; }
+      if (excluirSwitches && (d.tipo === "switch-l2" || d.tipo === "splitter")) { return; }
       var op = document.createElement("option");
       op.value = d.id; op.textContent = d.nombre || d.id;
       sel.appendChild(op);
@@ -4666,7 +4800,7 @@ var UI = (function () {
 
   // Los equipos que envían tramas propias: ni conmutadores ni la nube.
   function equiposQueTransmiten() {
-    return (S.topologia.dispositivos || []).filter(function (d) { return !Motor.esConmutador(d) && d.tipo !== "internet"; });
+    return (S.topologia.dispositivos || []).filter(function (d) { return !Motor.esConmutador(d) && !Motor.esSplitter(d) && d.tipo !== "internet"; });
   }
 
   function dominiosDeColision() {
@@ -5071,7 +5205,7 @@ var UI = (function () {
     return lineas.length ? lineas[lineas.length - 1].trim() : "";
   }
 
-  var PASOS_CLAVE = /^(Consultar al servidor DNS|Responder (con autoridad|desde la caché|al cliente)|Decidir si el destino|Buscar ruta|Traducir la dirección|Llegar a internet|Comprobar que la respuesta)/;
+  var PASOS_CLAVE = /^(Consultar al servidor DNS|Responder (con autoridad|desde la caché|al cliente)|Decidir si el destino|Buscar ruta|Traducir la dirección|Llegar a internet|Comprobar que la respuesta|(Respuesta: )?(Subida por turnos|Bajada en difusión))/;
 
   // «Capa 2 · Enlace», con el nombre TCP/IP y la unidad de datos al pasar
   // el mouse. Los pasos de configuración no son de ninguna capa.
@@ -5259,6 +5393,11 @@ var UI = (function () {
       visibles = pasos;
     } else if (res.exito) {
       visibles = pasos.filter(function (p) { return PASOS_CLAVE.test(p.titulo); });
+      // En el resumen, la subida y la bajada de GPON se explican una vez, no otra con la respuesta.
+      visibles = visibles.filter(function (p) {
+        return !(/\(GPON\)$/.test(p.titulo) && p.titulo.indexOf("Respuesta: ") === 0 &&
+          visibles.some(function (q) { return "Respuesta: " + q.titulo === p.titulo; }));
+      });
     } else {
       visibles = pasos.slice(Math.max(0, fallo - 1), fallo + 1);
     }
@@ -5957,7 +6096,7 @@ var UI = (function () {
   function candidatosSector() {
     var lista = [];
     (S.topologia.dispositivos || []).forEach(function (d) {
-      if (d.tipo === "internet" || d.tipo === "switch-l2" || d.tipo === "ap") { return; }
+      if (d.tipo === "internet" || d.tipo === "switch-l2" || d.tipo === "ap" || d.tipo === "splitter") { return; }
       if (d.tipo === "router") {
         (d.interfaces || []).forEach(function (f) { lista.push({ valor: d.id + ":" + f.id, texto: (d.nombre || d.id) + " " + f.id }); });
       } else {
@@ -6240,7 +6379,7 @@ var UI = (function () {
 
   // Sólo los hosts piden dirección: routers, switches, AP y la nube no.
   function esClienteDhcp(d) {
-    return !!d && ["router", "switch-l2", "ap", "internet"].indexOf(d.tipo) < 0;
+    return !!d && ["router", "switch-l2", "ap", "internet", "splitter"].indexOf(d.tipo) < 0;
   }
 
   function panelDhcpInf(c) {
@@ -6427,6 +6566,7 @@ var UI = (function () {
       "<li>Reglas: red, protocolo, puerto y entrada.</li>" +
       "<li>TCP sin retransmisiones ni congestión; la QoS es latencia, jitter y pérdida por cable.</li>" +
       "<li>Sin colisiones en el hub; la captura no muestra ARP ni DHCP.</li>" +
+      "<li>GPON sin longitudes de onda ni ranging; valores ópticos didácticos.</li>" +
       "<li>Internet: una sola para todas las nubes; jerarquía DNS y algunos sitios (IP ilustrativas).</li></ul>"));
     c.appendChild(caja);
   }
@@ -6856,6 +6996,75 @@ var UI = (function () {
     this.ultimoAvance = 0;
   }
 
+  /* La bajada de GPON es difusión: desde el primer splitter después de la OLT, una copia viaja hacia
+   * cada una de las otras ONT mientras la trama sigue hacia la suya. Devuelve { desde, copias }: el
+   * punto del recorrido donde arrancan y, por cada una, los equipos por los que pasa. */
+  function copiasDeBajada(ids) {
+    var destino = buscarDisp(ids[ids.length - 1]);
+    if (!destino || !Motor.esOnt(destino) || !S.estado) { return null; }
+    var desde = -1, olt = null;
+    for (var i = 0; i + 1 < ids.length; i++) {
+      if (Motor.esOlt(buscarDisp(ids[i])) && Motor.esSplitter(buscarDisp(ids[i + 1]))) { olt = ids[i]; desde = i + 1; }
+    }
+    if (desde < 0) { return null; }
+    var raiz = ids[desde], copias = [];
+    (buscarDisp(olt).interfaces || []).filter(function (f) { return f.medio === "fibra"; }).forEach(function (f) {
+      var onts = Motor.ontsDe(S.estado, olt, f.id);
+      if (onts.indexOf(destino.id) < 0) { return; }
+      onts.forEach(function (id) {
+        if (id === destino.id) { return; }
+        // De la ONT hacia arriba, por la entrada de cada splitter, hasta el primero.
+        var camino = [id], actual = id, puerto = null, vistos = {};
+        while (actual !== raiz && !vistos[actual]) {
+          vistos[actual] = true;
+          var d = buscarDisp(actual);
+          puerto = Motor.esSplitter(d) ? "in" : ((d.interfaces || []).filter(function (x) { return x.medio === "fibra"; })[0] || {}).id;
+          var e = enlaceEnPuerto(actual, puerto);
+          if (!e) { return; }
+          actual = e.a.dispositivo === actual && e.a.interfaz === puerto ? e.b.dispositivo : e.a.dispositivo;
+          camino.unshift(actual);
+        }
+        if (actual === raiz) { copias.push({ ids: camino }); }
+      });
+    });
+    return copias.length ? { desde: desde, copias: copias } : null;
+  }
+
+  // El punto a una fracción del recorrido de varios tramos.
+  function puntoEnRecorrido(puntos, avance) {
+    var tramos = puntos.length - 1;
+    var pos = Math.max(0, Math.min(avance, 1)) * tramos;
+    var i = Math.min(Math.floor(pos), tramos - 1);
+    var f = pos - i;
+    var a = puntos[i], b = puntos[i + 1];
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  }
+
+  AnimadorPaquetes.prototype.quitarCopias = function () {
+    (this.nodosCopias || []).forEach(function (n) { if (n.parentNode) { n.parentNode.removeChild(n); } });
+    this.nodosCopias = [];
+  };
+
+  AnimadorPaquetes.prototype.dibujarCopias = function (item, avance) {
+    this.quitarCopias();
+    if (!item.copias) { return; }
+    var tramos = item.puntos.length - 1;
+    var parte = (Math.max(0, Math.min(avance, 1)) * tramos - item.desdeCopias) / (tramos - item.desdeCopias);
+    if (!(parte >= 0)) { return; }
+    var self = this;
+    item.copias.forEach(function (copia) {
+      var puntos = copia.ids.map(function (id) { return buscarDisp(id); }).filter(Boolean).map(puntoEn);
+      if (puntos.length < 2) { return; }
+      var p = puntoEnRecorrido(puntos, parte);
+      var c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      c.setAttribute("r", 5); c.setAttribute("cx", p.x); c.setAttribute("cy", p.y - 30);
+      pintarSvg(c, "fill", item.color); pintarSvg(c, "stroke", "var(--sim-fondo)");
+      c.setAttribute("opacity", "0.45"); c.setAttribute("class", "paquete-copia");
+      S.capaAnim.appendChild(c);
+      self.nodosCopias.push(c);
+    });
+  };
+
   // Las tramas del Motor traen de/a (y `atraviesa`); los pasos textuales no.
   AnimadorPaquetes.prototype.parsear = function (tramas) {
     var self = this;
@@ -6876,7 +7085,10 @@ var UI = (function () {
       });
       if (puntos.length < 2) { return; }
       var dur = seg * (puntos.length - 1);
-      self.timeline.push({ idx: idx, color: ROTULO_TRAMA[clave][0], negativa: clave === "rechazo", ids: ids, puntos: puntos, tiempoInicio: t, tiempoFin: t + dur });
+      var item = { idx: idx, color: ROTULO_TRAMA[clave][0], negativa: clave === "rechazo", ids: ids, puntos: puntos, tiempoInicio: t, tiempoFin: t + dur };
+      var bajada = copiasDeBajada(ids);
+      if (bajada) { item.desdeCopias = bajada.desde; item.copias = bajada.copias; }
+      self.timeline.push(item);
       t += dur;
     });
   };
@@ -6899,6 +7111,7 @@ var UI = (function () {
     var i = Math.min(Math.floor(pos), tramos - 1);
     var f = pos - i;
     var a = item.puntos[i], b = item.puntos[i + 1];
+    this.dibujarCopias(item, avance);
     pintarSvg(this.marca, "fill", item.color);
     this.marca.setAttribute("cx", a.x + (b.x - a.x) * f);
     this.marca.setAttribute("cy", a.y + (b.y - a.y) * f - 30);
@@ -7060,6 +7273,7 @@ var UI = (function () {
     this.pausado = false;
     if (this.marca && this.marca.parentNode) { this.marca.parentNode.removeChild(this.marca); }
     this.marca = null;
+    this.quitarCopias();
     this.quitarCruz();
     this.timeline = [];
     this.avisarEstado();
@@ -7484,6 +7698,7 @@ var UI = (function () {
     cargarTopologia: cargarTopologia,
     topologiaActual: topologiaActual,
     seleccionar: seleccionar,
+    seleccionarEnlace: seleccionarEnlace,
     animarPing: animarPing,
     animarDhcp: animarDhcp,
     // Suma tramas a la captura activa, como cualquier ping o conexión; lo usa el Autotest.
