@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.13.2";
+  var VERSION_APP = "1.14.0";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -39,7 +39,7 @@ var Escenarios = (function () {
   var MIGRACIONES = {};
 
   // Tipos de dispositivo reconocidos (§4 del BASE, más el punto de acceso).
-  var TIPOS_VALIDOS = ["pc", "servidor", "switch-l2", "router", "camara", "iot", "ap", "internet"];
+  var TIPOS_VALIDOS = ["pc", "servidor", "switch-l2", "router", "camara", "iot", "ap", "internet", "splitter"];
 
   // Medios y tipos de enlace reconocidos.
   var MEDIOS_VALIDOS = ["ethernet", "fibra", "wireless"];
@@ -89,6 +89,15 @@ var Escenarios = (function () {
     ]
   };
 
+  // Splitter óptico: una entrada y sus salidas. Sin modelo es 1:8.
+  function puertosSplitter(n) {
+    var lista = [{ id: "in", medio: "fibra" }];
+    for (var i = 1; i <= n; i++) { lista.push({ id: "out" + i, medio: "fibra" }); }
+    return lista;
+  }
+  INTERFACES_ESPERADAS.splitter = puertosSplitter(8);
+  var MODELOS_SPLITTER = { "1x32": puertosSplitter(32) };
+
   // Modelos de router. El estándar es el de la tabla del §4; el de 8
   // puertos replica un equipo de oficina (por ejemplo, un MikroTik): cada
   // puerto es una interfaz ruteada que puede tener su propia subred.
@@ -113,6 +122,15 @@ var Escenarios = (function () {
       { id: "lan2", medio: "ethernet" },
       { id: "lan3", medio: "ethernet" },
       { id: "dmz", medio: "ethernet" }
+    ],
+    // ONT: el router que el proveedor de fibra deja en la casa.
+    ont: [
+      { id: "pon0", medio: "fibra" },
+      { id: "lan1", medio: "ethernet" },
+      { id: "lan2", medio: "ethernet" },
+      { id: "lan3", medio: "ethernet" },
+      { id: "lan4", medio: "ethernet" },
+      { id: "wlan0", medio: "wireless" }
     ]
   };
 
@@ -134,7 +152,11 @@ var Escenarios = (function () {
     for (var i = 1; i <= 8; i++) { lista.push({ id: "fa0/" + i, medio: "ethernet" }); }
     return lista;
   }
-  var MODELOS_SWITCH = { "24-puertos": puertosSwitch(24), "48-puertos": puertosSwitch(48), hub: puertosHub() };
+  // La OLT trabaja como un switch: un puerto PON hacia los splitters y uno de subida.
+  var MODELOS_SWITCH = {
+    "24-puertos": puertosSwitch(24), "48-puertos": puertosSwitch(48), hub: puertosHub(),
+    olt: [{ id: "up1", medio: "ethernet" }, { id: "pon0", medio: "fibra" }]
+  };
 
   /* ---------------- Servidor DNS ----------------
    * servicios.dns = { zona, recursivo, registros: [{ nombre, tipo, valor,
@@ -188,6 +210,10 @@ var Escenarios = (function () {
   // Calidad del enlace: latencia, jitter y pérdida.
   function validarCalidad(e, anotar) {
     var campo = "enlaces." + e.id;
+    var km = e.distanciaKm;
+    if (km !== undefined && km !== null && !(typeof km === "number" && km >= 0 && km <= 100)) {
+      anotar(campo + ".distanciaKm", "La longitud del cable \"" + e.id + "\" tiene que ser un número de kilómetros, de 0 a 100.");
+    }
     if (e.retardoMs !== undefined && e.retardoMs !== null && !(Number(e.retardoMs) >= 0)) {
       anotar(campo + ".retardoMs", "La latencia del cable \"" + e.id + "\" tiene que ser un número de milisegundos (0 o más).");
     }
@@ -255,6 +281,9 @@ var Escenarios = (function () {
     if (dispositivo.tipo === "switch-l2" && dispositivo.modelo && MODELOS_SWITCH[dispositivo.modelo]) {
       return MODELOS_SWITCH[dispositivo.modelo];
     }
+    if (dispositivo.tipo === "splitter" && dispositivo.modelo && MODELOS_SPLITTER[dispositivo.modelo]) {
+      return MODELOS_SPLITTER[dispositivo.modelo];
+    }
     return INTERFACES_ESPERADAS[dispositivo.tipo] || [];
   }
 
@@ -264,7 +293,8 @@ var Escenarios = (function () {
   var ESTILOS_PUERTOS = {
     estandar: { ethernet: ["g0/", 0], fibra: ["fib", 0], wireless: ["wlan", 0] },
     "8-puertos": { ethernet: ["ether", 1], fibra: ["sfp", 1], wireless: ["wlan", 1] },
-    firewall: { ethernet: ["lan", 1], fibra: ["sfp", 1], wireless: ["wlan", 1] }
+    firewall: { ethernet: ["lan", 1], fibra: ["sfp", 1], wireless: ["wlan", 1] },
+    ont: { ethernet: ["lan", 1], fibra: ["pon", 0], wireless: ["wlan", 0] }
   };
 
   function estiloDe(dispositivo) {
@@ -298,9 +328,12 @@ var Escenarios = (function () {
         return (e.a.dispositivo === d.id && e.a.interfaz === idIf) || (e.b.dispositivo === d.id && e.b.interfaz === idIf);
       });
     };
-    if (d.tipo === "switch-l2") {
-      if (modeloNuevo && !MODELOS_SWITCH[modeloNuevo]) { return { ok: false, error: "Ese modelo de switch no existe." }; }
-      var juego = modeloNuevo ? MODELOS_SWITCH[modeloNuevo] : INTERFACES_ESPERADAS["switch-l2"];
+    if (d.tipo === "switch-l2" || d.tipo === "splitter") {
+      var modelos = d.tipo === "splitter" ? MODELOS_SPLITTER : MODELOS_SWITCH;
+      if (modeloNuevo && !modelos[modeloNuevo]) {
+        return { ok: false, error: "Ese modelo de " + (d.tipo === "splitter" ? "splitter" : "switch") + " no existe." };
+      }
+      var juego = modeloNuevo ? modelos[modeloNuevo] : INTERFACES_ESPERADAS[d.tipo];
       var quedan = {};
       juego.forEach(function (p) { quedan[p.id] = true; });
       var conflicto = d.interfaces.filter(function (f) { return !quedan[f.id] && conCable(f.id); });
@@ -318,6 +351,12 @@ var Escenarios = (function () {
     }
     if (d.tipo !== "router") { return { ok: false, error: "Sólo los routers y los switches tienen modelo." }; }
     if (modeloNuevo && !MODELOS_ROUTER[modeloNuevo]) { return { ok: false, error: "Ese modelo de router no existe." }; }
+    if (modeloNuevo === "ont" && !d.interfaces.some(function (f) { return f.medio === "fibra"; })) {
+      if (d.interfaces.length >= PUERTOS_ROUTER_MAX) {
+        return { ok: false, error: "Una ONT necesita un puerto de fibra y este router ya tiene todos sus puertos: quitá uno primero." };
+      }
+      d.interfaces.unshift({ id: "pon-nuevo", nombre: "pon-nuevo", medio: "fibra", habilitada: true, modo: "estatico", ip: null, prefijo: 24, mac: null });
+    }
     if (modeloNuevo) { d.modelo = modeloNuevo; } else { delete d.modelo; }
     // Nombres nuevos, en orden y por medio. El firewall llama "wan" a su
     // primer puerto de cobre.
@@ -604,7 +643,7 @@ var Escenarios = (function () {
 
       if (TIPOS_VALIDOS.indexOf(d.tipo) < 0) {
         anotar(etiqueta + ".tipo", "El equipo \"" + d.id + "\" es de un tipo que el simulador no conoce (" + JSON.stringify(d.tipo) + "). " +
-          "Los tipos válidos son PC, router, switch, cámara, IoT, punto de acceso, servidor e internet.");
+          "Los tipos válidos son PC, router, switch, cámara, IoT, punto de acceso, servidor, internet y splitter.");
         continue;
       }
       if (typeof d.encendido !== "boolean") {
@@ -638,12 +677,14 @@ var Escenarios = (function () {
 
       // Juego de interfaces coherente con la tabla del §4 del BASE.
       if (d.modelo !== undefined && d.modelo !== null) {
-        if (d.tipo !== "router" && d.tipo !== "switch-l2") {
-          anotar(etiqueta + ".modelo", "Solo los routers y los switches tienen modelo, y \"" + d.id + "\" es " + d.tipo + ".");
+        if (d.tipo !== "router" && d.tipo !== "switch-l2" && d.tipo !== "splitter") {
+          anotar(etiqueta + ".modelo", "Solo los routers, los switches y los splitters tienen modelo, y \"" + d.id + "\" es " + d.tipo + ".");
+        } else if (d.tipo === "splitter" && !MODELOS_SPLITTER[d.modelo]) {
+          anotar(etiqueta + ".modelo", "El splitter \"" + d.id + "\" tiene un modelo que no existe: puede ser 1:8 (sin modelo) o \"1x32\".");
         } else if (d.tipo === "router" && !MODELOS_ROUTER[d.modelo]) {
-          anotar(etiqueta + ".modelo", "El router \"" + d.id + "\" tiene un modelo que no existe: puede ser el estándar (sin modelo), \"8-puertos\" o \"firewall\".");
+          anotar(etiqueta + ".modelo", "El router \"" + d.id + "\" tiene un modelo que no existe: puede ser el estándar (sin modelo), \"8-puertos\", \"firewall\" o \"ont\".");
         } else if (d.tipo === "switch-l2" && !MODELOS_SWITCH[d.modelo]) {
-          anotar(etiqueta + ".modelo", "El switch \"" + d.id + "\" tiene un modelo que no existe: puede ser el estándar (sin modelo), \"24-puertos\", \"48-puertos\" o \"hub\".");
+          anotar(etiqueta + ".modelo", "El switch \"" + d.id + "\" tiene un modelo que no existe: puede ser el estándar (sin modelo), \"24-puertos\", \"48-puertos\", \"hub\" o \"olt\".");
         }
       }
       var esperadas = interfacesEsperadas(d);
@@ -1565,7 +1606,7 @@ var Escenarios = (function () {
       for (var q = 0; q < sec.direccionados.length; q++) {
         var eq = sec.direccionados[q];
         var tipo = eq.dispositivo.tipo;
-        if (tipo === "router" || tipo === "switch-l2" || tipo === "ap") {
+        if (tipo === "router" || tipo === "switch-l2" || tipo === "ap" || tipo === "splitter") {
           continue;
         }
         var gw = eq.dispositivo.gateway;
@@ -1615,7 +1656,7 @@ var Escenarios = (function () {
    * alumno puede cargarlos en escenario.diseno = { bloqueBase, hosts: {id: n} }. */
 
   function esConmutadorEsc(d) {
-    return !!d && (d.tipo === "switch-l2" || d.tipo === "ap");
+    return !!d && (d.tipo === "switch-l2" || d.tipo === "ap" || d.tipo === "splitter");
   }
 
   function detectarSectores(topologia) {
@@ -1804,7 +1845,7 @@ var Escenarios = (function () {
   }
 
   function esHostEditor(d) {
-    return d.tipo !== "router" && d.tipo !== "switch-l2" && d.tipo !== "ap" && d.tipo !== "internet";
+    return d.tipo !== "router" && d.tipo !== "switch-l2" && d.tipo !== "ap" && d.tipo !== "internet" && d.tipo !== "splitter";
   }
 
   function pasaFiltroEquipo(d, filtro) {
@@ -2383,7 +2424,7 @@ var Escenarios = (function () {
 
   function armarEnlace(id, aDev, aIf, bDev, bIf, tipo, extra) {
     extra = extra || {};
-    return {
+    var enlace = {
       id: id,
       a: { dispositivo: aDev, interfaz: aIf },
       b: { dispositivo: bDev, interfaz: bIf },
@@ -2394,6 +2435,8 @@ var Escenarios = (function () {
         : (tipo === "fibra" ? 1000 : 100),
       retardoMs: extra.retardoMs !== undefined ? extra.retardoMs : 1
     };
+    if (extra.distanciaKm !== undefined) { enlace.distanciaKm = extra.distanciaKm; }
+    return enlace;
   }
 
   function topologiaBasica() {
@@ -2910,6 +2953,80 @@ var Escenarios = (function () {
     };
   }
 
+  // Acceso por fibra: la OLT del proveedor atiende, por un solo hilo y un splitter 1:8, a tres casas.
+  // En cada una, la ONT es el router del hogar: bridge con la LAN y el Wi-Fi, DHCP y NAT.
+  function ontDeCasa(id, nombre, x, y, wan) {
+    var ifs = [interfaz("pon0", "fibra", wan, 24, true)];
+    ifs[0].nat = true;
+    for (var i = 1; i <= 4; i++) {
+      var lan = interfaz("lan" + i, "ethernet", null, 24, true);
+      lan.enBridge = true;
+      ifs.push(lan);
+    }
+    var wlan = interfaz("wlan0", "wireless", null, 24, true);
+    wlan.modoRadio = "ap";
+    wlan.enBridge = true;
+    ifs.push(wlan);
+    return {
+      id: id, tipo: "router", modelo: "ont", nombre: nombre, x: x, y: y, encendido: true, interfaces: ifs,
+      bridge: { ip: "192.168.1.1", prefijo: 24 },
+      gateway: null, dns: null, rutas: [{ destino: "0.0.0.0", prefijo: 0, siguienteSalto: "200.45.20.1" }],
+      dhcp: { habilitado: true, desde: "192.168.1.100", hasta: "192.168.1.200", prefijo: 24, gateway: "192.168.1.1" }
+    };
+  }
+
+  function armarOlt(id, nombre, x, y) {
+    return {
+      id: id, tipo: "switch-l2", modelo: "olt", nombre: nombre, x: x, y: y, encendido: true,
+      interfaces: [interfaz("up1", "ethernet", null, 24, true), interfaz("pon0", "fibra", null, 24, true)],
+      gateway: null, dns: null, rutas: [], dhcp: null
+    };
+  }
+
+  function armarSplitter(id, nombre, x, y, modelo) {
+    var d = {
+      id: id, tipo: "splitter", nombre: nombre, x: x, y: y, encendido: true,
+      interfaces: puertosSplitter(modelo === "1x32" ? 32 : 8).map(function (p) { return interfaz(p.id, p.medio, null, 24, true); }),
+      gateway: null, dns: null, rutas: [], dhcp: null
+    };
+    if (modelo) { d.modelo = modelo; }
+    return d;
+  }
+
+  function topologiaGpon() {
+    var nube = {
+      id: "nube", tipo: "internet", nombre: "Internet", x: 130, y: 60, encendido: true,
+      interfaces: [interfaz("eth0", "ethernet", "200.10.0.1", 30, true)],
+      gateway: null, dns: null, rutas: [], dhcp: null
+    };
+    var isp = routerConPuertos("r-isp", "R-Proveedor", 330, 60,
+      [["g0/0", "ethernet", "200.10.0.2", 30], ["g0/1", "ethernet", "200.45.20.1", 24]],
+      [{ destino: "0.0.0.0", prefijo: 0, siguienteSalto: "200.10.0.1" }]);
+    var casas = [1, 2, 3].map(function (n) {
+      var x = 250 + (n - 1) * 280;
+      return {
+        ont: ontDeCasa("ont" + n, "ONT-Casa" + n, x, 340, "200.45.20." + (10 + n)),
+        pc: armarPc("pc" + n, "PC-Casa" + n, x, 480, "192.168.1.20", 24, "192.168.1.1")
+      };
+    });
+    var enlaces = [
+      armarEnlace("l-nube", "r-isp", "g0/0", "nube", "eth0", "ethernet"),
+      armarEnlace("l-uplink", "olt", "up1", "r-isp", "g0/1", "ethernet"),
+      armarEnlace("l-troncal", "olt", "pon0", "div", "in", "fibra", { distanciaKm: 8 })
+    ];
+    casas.forEach(function (c, i) {
+      enlaces.push(armarEnlace("l-casa" + (i + 1), "div", "out" + (i + 1), c.ont.id, "pon0", "fibra", { distanciaKm: [1, 2, 0.5][i] }));
+      enlaces.push(armarEnlace("l-pc" + (i + 1), c.pc.id, "eth0", c.ont.id, "lan1", "ethernet"));
+    });
+    return {
+      version: 1, nombre: "Barrio con GPON",
+      dispositivos: [nube, isp, armarOlt("olt", "OLT-Central", 530, 70), armarSplitter("div", "Splitter-Barrio", 530, 200)]
+        .concat(casas.map(function (c) { return c.ont; }), casas.map(function (c) { return c.pc; })),
+      enlaces: enlaces,
+      escenario: null
+    };
+  }
+
   var EJEMPLOS = [
     {
       id: "basica",
@@ -2988,6 +3105,12 @@ var Escenarios = (function () {
       nombre: "Dos ISP: peering y tránsito",
       descripcion: "Dos proveedores (AS 64501 y 64502) intercambian el tráfico de sus clientes por peering y compran tránsito a un proveedor mayor para llegar al resto de internet.",
       topologia: topologiaIsp()
+    },
+    {
+      id: "gpon",
+      nombre: "Barrio con GPON",
+      descripcion: "Fibra hasta el hogar: la OLT del proveedor atiende tres casas por un solo hilo y un splitter 1:8. En cada casa, la ONT es el router con NAT y Wi-Fi.",
+      topologia: topologiaGpon()
     },
     {
       id: "dos-sitios",
@@ -3492,6 +3615,125 @@ var Escenarios = (function () {
       var wan = Motor.ping(Motor.crearEstado(topologiaLanWan()), "pc-c1", "192.168.200.12");
       comparar("LAN y WAN: una sede llega a la otra", wan.exito, true);
       comparar("LAN y WAN: tres dominios de broadcast", Motor.dominios(Motor.crearEstado(topologiaLanWan())).broadcast.length, 3);
+      // Acceso por fibra (GPON).
+      var gpon = topologiaGpon();
+      comparar("GPON: el ejemplo valida", validarTopologia(gpon).errores, []);
+      var salida = Motor.ping(Motor.crearEstado(gpon), "pc1", "8.8.8.8");
+      var cruza = (salida.tramas || []).filter(function (t) { return t.sentido === "ida"; })
+        .filter(function (t) { return t.de.dispositivo === "ont1"; })[0] || { atraviesa: [] };
+      comparar("GPON: de la casa a internet, por ONT, splitter y OLT", [salida.exito, cruza.atraviesa], [true, ["div", "olt"]]);
+      var titulos = salida.pasos.map(function (p) { return p.titulo; });
+      comparar("GPON: el recorrido explica la subida y la bajada",
+        [titulos.indexOf("Subida por turnos (GPON)") >= 0, titulos.indexOf("Respuesta: Bajada en difusión (GPON)") >= 0], [true, true]);
+      var vecina = Motor.ping(Motor.crearEstado(gpon), "pc1", "200.45.20.12");
+      var entreOnt = (vecina.tramas || []).filter(function (t) { return t.de.dispositivo === "ont1" && t.a.dispositivo === "ont2"; })[0] || {};
+      comparar("GPON: entre casas, la trama vuelve por la OLT", [vecina.exito, entreOnt.atraviesa, entreOnt.enlaces],
+        [true, ["div", "olt", "div"], ["l-casa1", "l-troncal", "l-troncal", "l-casa2"]]);
+      comparar("GPON: dos dominios de broadcast del lado del proveedor y tres casas",
+        Motor.dominios(Motor.crearEstado(gpon)).broadcast.length, 5);
+      var estadoGpon = Motor.crearEstado(gpon);
+      comparar("GPON: tres ONT reciben la bajada", Motor.ontsDe(estadoGpon, "olt", "pon0").sort(), ["ont1", "ont2", "ont3"]);
+      var cuenta = Motor.presupuestoPon(estadoGpon, "ont1", "pon0");
+      comparar("GPON: 9 km y un 1:8 son 13,65 dB", [cuenta.db, cuenta.km, cuenta.alcanza], [13.65, 9, true]);
+      var lejos = clonar(gpon);
+      cambiarModelo(lejos, "div", "1x32");
+      buscarEnlace(lejos, "l-troncal").distanciaKm = 30;
+      var sinLuz = Motor.ping(Motor.crearEstado(lejos), "pc1", "8.8.8.8");
+      comparar("GPON: 31 km con un 1:32 no alcanzan y se dice cuánto falta",
+        [sinLuz.exito, sinLuz.diagnostico.codigo, /faltan 0,35 dB/.test(sinLuz.diagnostico.explicacion)], [false, "D37", true]);
+      var haciaAdentro = Motor.ping(Motor.crearEstado(lejos), "r-isp", "200.45.20.11");
+      comparar("GPON: desde el proveedor, el mismo diagnóstico", [haciaAdentro.exito, haciaAdentro.diagnostico.codigo], [false, "D37"]);
+      buscarEnlace(lejos, "l-casa3").distanciaKm = 0;
+      buscarEnlace(lejos, "l-troncal").distanciaKm = 29;
+      var parcial = Motor.crearEstado(lejos);
+      comparar("GPON: cada casa tiene su propia cuenta", Motor.ontsDe(parcial, "olt", "pon0").sort(), ["ont1", "ont3"]);
+      var cascada = clonar(gpon);
+      cascada.dispositivos.push(armarSplitter("div2", "Splitter B", 700, 260));
+      buscarEnlace(cascada, "l-casa3").a = { dispositivo: "div2", interfaz: "out1" };
+      cascada.enlaces.push(armarEnlace("l-cascada", "div", "out3", "div2", "in", "fibra"));
+      var enCascada = Motor.crearEstado(cascada);
+      comparar("GPON: en cascada se suman los dos splitters", Motor.presupuestoPon(enCascada, "ont3", "pon0").dbDivisores, 21);
+      comparar("GPON: de la cascada a otra casa y viceversa",
+        [Motor.ping(enCascada, "pc3", "200.45.20.11").exito, Motor.ping(Motor.crearEstado(cascada), "pc1", "200.45.20.13").exito], [true, true]);
+      var directo = clonar(gpon);
+      directo.enlaces = directo.enlaces.filter(function (e) { return e.id !== "l-troncal" && e.id !== "l-casa1"; });
+      directo.enlaces.push(armarEnlace("l-directo", "olt", "pon0", "ont1", "pon0", "fibra"));
+      var sinDivisor = Motor.ping(Motor.crearEstado(directo), "pc1", "8.8.8.8");
+      comparar("GPON: la ONT no va directo a la OLT", [sinDivisor.exito, sinDivisor.diagnostico.codigo], [false, "D36"]);
+      var troncalMal = clonar(gpon);
+      buscarDispositivo(troncalMal, "r-isp").interfaces.push(interfaz("fib0", "fibra", null, 24, true));
+      buscarEnlace(troncalMal, "l-troncal").a = { dispositivo: "r-isp", interfaz: "fib0" };
+      var malCableada = Motor.ping(Motor.crearEstado(troncalMal), "pc1", "8.8.8.8");
+      comparar("GPON: el splitter sin OLT se diagnostica", [malCableada.exito, malCableada.diagnostico.codigo], [false, "D36"]);
+      var kmMal = clonar(gpon);
+      buscarEnlace(kmMal, "l-troncal").distanciaKm = -3;
+      comparar("GPON: una longitud negativa no valida",
+        validarTopologia(kmMal).errores.some(function (e) { return /longitud/.test(e.mensaje); }), true);
+      var ida = importar(exportar(lejos));
+      comparar("GPON: exportar e importar conserva modelos y longitudes",
+        [ida.ok, ida.ok && buscarDispositivo(ida.topologia, "div").modelo, ida.ok && buscarEnlace(ida.topologia, "l-troncal").distanciaKm], [true, "1x32", 29]);
+      // Fallas ópticas que no tienen que quedar en un diagnóstico genérico.
+      function codigo(t, origen, destino) {
+        var r = Motor.ping(Motor.crearEstado(t), origen, destino);
+        return r.exito ? "ok" : r.diagnostico.codigo;
+      }
+      var enSalida = clonar(gpon);
+      buscarEnlace(enSalida, "l-troncal").b = { dispositivo: "div", interfaz: "out8" };
+      comparar("GPON: la OLT enchufada en una salida es D36", [codigo(enSalida, "pc1", "8.8.8.8"), codigo(enSalida, "r-isp", "200.45.20.11")], ["D36", "D36"]);
+      var puente = clonar(gpon);
+      var ontPuente = buscarDispositivo(puente, "ont1");
+      ontPuente.interfaces[0].enBridge = true;
+      delete ontPuente.interfaces[0].nat;
+      ontPuente.interfaces[0].ip = null;
+      ontPuente.bridge = { ip: null, prefijo: 24 };
+      ontPuente.dhcp = null;
+      var pcPuente = buscarDispositivo(puente, "pc1");
+      pcPuente.interfaces[0].ip = "200.45.20.50";
+      pcPuente.gateway = "200.45.20.1";
+      var porPuente = Motor.ping(Motor.crearEstado(puente), "pc1", "8.8.8.8");
+      var titulosPuente = porPuente.pasos.map(function (p) { return p.titulo; });
+      comparar("GPON: con la ONT en puente se explican la subida y la bajada",
+        [porPuente.exito, titulosPuente.indexOf("Subida por turnos (GPON)") >= 0, titulosPuente.indexOf("Respuesta: Bajada en difusión (GPON)") >= 0],
+        [true, true, true]);
+      buscarEnlace(puente, "l-casa1").distanciaKm = 90;
+      comparar("GPON: ONT en puente sin señal, D37 en los dos sentidos",
+        [codigo(puente, "pc1", "8.8.8.8"), codigo(puente, "r-isp", "200.45.20.50")], ["D37", "D37"]);
+      var cortado = clonar(gpon);
+      buscarEnlace(cortado, "l-casa1").distanciaKm = 90;
+      buscarEnlace(cortado, "l-troncal").estado = "down";
+      comparar("GPON: con el troncal cortado no se habla de presupuesto",
+        [codigo(cortado, "pc1", "8.8.8.8") === "D37", codigo(cortado, "r-isp", "200.45.20.11") === "D37",
+          Motor.presupuestoPon(Motor.crearEstado(cortado), "ont1", "pon0")], [false, false, null]);
+      var oltApagada = clonar(gpon);
+      buscarDispositivo(oltApagada, "olt").encendido = false;
+      comparar("GPON: con la OLT apagada no hay cuenta óptica", Motor.presupuestoPon(Motor.crearEstado(oltApagada), "ont1", "pon0"), null);
+      var porDhcp = clonar(gpon);
+      buscarDispositivo(porDhcp, "r-isp").dhcp = { habilitado: true, desde: "200.45.20.100", hasta: "200.45.20.120", prefijo: 24, gateway: "200.45.20.1" };
+      comparar("GPON: la ONT con señal recibe su IP por DHCP",
+        Motor.dhcpSolicitar(Motor.crearEstado(porDhcp), "ont1", "pon0").exito, true);
+      buscarEnlace(porDhcp, "l-troncal").distanciaKm = 90;
+      var estadoSinLuz = Motor.crearEstado(porDhcp);
+      var sinDhcp = Motor.dhcpSolicitar(estadoSinLuz, "ont1", "pon0");
+      comparar("GPON: sin señal, DHCP dice D37 y no cambia la IP",
+        [sinDhcp.exito, sinDhcp.diagnostico.codigo, Motor.topologiaDe(estadoSinLuz).dispositivos.filter(function (d) { return d.id === "ont1"; })[0].interfaces[0].ip],
+        [false, "D37", "200.45.20.11"]);
+      function turnos(a, b) {
+        return Motor.transmitirALaVez(Motor.crearEstado(gpon), a, b).pasos.some(function (p) { return /TDMA/.test(p.titulo); });
+      }
+      comparar("GPON: los turnos son entre equipos del lado de las ONT", [turnos("ont1", "ont2"), turnos("r-isp", "ont1")], [true, false]);
+      var aOnt = clonar(gpon);
+      var fw = routerConPuertos("fw", "FW", 700, 300, [["wan", "ethernet"], ["lan1", "ethernet"]]);
+      fw.modelo = "firewall";
+      aOnt.dispositivos.push(fw);
+      comparar("GPON: un router sin fibra que pasa a ONT gana su pon0",
+        [cambiarModelo(aOnt, "fw", "ont").ok, buscarDispositivo(aOnt, "fw").interfaces.map(function (f) { return f.id; }), validarTopologia(aOnt).ok],
+        [true, ["pon0", "lan1", "lan2"], true]);
+      var conTabla = Motor.crearEstado(gpon);
+      Motor.ping(conTabla, "pc1", "8.8.8.8");
+      comparar("GPON: la OLT aprende a la ONT en pon0 y al router del proveedor en up1",
+        Motor.tablaMac(conTabla, "olt").map(function (x) { return x.puerto; }).sort(), ["pon0", "up1"]);
+      var sectoresGpon = detectarSectores(gpon).map(function (s) { return s.nombre; });
+      comparar("GPON: el splitter no es un equipo con IP en Diseño libre", sectoresGpon.filter(function (n) { return /Splitter/.test(n); }), []);
       // Proveedores: peering entre clientes, tránsito hacia el resto.
       comparar("ISP: el ejemplo valida", validarTopologia(topologiaIsp()).ok, true);
       var entreClientes = Motor.ping(Motor.crearEstado(topologiaIsp()), "cli-a", "203.0.113.10");

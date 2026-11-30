@@ -79,6 +79,8 @@ Cada paso lleva su **capa** (por ejemplo «Capa 2 · Enlace»): pasá el mouse p
 | **D33** | Nadie atiende en esa IP de internet | Que la IP de destino exista |
 | **D34** | Internet no llega hasta ese equipo | La conexión del otro sitio con su nube: el cable, el router de borde y su IP en la red de la nube |
 | **D35** | El simulador no tiene el árbol público de in-addr.arpa | La zona inversa del servidor: que la IP tenga su PTR en una zona que el lienzo tenga cargada |
+| **D36** | Esos puertos no se conectan así en una red GPON | La fibra va de la OLT a la entrada (in) del splitter, y de sus salidas a una ONT u otro splitter |
+| **D37** | La señal óptica no alcanza | La longitud de cada cable de fibra y cuántas salidas tienen los splitters del camino |
 
 ## La pestaña Cálculo de subred
 
@@ -206,6 +208,23 @@ Cada interfaz inalámbrica tiene un modo de radio, que elegís en la pestaña In
 En el ejemplo *Complejo turístico* vas a ver los dos usos. **R1** es un router inalámbrico: su wlan0 en modo ap crea una subred nueva (10.45.7.0/26) para los huéspedes, y R1 enruta entre esa red y las demás. **AP-Admin** es un punto de acceso: cuelga del switch de Administración y extiende al aire una subred que ya existía (10.45.7.64/27). Un AP no enruta, igual que un switch.
 
 El alcance es limitado: si alejás un cliente de su punto de acceso, el ping falla con D17.
+
+## Fibra hasta el hogar (GPON)
+
+Abrí el ejemplo *Barrio con GPON*. Hay tres equipos nuevos:
+
+- **OLT:** está en la central del proveedor. Trabaja como un switch: `up1` va al router y `pon0` a la red de fibra.
+- **Splitter:** reparte la luz sin energía y sin IP, con una entrada (`in`) y 8 o 32 salidas (`out`).
+- **ONT:** el router que queda en tu casa. Llega la fibra a `pon0`, hace NAT y arma la red del hogar.
+
+Un solo hilo de fibra se comparte entre muchas casas, y por eso cada sentido funciona distinto:
+
+- **Bajada (de la OLT a las casas):** es **difusión**. Todas las ONT reciben la misma trama y sólo la destinataria la acepta; viaja cifrada.
+- **Subida (de una casa a la OLT):** es **por turnos** (TDMA). La OLT le asigna a cada ONT cuándo transmitir, así no se pisan.
+
+Hacé un ping de PC-Casa1 a internet y buscá en el recorrido los dos pasos GPON. Después hacé uno a la IP `pon0` de otra casa: el splitter no une dos ONT, así que la trama sube hasta la OLT y vuelve a bajar.
+
+**Presupuesto óptico.** La señal se debilita con la distancia (0,35 dB por kilómetro) y al repartirse (10,5 dB en un splitter 1:8, 17,5 dB en uno 1:32). El equipo admite hasta **28 dB**. Tocá un cable de fibra para cambiar su **longitud**, y una ONT para ver su cuenta. ¿Hasta cuántos kilómetros llega un 1:32? ¿Y dos 1:8 en cascada?
 
 ## Calidad del enlace (QoS)
 

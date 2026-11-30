@@ -10,6 +10,14 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.14.0 — 2026-11-30
+
+- **Fibra hasta el hogar (GPON).** Tres equipos nuevos: la **OLT** del proveedor, el **splitter** óptico (1:8 o 1:32, sin IP ni energía) y la **ONT**, el router de cada casa. La fibra va de la OLT al splitter y del splitter a las ONT o a otro splitter.
+- **Cómo viaja por GPON.** El recorrido del ping explica la **subida por turnos** (TDMA) y la **bajada en difusión** (todas las ONT reciben la trama y sólo una la acepta); la animación muestra esas copias.
+- **Presupuesto óptico.** Cada cable de la red óptica tiene su **longitud en kilómetros**. Si la pérdida de la fibra y los splitters pasa los 28 dB, la ONT queda sin señal y el diagnóstico **D37** dice cuántos dB faltan. Un cableado que no corresponde da **D36**.
+- **Ejemplo «Barrio con GPON»**: tres casas detrás de un splitter 1:8.
+- Una red con estos equipos no se puede abrir en una versión anterior del simulador.
+
 ## 1.13.2 — 2026-11-30
 
 - **Tabla MAC del switch.** Cada switch y punto de acceso anota la MAC en el puerto por el que le entró la trama. Antes podía anotarla en otro, incluso en uno sin cable. También aprenden cuando el paquete sale de la red: antes, entre una PC y su router la tabla quedaba vacía.

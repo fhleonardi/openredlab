@@ -17,19 +17,20 @@ Esta guía explica cómo usar OpenRedLab en clase, qué mostrar en cada unidad d
 
 **Para proyectar.** La tecla **F** (o *Presentación*) oculta la paleta y las propiedades, agranda los rótulos y deja la franja de abajo en una línea. *Tema oscuro* ayuda con algunos proyectores. Al abrir un ejemplo o un archivo, la red aparece entera en pantalla.
 
-**Los ejemplos.** En **Ejemplos…** hay catorce redes listas:
+**Los ejemplos.** En **Ejemplos…** hay dieciséis redes listas:
 
 | Para | Ejemplos |
 |---|---|
 | Direccionamiento y subnetting | *Básica*, *Dos subredes*, *Complejo turístico*, *Complejo roto (docente)* (con fallas y objetivos), *Desafío VLSM (complejo)*, *Router de 8 puertos* y *MikroTik de fábrica* |
 | Topologías y dispositivos | *Topología en estrella*, *Bus (medio compartido con un hub)*, *Malla entre tres routers* y *Dos LAN unidas por una WAN* |
 | Internet, NAT y servicios | *Oficina con DNS propio*, *Dos ISP: peering y tránsito*, *Dos sitios por internet* y *Servidor publicado con redirección de puertos* |
+| Redes de acceso (unidad 7) | *Barrio con GPON* |
 
 La forma más rápida de mostrar una idea es hacer un ping, mostrar el recorrido paso a paso y romper algo a propósito (cambiar una máscara, borrar una ruta, cortar un cable) para que vean el diagnóstico.
 
 **Compartir un ejemplo.** Al elegir un ejemplo, la dirección de la página termina en `#ejemplo=` y su nombre (por ejemplo, `https://fhleonardi.github.io/openredlab/#ejemplo=mikrotik`). Copiala y pegala en el aula virtual: quien la abra ve ese ejemplo. Si en esa computadora quedó una red guardada, el simulador no la pisa: ofrece recuperarla o abrir el ejemplo. El enlace sólo sirve para los ejemplos incluidos; una red propia se comparte como archivo (*Exportar*).
 
-**El Autotest.** El botón **Autotest** también sirve de demostración: recorre diecisiete situaciones típicas (máscara mal elegida, ruta de vuelta faltante, mismo switch con subredes distintas, puerto cerrado, firewall con y sin estado, dos sitios por internet, servidor publicado…) y explica qué debe pasar en cada una.
+**El Autotest.** El botón **Autotest** también sirve de demostración: recorre veintiuna situaciones típicas (máscara mal elegida, ruta de vuelta faltante, mismo switch con subredes distintas, puerto cerrado, firewall con y sin estado, dos sitios por internet, servidor publicado…) y explica qué debe pasar en cada una.
 
 **Qué entregan los alumnos y cómo corregir.** La [guía del alumno](guia-rapida-alumno.md#qué-entregar) les pide capturas del recorrido, el registro de eventos (*Exportar registro*), su red corregida (*Exportar*, como `ApellidoNombre_lab.json`) y una línea por problema. Para corregir, abrí su `.json` con **Importar** (o arrastrándolo al lienzo) y apretá **Verificar**: en un laboratorio vas a ver qué objetivos cumple; en un desafío, el diseño sector por sector. El registro anota algunos eventos del simulador, como cambios de la red y resultados de pruebas, con hora; no es un historial completo. Conserva como máximo las últimas 400 entradas y, si descartó anteriores, el archivo exportado lo indica.
 
@@ -39,6 +40,7 @@ La forma más rápida de mostrar una idea es hacer un ping, mostrar el recorrido
 |---|---|---|---|
 | 7 | Topologías y alcance | *Estrella*, *Bus*, *Malla*, *Dos LAN unidas por una WAN* | Cable caído (D02) |
 | 7 | Dispositivos y dominios | Cualquiera, con el selector **Dominios** | Cambiar un switch por un hub |
+| 7 | Redes de acceso: fibra hasta el hogar | *Barrio con GPON* | Cable de una casa caído (D02) |
 | 8 | Modelos de capas y encapsulamiento | *Dos subredes*, *Complejo turístico* | — (se trabaja con *Cómo viaja el paquete*) |
 | 9 | Direccionamiento, subnetting y VLSM | *Complejo turístico*, *Desafío VLSM (complejo)* | Máscara incorrecta, puerta de enlace incorrecta, ruta faltante, IP duplicada |
 | 9 | Direcciones privadas y NAT | *Oficina con DNS propio* | Sin NAT (D28) |
@@ -65,6 +67,14 @@ La forma más rápida de mostrar una idea es hacer un ping, mostrar el recorrido
 El bridge tiene simplificaciones: es uno solo por router, sin VLAN ni STP.
 
 **Colisiones (CSMA/CD).** La herramienta **Transmitir a la vez** hace que dos equipos envíen en el mismo instante y muestra colisión, jam, espera y reintento sobre el lienzo, con una tabla de los valores sorteados. Sirve para la clase de medio compartido: (1) en *Bus (medio compartido con un hub)* pedir que **predigan** entre qué valores sortea cada estación después de la primera y la segunda colisión, antes de mirar la tabla; (2) juntar los resultados de varias pruebas del curso y comparar con la teoría (la primera espera coincide la mitad de las veces); (3) cambiar el hub por un switch (o abrir *Topología en estrella*) y discutir por qué desaparecen las colisiones. Cada prueba sortea esperas nuevas, y al recargar la página la secuencia vuelve a empezar, así que dos compus recién abiertas ven lo mismo si hacen lo mismo. Simplificaciones: las dos estaciones arrancan exactamente a la vez, la de menor espera transmite primero y no hay otro tráfico.
+
+**Redes de acceso (la última milla).** Es el tramo que une al abonado con el primer router de su proveedor; conviene distinguirlo de la capa de *acceso a la red* del modelo de capas. Con cada tecnología hay un equipo en la casa y otro en el proveedor: módem DSL y DSLAM (par telefónico), cable módem y CMTS (fibra y coaxial), ONT y OLT (fibra pasiva). La pregunta que las ordena es si el medio es **dedicado o compartido** y, si se comparte, quién decide cuándo transmite cada uno: el hub choca (CSMA/CD), el Wi-Fi evita el choque (CSMA/CA) y la subida de GPON se reparte por turnos (TDMA). El simulador sólo modela GPON; DSL y cable se ven en teoría (Kurose y Ross, capítulo 1).
+
+El ejemplo *Barrio con GPON* muestra la fibra hasta el hogar con una OLT, un splitter 1:8 y tres casas. Sirve para (1) comparar medios compartidos con *Transmitir a la vez*: entre dos ONT explica los turnos, frente a las colisiones del hub; (2) pausar la animación en la bajada y preguntar quién recibe la trama y quién la usa, y por qué va cifrada; (3) hacer cuentas de **presupuesto óptico**: cambiar el splitter a 1:32 (Configuración → Modelo) o la longitud de los cables y predecir cuándo aparece el D37.
+
+Simplificaciones: no hay longitudes de onda, ranging, asignación dinámica de turnos, conectores ni empalmes, ni saturación del receptor por poca pérdida; entre dos ONT el tráfico vuelve por la OLT (muchos proveedores aíslan a los abonados); y la OLT no admite una ONT conectada sin splitter. Los valores (0,35 dB/km; 10,5 y 17,5 dB; 28 dB de la clase B+) son didácticos. Un laboratorio con GPON puede usar las fallas de siempre, por ejemplo *Cable caído* sobre el troncal; la longitud de un cable se cambia en la red antes de armarlo.
+
+En el archivo, la OLT es un `switch-l2` con `"modelo": "olt"`, la ONT un `router` con `"modelo": "ont"`, el splitter el tipo `"splitter"` (1:32 con `"modelo": "1x32"`) y la longitud de un cable es `"distanciaKm"` (1 si falta). Una red con estos equipos no se abre en versiones anteriores a la 1.14.0.
 
 ### Unidad 8: modelos de capas
 

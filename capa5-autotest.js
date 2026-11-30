@@ -1355,7 +1355,61 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_DIDACTICOS = [crit02, crit17, crit03, crit04, crit05, crit06, crit20, crit18, crit19, crit21, crit22, crit23, crit29, crit31, crit35, crit37, crit41, crit07, crit08, crit12];
+  // Fibra hasta el hogar: el recorrido, el presupuesto óptico y los equipos en la interfaz.
+  function crit44() {
+    var nombre = "En el barrio con GPON el ping explica la subida por turnos y la bajada en difusión, y sin presupuesto óptico dice cuántos dB faltan";
+    var previo = modoActualDom();
+    try {
+      var prob = [];
+      var red = clonar(ejemploPorId("gpon").topologia);
+      var res = Motor.ping(Motor.crearEstado(red), "pc1", "8.8.8.8");
+      var titulos = res.pasos.map(function (p) { return p.titulo; });
+      if (!res.exito) { prob.push("PC-Casa1 no llega a internet"); }
+      if (titulos.indexOf("Subida por turnos (GPON)") < 0 || titulos.indexOf("Respuesta: Bajada en difusión (GPON)") < 0) { prob.push("el recorrido no explica la subida y la bajada"); }
+      UI.setModo("topologia");
+      UI.cargarTopologia(red);
+      var panel = function () { return document.querySelector(".simprop"); };
+      UI.seleccionar("div");
+      if (!panel() || panel().textContent.indexOf("sin energía") < 0 || panel().querySelector("input[data-guia='encendido']")) { prob.push("el panel del splitter ofrece encenderlo o no dice qué hace"); }
+      if (UI.alternarFalla("equipo", "div") !== false) { prob.push("el splitter se puede apagar en vivo"); }
+      UI.seleccionar("ont1");
+      if (panel().textContent.indexOf("13,65 dB de pérdida") < 0) { prob.push("la ONT no muestra su cuenta de dB"); }
+      // En modo Docente la cuenta se muestra sin decir si alcanza.
+      UI.setModo("docente");
+      UI.seleccionar("ont1");
+      if (panel().textContent.indexOf("13,65 dB de pérdida") < 0 || panel().textContent.indexOf("admitidos") >= 0) { prob.push("en modo Docente la ONT da el veredicto"); }
+      UI.setModo("topologia");
+      UI.seleccionarEnlace("l-troncal");
+      var km = panel().querySelector("input[max='100'][step='0.1']");
+      if (!km) { prob.push("el cable troncal no deja cargar su longitud"); }
+      else {
+        km.value = "90";
+        km.dispatchEvent(new Event("change", { bubbles: true }));
+        var lienzo = document.querySelector("svg.lienzo").textContent;
+        if (!/faltan [0-9,]+ dB/.test(lienzo)) { prob.push("el lienzo no marca la ONT sin señal"); }
+        var lejos = Motor.ping(Motor.crearEstado(UI.topologiaActual()), "pc1", "8.8.8.8");
+        if (lejos.exito || lejos.diagnostico.codigo !== "D37" || lejos.diagnostico.explicacion.indexOf("faltan") < 0) { prob.push("con 91 km el ping no da D37"); }
+      }
+      UI.cargarTopologia({ version: 1, nombre: "gpon", dispositivos: [], enlaces: [], escenario: null });
+      ["olt", "splitter", "ont"].forEach(function (clave) {
+        var item = document.querySelector(".palitem[data-tipo='" + clave + "']");
+        if (!item) { prob.push("la paleta no tiene " + clave); return; }
+        item.click();
+      });
+      var nuevos = UI.topologiaActual();
+      var valida = Escenarios.validarTopologia(nuevos);
+      if (nuevos.dispositivos.length !== 3 || !valida.ok) { prob.push("los equipos de la paleta no validan"); }
+      if (prob.length === 0) { return fila(44, nombre, true, "La subida y la bajada están en el recorrido; con 91 km de fibra el diagnóstico D37 dice cuántos dB faltan."); }
+      return fila(44, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(44, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_DIDACTICOS = [crit02, crit17, crit03, crit04, crit05, crit06, crit20, crit18, crit19, crit21, crit22, crit23, crit29, crit31, crit35, crit37, crit41, crit44, crit07, crit08, crit12];
   // La pestaña Laboratorio: sólo en modo Docente, con sus cuatro secciones
   // y sin scroll de página. correr() restaura la red del usuario.
   function crit24() {
