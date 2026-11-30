@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.13.2 — 2026-11-30
+
+- **Tabla MAC del switch.** Cada switch y punto de acceso anota la MAC en el puerto por el que le entró la trama. Antes podía anotarla en otro, incluso en uno sin cable. También aprenden cuando el paquete sale de la red: antes, entre una PC y su router la tabla quedaba vacía.
+
 ## 1.13.1 — 2026-11-30
 
 - **El logo abre «Acerca de».** Tocando el logo o el nombre de la barra se abre la misma ventana que con el botón **ⓘ**; en el celular es el camino más corto.
