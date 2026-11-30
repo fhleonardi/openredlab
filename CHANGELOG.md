@@ -10,6 +10,14 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.17.0 — 2026-11-30
+
+- **Elegir varios equipos.** Shift+clic suma o quita un equipo; con Shift se arrastra un recuadro sobre el fondo; Ctrl+A elige todos. Arrastrando cualquiera (o con las flechas) se mueven juntos, y Supr los borra.
+- **Copiar, cortar, pegar y duplicar** (Ctrl+C, Ctrl+X, Ctrl+V y Ctrl+D, o el botón **Duplicar** del panel, también en el celular). Las copias salen al costado, con el nombre siguiente (PC-3, SRV-DNS-2) y **sin dirección IP**, para no repetirla; conservan la máscara, la puerta de enlace, el DNS y los cables entre ellas.
+- **Ordenar**, en la barra del lienzo, acomoda la red por niveles, desde internet hacia los equipos. Sólo cambia posiciones: los enlaces inalámbricos quedan dentro del alcance y ningún resultado cambia. Se deshace con Ctrl+Z.
+- **La tecla ?** muestra todos los atajos de teclado.
+- Después de deshacer, la selección ya no apunta a equipos que no existen.
+
 ## 1.16.0 — 2026-11-30
 
 - **Exportar la red como imagen.** En la barra del lienzo, **Exportar imagen** baja toda la red en **PNG** (para un documento o una presentación) o **SVG** (se agranda sin perder nitidez), con su nombre arriba, sin los paneles ni la selección y con los colores del tema claro, aunque se esté usando el oscuro. Funciona sin conexión; también en el celular.

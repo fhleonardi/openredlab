@@ -67,6 +67,10 @@ var UI = (function () {
     // Guía de configuración: sólo de los equipos agregados acá. true = abierta, false = oculta.
     guias: {},
     guiaPaso: {},
+    // Varios equipos elegidos a la vez (con Shift o un recuadro). Con uno solo se usa «seleccionado».
+    seleccion: [],
+    portapapeles: null,
+    pegadas: 0,
     contadores: { pc: 0, servidor: 0, router: 0, "switch-l2": 0, camara: 0, iot: 0 },
     abajo: null,
     ultimo: null,
@@ -781,6 +785,9 @@ var UI = (function () {
     ".simraiz dialog.acerca:not([open]){display:none;}",
     ".simraiz dialog.acerca.sinmodal{position:fixed;left:0;right:0;top:12px;margin:0 auto;z-index:50;}",
     ".simraiz dialog.acerca::backdrop{background:rgba(0,0,0,.55);}",
+    ".simraiz dialog.confirmar .teclas{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:baseline;margin:0 0 14px;font-size:13px;}",
+    ".simraiz dialog.confirmar .teclas span:nth-child(odd){white-space:nowrap;}",
+    ".simraiz dialog.confirmar kbd{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:var(--sim-fondo);border:1px solid var(--sim-borde);border-bottom-width:2px;border-radius:4px;padding:0 4px;}",
     ".simraiz dialog.confirmar .formatos{display:flex;gap:8px;margin:0 0 14px;}",
     ".simraiz dialog.confirmar .formatos button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;}",
     ".simraiz dialog.confirmar .formatos small{color:var(--sim-tenue);font-size:12px;}",
@@ -1259,6 +1266,10 @@ var UI = (function () {
       renderLienzo();
     });
     tools.appendChild(selDom);
+    var bOrdenar = boton("Ordenar", "ordenar");
+    bOrdenar.title = "Acomoda la red por niveles, desde internet hacia los equipos (se puede deshacer)";
+    bOrdenar.addEventListener("click", ordenarRed);
+    tools.appendChild(bOrdenar);
     var bImagen = boton("Exportar imagen", "exportarimagen");
     bImagen.title = "Baja la red como imagen PNG o SVG, sin los paneles, para un informe";
     bImagen.setAttribute("aria-haspopup", "dialog");
@@ -1362,6 +1373,8 @@ var UI = (function () {
     S.raiz.appendChild(S.confirmar);
     S.dialogoImagen = armarDialogoImagen();
     S.raiz.appendChild(S.dialogoImagen);
+    S.dialogoAtajos = armarAtajos();
+    S.raiz.appendChild(S.dialogoAtajos);
     seguirEnlace();
     window.addEventListener("hashchange", seguirEnlace);
   }
@@ -1682,7 +1695,7 @@ var UI = (function () {
         (equipoEnFalla(d) ? ", apagado en vivo" : (d.encendido ? "" : ", apagado")) + ". Flechas: mover.");
       g.setAttribute("transform", "translate(" + d.x + " " + d.y + ")");
       var halo = null;
-      if (S.seleccionado === d.id) {
+      if (S.seleccionado === d.id || S.seleccion.indexOf(d.id) >= 0) {
         halo = document.createElementNS(svgNS, "rect");
         halo.setAttribute("class", "seleccion");
         halo.setAttribute("x", -34); halo.setAttribute("y", -32);
@@ -1806,6 +1819,9 @@ var UI = (function () {
           return;
         }
         if (S.colocando || S.herramientaCable || S.moviendoExtremo) { return; }
+        // El clic con que termina el arrastre de varios no deja elegido sólo a uno.
+        if (S.arrastreGrupo) { S.arrastreGrupo = false; return; }
+        if (ev.shiftKey) { alternarEnSeleccion(d.id); return; }
         seleccionar(d.id);
         if (esCelular()) { abrirHoja("configurar"); }
       });
@@ -1817,6 +1833,8 @@ var UI = (function () {
           // Como con el clic: en modo cableado, el equipo saca del modo.
           if ((S.herramientaCable || S.cableOrigen) && !S.colocando && !S.moviendoExtremo) {
             salirModoCable(d);
+          } else if (ev.shiftKey) {
+            alternarEnSeleccion(d.id);
           } else {
             seleccionar(d.id);
           }
@@ -2063,14 +2081,22 @@ var UI = (function () {
     // soltar no tiene que arrancar un cable (ver el clic del puerto).
     S.nodoArrastrado = false;
     if (S.colocando || S.herramientaCable || S.herramientaFalla === "equipo") { return; }
+    // Si el equipo es parte de una selección de varios, se mueven todos juntos.
+    var grupo = S.seleccion.indexOf(d.id) >= 0 ? S.seleccion.map(buscarDisp).filter(Boolean) : [d];
+    var origenes = grupo.map(function (x) { return { d: x, x: x.x, y: x.y }; });
+    S.arrastreGrupo = false;
     function mover(e2) {
-      var rect = S.svg.getBoundingClientRect();
       var k = S.vista.k;
       if (Math.abs(e2.clientX - inicio.x) > 3 || Math.abs(e2.clientY - inicio.y) > 3) { S.nodoArrastrado = true; }
-      d.x = Math.round((inicio.dx + (e2.clientX - inicio.x) / k) / 10) * 10;
-      d.y = Math.round((inicio.dy + (e2.clientY - inicio.y) / k) / 10) * 10;
+      var dx = Math.round(((e2.clientX - inicio.x) / k) / 10) * 10;
+      var dy = Math.round(((e2.clientY - inicio.y) / k) / 10) * 10;
       movio = true;
-      gNodo.setAttribute("transform", "translate(" + d.x + " " + d.y + ")");
+      origenes.forEach(function (o) {
+        o.d.x = o.x + dx; o.d.y = o.y + dy;
+        var g = o.d === d ? gNodo : S.capaNodos.querySelector("g.nodo[data-id='" + o.d.id + "']");
+        if (g) { g.setAttribute("transform", "translate(" + o.d.x + " " + o.d.y + ")"); }
+      });
+      if (grupo.length > 1 && S.nodoArrastrado) { S.arrastreGrupo = true; }
     }
     function soltar() {
       window.removeEventListener("pointermove", mover);
@@ -2091,6 +2117,16 @@ var UI = (function () {
         for (var i = 0; i < todos.length; i++) { todos[i].classList.remove("armado"); }
         return;
       }
+      if (ev.button === 0 && ev.shiftKey && ev.target === svg && !S.herramientaCable && !S.herramientaFalla && !S.moviendoExtremo) {
+        var p0 = aMundo(ev);
+        var rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("class", "recuadro");
+        rect.setAttribute("fill", "none"); rect.setAttribute("stroke-width", 1.5); rect.setAttribute("stroke-dasharray", "4 3");
+        pintarSvg(rect, "stroke", "var(--sim-acento)");
+        S.capaAsas.appendChild(rect);
+        S.recuadro = { x: p0.x, y: p0.y, rect: rect };
+        return;
+      }
       if (ev.button === 1 || ev.target === svg) {
         S.abajo = { x: ev.clientX, y: ev.clientY, vx: S.vista.x, vy: S.vista.y };
         S.arrastrandoFondo = true;
@@ -2098,6 +2134,13 @@ var UI = (function () {
       }
     });
     window.addEventListener("pointermove", function (ev) {
+      if (S.recuadro) {
+        var p = aMundo(ev), r = S.recuadro;
+        r.rect.setAttribute("x", Math.min(r.x, p.x)); r.rect.setAttribute("y", Math.min(r.y, p.y));
+        r.rect.setAttribute("width", Math.abs(p.x - r.x)); r.rect.setAttribute("height", Math.abs(p.y - r.y));
+        r.fin = p;
+        return;
+      }
       if (S.moviendoExtremo) { actualizarLineaTemporal(ev); }
       if (S.abajo) {
         if (Math.abs(ev.clientX - S.abajo.x) > 3 || Math.abs(ev.clientY - S.abajo.y) > 3) { S.huboPaneo = true; }
@@ -2106,7 +2149,20 @@ var UI = (function () {
         aplicarVista();
       }
     });
-    window.addEventListener("pointerup", function () { S.abajo = null; S.arrastrandoFondo = false; });
+    window.addEventListener("pointerup", function () {
+      S.abajo = null; S.arrastrandoFondo = false;
+      if (!S.recuadro) { return; }
+      var r = S.recuadro;
+      S.recuadro = null;
+      if (r.rect.parentNode) { r.rect.parentNode.removeChild(r.rect); }
+      // El clic que llega al soltar no tiene que deshacer la selección.
+      S.huboRecuadro = true;
+      if (!r.fin) { return; }
+      var x1 = Math.min(r.x, r.fin.x), x2 = Math.max(r.x, r.fin.x), y1 = Math.min(r.y, r.fin.y), y2 = Math.max(r.y, r.fin.y);
+      var dentro = (S.topologia.dispositivos || []).filter(function (d) { return d.x >= x1 && d.x <= x2 && d.y >= y1 && d.y <= y2; })
+        .map(function (d) { return d.id; });
+      seleccionarVarios(seleccionados().concat(dentro.filter(function (id) { return seleccionados().indexOf(id) < 0; })));
+    });
     svg.addEventListener("wheel", function (ev) {
       ev.preventDefault();
       S.vista.k = Math.min(3, Math.max(0.3, S.vista.k * (ev.deltaY < 0 ? 1.1 : 0.9)));
@@ -2120,6 +2176,7 @@ var UI = (function () {
       if (f) { importarTextoDeArchivo(f); }
     });
     svg.addEventListener("click", function () {
+      if (S.huboRecuadro) { S.huboRecuadro = false; return; }
       if (S.moviendoExtremo) { cancelarMovimiento(); return; }
       if (S.herramientaFalla) {
         // El clic con que termina un paneo no es una salida.
@@ -2426,7 +2483,8 @@ var UI = (function () {
     var dy = { ArrowUp: -paso, ArrowDown: paso }[ev.key] || 0;
     if (!dx && !dy) { return false; }
     empujarHistorialSuave();
-    d.x += dx; d.y += dy;
+    var grupo = S.seleccion.indexOf(d.id) >= 0 ? S.seleccion.map(buscarDisp).filter(Boolean) : [d];
+    grupo.forEach(function (x) { x.x += dx; x.y += dy; });
     reconstruirEstado();
     renderLienzo();
     enfocarNodo(d.id);
@@ -2831,6 +2889,15 @@ var UI = (function () {
       S.topologia.enlaces = (S.topologia.enlaces || []).filter(function (e) { return e.id !== S.enlaceSel; });
       registrar("topologia", "Se borró el enlace " + S.enlaceSel + ".");
       S.enlaceSel = null;
+    } else if (seleccionados().length > 1) {
+      var borrar = seleccionados();
+      empujarHistorial();
+      S.topologia.dispositivos = (S.topologia.dispositivos || []).filter(function (d) { return borrar.indexOf(d.id) < 0; });
+      S.topologia.enlaces = (S.topologia.enlaces || []).filter(function (e) {
+        return borrar.indexOf(e.a.dispositivo) < 0 && borrar.indexOf(e.b.dispositivo) < 0;
+      });
+      registrar("topologia", "Se borraron " + borrar.length + " equipos.");
+      S.seleccion = [];
     } else if (S.seleccionado) {
       empujarHistorial();
       var id = S.seleccionado;
@@ -2878,6 +2945,8 @@ var UI = (function () {
       S.redActual = paso.red;
     }
     S.topologia = JSON.parse(paso.texto);
+    var quedan = seleccionados();
+    if (S.seleccion.length) { S.seleccion = quedan.length > 1 ? quedan : []; if (quedan.length === 1) { S.seleccionado = quedan[0]; } }
     reconstruirEstado(); recontarNombres(); renderTodo();
     // La vista era la de la red que había: ésta podría quedar fuera de la pantalla.
     if (otraRed) { ajustarVista(); }
@@ -2892,6 +2961,10 @@ var UI = (function () {
       if (ev.key === "Escape" && S.dialogoImagen.classList.contains("sinmodal")) { cerrarImagen(); }
       return;
     }
+    if (atajosAbierto()) {
+      if (ev.key === "Escape" && S.dialogoAtajos.classList.contains("sinmodal")) { cerrarAtajos(); }
+      return;
+    }
     // Con «Acerca de» abierta, las teclas son de la ventana. Esc la cierra el navegador; si no tiene
     // <dialog>, se cierra acá.
     if (acercaAbierta()) {
@@ -2904,6 +2977,23 @@ var UI = (function () {
     if (mod && escribiendo && /^[zy]$/i.test(ev.key)) { return; }
     if (mod && ev.key.toLowerCase() === "z" && !ev.shiftKey) { ev.preventDefault(); deshacer(); return; }
     if (mod && (ev.key.toLowerCase() === "y" || (ev.key.toLowerCase() === "z" && ev.shiftKey))) { ev.preventDefault(); rehacer(); return; }
+    var enCampo = !!foco && (escribiendo || foco.tagName === "SELECT" || foco.isContentEditable);
+    // Si hay texto marcado (la consola, una tabla), Ctrl+C copia ese texto, como siempre.
+    var hayTexto = false;
+    try { hayTexto = !!window.getSelection && String(window.getSelection()).length > 0; } catch (e0) { hayTexto = false; }
+    if (mod && !ev.altKey && !enCampo) {
+      var tecla = ev.key.toLowerCase();
+      if (tecla === "c" && !hayTexto) { ev.preventDefault(); copiarSeleccion(); return; }
+      if (tecla === "x" && !hayTexto) { ev.preventDefault(); cortar(); return; }
+      if (tecla === "v") { ev.preventDefault(); pegar(); return; }
+      if (tecla === "d") { ev.preventDefault(); duplicar(); return; }
+      if (tecla === "a" && !hayTexto) {
+        ev.preventDefault();
+        seleccionarVarios((S.topologia.dispositivos || []).map(function (d) { return d.id; }));
+        return;
+      }
+    }
+    if (ev.key === "?" && !enCampo && !mod) { ev.preventDefault(); abrirAtajos(); return; }
     if (ev.key === "Delete" || ev.key === "Backspace") {
       var t = document.activeElement;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")) { return; }
@@ -3056,6 +3146,7 @@ var UI = (function () {
         return;
       }
     }
+    if (seleccionados().length > 1) { panelVarios(c); return; }
     var d = S.seleccionado ? buscarDisp(S.seleccionado) : null;
     if (!d) {
       c.innerHTML = "<h2>Propiedades</h2><p style='font-size:13px'>Seleccioná un equipo o un cable del lienzo para configurarlo. Con el teclado: Tab hasta el equipo y Enter.</p>";
@@ -3090,9 +3181,168 @@ var UI = (function () {
     else if (S.pestañaProps === "servicios") { panelServicios(panel, d); }
     else { panelEstado(panel, d); }
 
+    var bDup = boton("Duplicar (Ctrl+D)", "duplicar");
+    bDup.title = "Una copia al lado, con otro nombre y sin dirección IP";
+    bDup.addEventListener("click", duplicar);
+    c.appendChild(bDup);
     var bBorrar = boton("Borrar dispositivo (Supr)", "borrar");
     bBorrar.addEventListener("click", borrarSeleccion);
     c.appendChild(bBorrar);
+  }
+
+  function panelVarios(c) {
+    var ids = seleccionados();
+    c.appendChild(el("h2", "", ids.length + " equipos elegidos"));
+    c.appendChild(el("p", "", escapar(ids.map(nombreDe).join(", ")) + "."));
+    c.appendChild(el("p", "leyenda", "Arrastrá cualquiera para moverlos juntos. Shift+clic suma o quita un equipo; " +
+      "con Shift podés arrastrar un recuadro sobre el fondo. Las copias salen con otro nombre y sin dirección IP."));
+    [["Duplicar (Ctrl+D)", "duplicar", duplicar], ["Copiar (Ctrl+C)", "copiar", copiarSeleccion],
+      ["Borrar los " + ids.length + " (Supr)", "borrar", borrarSeleccion]].forEach(function (b) {
+      var bt = boton(b[0], b[1]);
+      bt.addEventListener("click", b[2]);
+      c.appendChild(bt);
+    });
+  }
+
+  /* ---------------- Selección de varios, copiar, pegar y duplicar ---------------- */
+
+  function seleccionados() {
+    var ids = S.seleccion.length ? S.seleccion : (S.seleccionado ? [S.seleccionado] : []);
+    return ids.filter(function (id) { return !!buscarDisp(id); });
+  }
+
+  // Con dos o más, la selección va en S.seleccion; con uno, es la de siempre.
+  function seleccionarVarios(ids) {
+    S.moviendoExtremo = null;
+    S.enlaceSel = null;
+    if (ids.length > 1) { S.seleccion = ids.slice(); S.seleccionado = null; }
+    else { S.seleccion = []; S.seleccionado = ids[0] || null; }
+    renderLienzo();
+    renderPropiedades();
+    refrescarCalculo();
+  }
+
+  function alternarEnSeleccion(id) {
+    var ids = seleccionados();
+    var i = ids.indexOf(id);
+    if (i >= 0) { ids.splice(i, 1); } else { ids.push(id); }
+    seleccionarVarios(ids);
+  }
+
+  function copiarSeleccion() {
+    var ids = seleccionados();
+    if (!ids.length) { avisar("Elegí uno o más equipos para copiar."); return false; }
+    S.portapapeles = Escenarios.copiarEquipos(S.topologia, ids);
+    S.pegadas = 0;
+    avisar(ids.length === 1 ? "Copiado: " + nombreDe(ids[0]) + ". Ctrl+V lo pega." : "Copiados " + ids.length + " equipos. Ctrl+V los pega.");
+    return true;
+  }
+
+  // Las copias van a la derecha del grupo copiado, sin encimarse con los originales (ni con las
+  // copias anteriores, si se pega varias veces).
+  function pegarCopia(copia, veces) {
+    var xs = copia.dispositivos.map(function (d) { return Number(d.x) || 0; });
+    var corrimiento = (Math.max.apply(null, xs) - Math.min.apply(null, xs) + 190) * veces;
+    empujarHistorial();
+    var nuevos = Escenarios.pegarEquipos(S.topologia, copia, corrimiento, 0);
+    nuevos.forEach(function (id) { S.guias[id] = true; });
+    reconstruirEstado();
+    recontarNombres();
+    renderTodo();
+    seleccionarVarios(nuevos);
+    if (!seVen(nuevos)) { ajustarVista(); }
+    registrar("topologia", "Se pegaron " + nuevos.length + " equipos: " + nuevos.map(nombreDe).join(", ") + ".");
+    avisar((nuevos.length === 1 ? nombreDe(nuevos[0]) + " quedó" : "Quedaron " + nuevos.length + " equipos") + " sin dirección IP: cargá una nueva.");
+  }
+
+  function pegar() {
+    if (!S.portapapeles || !S.portapapeles.dispositivos.length) { avisar("No hay nada copiado: elegí equipos y apretá Ctrl+C."); return; }
+    S.pegadas += 1;
+    pegarCopia(S.portapapeles, S.pegadas);
+  }
+
+  // ¿Los equipos están dentro de lo que se ve del lienzo?
+  function seVen(ids) {
+    var r = S.svg.getBoundingClientRect();
+    return ids.every(function (id) {
+      var d = buscarDisp(id);
+      var x = S.vista.x + d.x * S.vista.k, y = S.vista.y + d.y * S.vista.k;
+      return x > 30 && y > MARGEN_VISTA && x < r.width - 30 && y < r.height - 60;
+    });
+  }
+
+  function cortar() {
+    if (copiarSeleccion()) { borrarSeleccion(); }
+  }
+
+  // Duplicar no toca lo copiado.
+  function duplicar() {
+    var ids = seleccionados();
+    if (!ids.length) { avisar("Elegí uno o más equipos para duplicar."); return; }
+    pegarCopia(Escenarios.copiarEquipos(S.topologia, ids), 1);
+  }
+
+  function ordenarRed() {
+    if (!(S.topologia.dispositivos || []).length) { avisar("El lienzo está vacío: no hay nada para ordenar."); return; }
+    empujarHistorial();
+    Escenarios.ordenarTopologia(S.topologia, (Motor && Motor.UMBRAL_WIRELESS) || 250);
+    reconstruirEstado();
+    renderTodo();
+    ajustarVista();
+    registrar("topologia", "Se ordenó la red por niveles.");
+    avisar("Red ordenada por niveles, desde internet hacia los equipos. Deshacer la deja como estaba.");
+  }
+
+  /* ---------------- Ventana de atajos ---------------- */
+
+  var ATAJOS = [
+    ["Ctrl+Z · Ctrl+Y", "deshacer · rehacer"],
+    ["Supr", "borrar lo elegido"],
+    ["Shift+clic", "sumar o quitar un equipo de la selección"],
+    ["Shift+arrastrar el fondo", "elegir con un recuadro"],
+    ["Ctrl+A", "elegir todos los equipos"],
+    ["Ctrl+C · Ctrl+X · Ctrl+V", "copiar · cortar · pegar"],
+    ["Ctrl+D", "duplicar"],
+    ["Flechas (Shift: más)", "mover lo elegido · la vista, sobre el fondo"],
+    ["+ · −", "zoom"],
+    ["Enter en la paleta", "agregar en el centro"],
+    ["Esc", "cancelar"],
+    ["F", "modo presentación"],
+    ["?", "esta ventana"]
+  ];
+
+  function armarAtajos() {
+    var d = el("dialog", "confirmar atajos");
+    d.setAttribute("aria-labelledby", "atajos-titulo");
+    d.appendChild(el("h2", "", "Atajos de teclado")).id = "atajos-titulo";
+    d.appendChild(el("div", "teclas", ATAJOS.map(function (a) {
+      return "<span>" + a[0].split(" · ").map(function (k) { return "<kbd>" + escapar(k) + "</kbd>"; }).join(" · ") + "</span><span>" + escapar(a[1]) + "</span>";
+    }).join("")));
+    var fila = el("div", "botones");
+    var cerrar = boton("Cerrar", "cancelar");
+    cerrar.addEventListener("click", cerrarAtajos);
+    fila.appendChild(cerrar);
+    d.appendChild(fila);
+    var empezoAfuera = false;
+    d.addEventListener("pointerdown", function (ev) { empezoAfuera = ev.target === d && fueraDe(d, ev); });
+    d.addEventListener("click", function (ev) { if (ev.target === d && empezoAfuera) { cerrarAtajos(); } });
+    return d;
+  }
+
+  function atajosAbierto() { return !!S.dialogoAtajos && S.dialogoAtajos.hasAttribute("open"); }
+
+  function cerrarAtajos() {
+    if (!atajosAbierto()) { return; }
+    if (typeof S.dialogoAtajos.close === "function") { S.dialogoAtajos.close(); } else { S.dialogoAtajos.removeAttribute("open"); }
+  }
+
+  function abrirAtajos() {
+    var d = S.dialogoAtajos;
+    if (!d || atajosAbierto()) { return; }
+    ocultarTip();
+    if (typeof d.showModal === "function") { d.showModal(); }
+    else { d.classList.add("sinmodal"); d.setAttribute("open", ""); }
+    d.querySelector("button.cancelar").focus();
   }
 
   function campoTexto(c, titulo, valor, alCambiar, validar, esDireccion) {
@@ -6611,6 +6861,9 @@ var UI = (function () {
       "<span><kbd>←</kbd> <kbd>→</kbd> en pestañas</span><span>cambiar de panel</span>" +
       "<span><kbd>Enter</kbd> en la paleta</span><span>agregar al centro</span>" +
       "<span>Punta del cable</span><span>clic en ella y en el puerto nuevo</span>" +
+      "<span><kbd>Shift</kbd>+clic</span><span>elegir varios equipos</span>" +
+      "<span><kbd>Ctrl</kbd>+<kbd>C</kbd> <kbd>V</kbd> <kbd>D</kbd></span><span>copiar · pegar · duplicar</span>" +
+      "<span><kbd>?</kbd></span><span>todos los atajos</span>" +
       "</div>"));
     var alcance = (Motor && Motor.UMBRAL_WIRELESS) || 250;
     caja.appendChild(el("section", "",
@@ -7452,10 +7705,10 @@ var UI = (function () {
     // Lo que se está haciendo en pantalla (un equipo o cable elegido, la herramienta de cable, una punta
     // que se mueve, el tamaño de los rótulos del modo presentación) no va a la imagen: se dibuja sin eso,
     // se copia, y se vuelve a dibujar como estaba.
-    var guardado = { seleccionado: S.seleccionado, enlaceSel: S.enlaceSel, herramientaCable: S.herramientaCable,
+    var guardado = { seleccionado: S.seleccionado, seleccion: S.seleccion, enlaceSel: S.enlaceSel, herramientaCable: S.herramientaCable,
       cableOrigen: S.cableOrigen, moviendoExtremo: S.moviendoExtremo, presentacion: S.presentacion,
       vista: { x: S.vista.x, y: S.vista.y, k: S.vista.k } };
-    S.seleccionado = null; S.enlaceSel = null; S.herramientaCable = null; S.cableOrigen = null;
+    S.seleccionado = null; S.seleccion = []; S.enlaceSel = null; S.herramientaCable = null; S.cableOrigen = null;
     S.moviendoExtremo = null; S.presentacion = false;
     // Los rótulos se miden con el zoom de la pantalla: se dibujan al 100 % para que midan lo mismo siempre.
     S.vista = { x: 0, y: 0, k: 1 };
@@ -7719,6 +7972,7 @@ var UI = (function () {
     // La pregunta hablaba de la red que había.
     cerrarConfirmar();
     cerrarImagen();
+    cerrarAtajos();
     if (!esEnlaceAcerca(location.hash)) {
       cerrarAcerca();
       seguirEnlaceAEjemplo();
@@ -7987,6 +8241,7 @@ var UI = (function () {
   // ella y se descartan las fallas en vivo, el DNS real y la selección.
   function olvidarRed() {
     S.guias = {}; S.guiaPaso = {};
+    S.seleccion = [];
     if (S.capaAnim) { S.animToken++; limpiarAnim(); }
     if (S.ultimo && S.ultimo.colision) { S.ultimo = null; }
     if (S.ultimo) { S.ultimo.otraRed = true; }
@@ -8022,6 +8277,7 @@ var UI = (function () {
 
   function seleccionar(idDispositivo) {
     S.moviendoExtremo = null;
+    S.seleccion = [];
     if (idDispositivo && idDispositivo !== S.seleccionado && claveDe(buscarDisp(idDispositivo)) === "firewall") {
       S.pestañaProps = "filtrado";
     }

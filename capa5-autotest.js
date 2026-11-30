@@ -2666,7 +2666,113 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47];
+  // Edición ágil: elegir varios, moverlos, copiar, pegar, duplicar, borrar, ordenar y la ventana de atajos.
+  function crit48() {
+    var nombre = "Se eligen varios equipos y se mueven, copian, pegan, duplican y borran juntos; «Ordenar» acomoda la red sin cambiar resultados; «?» muestra los atajos";
+    var previo = modoActualDom();
+    var atajos = document.querySelector("dialog.atajos");
+    try {
+      var prob = [];
+      function equipos() { return UI.topologiaActual().dispositivos; }
+      function tecla(key, extra) {
+        var o = { key: key, bubbles: true, cancelable: true };
+        Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
+        document.dispatchEvent(new KeyboardEvent("keydown", o));
+      }
+      function nodo(id) { return document.querySelector("svg.lienzo g.nodo[data-id='" + id + "']"); }
+      function halos() { return document.querySelectorAll("svg.lienzo rect.seleccion").length; }
+      function panel() { return document.querySelector(".simprop").textContent; }
+      function soltarFoco() { if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); } }
+      UI.setModo("topologia");
+      var topo = clonar(ejemploPorId("oficina-dns").topologia);
+      UI.cargarTopologia(topo);
+      var n0 = equipos().length;
+      // Elegir dos con Shift+clic.
+      nodo("pc1").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      nodo("pc2").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true }));
+      if (halos() !== 2 || panel().indexOf("2 equipos elegidos") < 0) { prob.push("Shift+clic no elige dos equipos"); }
+      // Arrastrar uno mueve a los dos.
+      var antes = equipos().filter(function (d) { return d.id === "pc1" || d.id === "pc2"; }).map(function (d) { return [d.x, d.y]; });
+      var g = nodo("pc2"), r = g.getBoundingClientRect();
+      var x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
+      g.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: x0, clientY: y0 }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x0 + 60, clientY: y0 + 30 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: x0 + 60, clientY: y0 + 30 }));
+      nodo("pc2").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      var despues = equipos().filter(function (d) { return d.id === "pc1" || d.id === "pc2"; }).map(function (d) { return [d.x, d.y]; });
+      var dx = despues[0][0] - antes[0][0];
+      if (!dx || despues[1][0] - antes[1][0] !== dx || halos() !== 2) { prob.push("arrastrar uno no mueve a los dos juntos, o se pierde la selección"); }
+      // Copiar y pegar.
+      soltarFoco();
+      tecla("c", { ctrlKey: true });
+      tecla("v", { ctrlKey: true });
+      var pegados = equipos().slice(n0);
+      if (equipos().length !== n0 + 2 || pegados.some(function (d) { return d.interfaces.some(function (f) { return f.ip; }); })) { prob.push("Ctrl+C y Ctrl+V no pegan dos copias sin IP"); }
+      if (pegados.map(function (d) { return d.nombre; }).sort().join(",") !== "PC-3,PC-4") { prob.push("las copias no se llaman PC-3 y PC-4"); }
+      if (halos() !== 2 || panel().indexOf("PC-3") < 0) { prob.push("lo pegado no queda elegido"); }
+      if (!Escenarios.validarTopologia(UI.topologiaActual()).ok) { prob.push("después de pegar la red no es válida"); }
+      // Duplicar, deshacer y borrar varios.
+      tecla("d", { ctrlKey: true });
+      if (equipos().length !== n0 + 4) { prob.push("Ctrl+D no duplica"); }
+      tecla("z", { ctrlKey: true });
+      if (equipos().length !== n0 + 2) { prob.push("Ctrl+Z no deshace el duplicado"); }
+      if (halos() !== 0) { prob.push("después de deshacer quedan elegidos equipos que ya no están"); }
+      nodo(pegados[0].id).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      nodo(pegados[1].id).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true }));
+      soltarFoco();
+      tecla("Delete");
+      if (equipos().length !== n0) { prob.push("Supr no borra los elegidos"); }
+      // Todos.
+      tecla("a", { ctrlKey: true });
+      if (halos() !== n0) { prob.push("Ctrl+A no elige todos"); }
+      // Con un solo equipo, «Duplicar» está en el panel.
+      UI.seleccionar("srv-dns");
+      var bDup = document.querySelector(".simprop button.duplicar");
+      if (!bDup) { prob.push("el panel de un equipo no tiene «Duplicar»"); }
+      else { bDup.click(); if (equipos().length !== n0 + 1 || equipos()[n0].nombre !== "SRV-DNS-2") { prob.push("«Duplicar» no copia el equipo"); } }
+      // Ordenar: cambia posiciones, no resultados, y se deshace.
+      UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
+      function resultados() {
+        var est = Motor.crearEstado(UI.topologiaActual());
+        return ["pc-movil", "pc-admin", "srv1"].map(function (o) {
+          return ["10.45.7.122", "10.45.7.66", "10.45.7.10", "10.45.7.100"].map(function (ip) { var x = Motor.ping(est, o, ip); return x.exito ? "ok" : x.diagnostico.codigo; }).join(",");
+        }).join(";");
+      }
+      var posiciones = JSON.stringify(equipos().map(function (d) { return [d.x, d.y]; }));
+      var res0 = resultados();
+      var bOrd = document.querySelector(".simtools button.ordenar");
+      if (!bOrd) { prob.push("no está «Ordenar»"); }
+      else {
+        bOrd.click();
+        if (JSON.stringify(equipos().map(function (d) { return [d.x, d.y]; })) === posiciones) { prob.push("«Ordenar» no movió nada"); }
+        if (resultados() !== res0) { prob.push("«Ordenar» cambió el resultado de un ping"); }
+        soltarFoco();
+        tecla("z", { ctrlKey: true });
+        if (JSON.stringify(equipos().map(function (d) { return [d.x, d.y]; })) !== posiciones) { prob.push("Ctrl+Z no deshace «Ordenar»"); }
+      }
+      // La ventana de atajos.
+      soltarFoco();
+      tecla("?", { shiftKey: true });
+      if (!atajos || !atajos.open || atajos.textContent.indexOf("Ctrl+D") < 0) { prob.push("«?» no muestra los atajos"); }
+      else {
+        var cuenta = equipos().length;
+        tecla("Delete");
+        if (equipos().length !== cuenta) { prob.push("con los atajos a la vista, Supr borró"); }
+        atajos.querySelector("button.cancelar").click();
+        if (atajos.open) { prob.push("«Cerrar» no cierra los atajos"); }
+      }
+      if (prob.length === 0) { return fila(48, nombre, true, "Shift+clic, arrastre en grupo, Ctrl+C/V/D/A, Supr, «Duplicar», «Ordenar» (sin cambiar los pings) y «?» funcionan, y todo se deshace."); }
+      return fila(48, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(48, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (atajos && atajos.open) { atajos.close(); } } catch (e0) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
