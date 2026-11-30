@@ -34,6 +34,8 @@ Las pestañas del panel derecho dependen del equipo:
 
 En **Ejemplos…** (barra de arriba) hay redes armadas para mirar y romper: desde una red básica hasta dos sitios conectados por internet.
 
+Para empezar de cero, **Nueva red** deja el lienzo vacío. Antes pregunta, y **Deshacer** trae la red que había.
+
 ## Cuando el ping falla — que es lo importante
 
 El simulador no te dice sólo que falló. A la izquierda tenés el **recorrido paso a paso**: cada cosa que el sistema operativo verifica antes de mandar el paquete, y cuál de esos pasos se rompió, con la cuenta que dio mal. A la derecha aparece el **diagnóstico**: un título (al lado, un código chico como D09, que podés buscar en la tabla de abajo), una explicación, una sugerencia y el botón *Ir a configurar*, que te lleva al equipo. *Ver los pasos* muestra el detalle completo.

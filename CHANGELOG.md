@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.15.0 — 2026-11-30
+
+- **Botón «Nueva red».** Junto a «Ejemplos…» (en el celular, en el menú ☰), deja el lienzo vacío. Antes pregunta y dice cuántos equipos se quitan; **Deshacer** trae la red anterior.
+
 ## 1.14.0 — 2026-11-30
 
 - **Fibra hasta el hogar (GPON).** Tres equipos nuevos: la **OLT** del proveedor, el **splitter** óptico (1:8 o 1:32, sin IP ni energía) y la **ONT**, el router de cada casa. La fibra va de la OLT al splitter y del splitter a las ONT o a otro splitter.

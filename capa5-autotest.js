@@ -2396,7 +2396,82 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43];
+  // «Nueva red»: pregunta antes de limpiar y se puede deshacer.
+  function crit45() {
+    var nombre = "«Nueva red» pregunta antes de limpiar el lienzo, Cancelar no cambia nada, y Deshacer trae la red anterior";
+    var previo = modoActualDom();
+    var direccion = location.href;
+    var d = document.querySelector("dialog.confirmar");
+    try {
+      var prob = [];
+      function equipos() { return UI.topologiaActual().dispositivos.length; }
+      function tecla(opciones) {
+        opciones.bubbles = true;
+        document.dispatchEvent(new KeyboardEvent("keydown", opciones));
+      }
+      UI.setModo("topologia");
+      UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
+      var antes = equipos();
+      var bNueva = document.querySelector(".simbarra button.nuevared");
+      if (!bNueva || !d) { return fila(45, nombre, false, "Falla: no está el botón «Nueva red» o su ventana."); }
+      bNueva.focus();
+      bNueva.click();
+      if (!d.open) { prob.push("no pregunta"); }
+      if (d.textContent.indexOf("Se quitan los " + antes + " equipos") < 0 || d.textContent.indexOf("Deshacer") < 0) {
+        prob.push("la pregunta no dice qué se quita ni cómo recuperarlo");
+      }
+      if (document.activeElement !== d.querySelector("button.cancelar")) { prob.push("el foco no arranca en Cancelar"); }
+      if (equipos() !== antes) { prob.push("limpia antes de confirmar"); }
+      UI.seleccionar(UI.topologiaActual().dispositivos[0].id);
+      tecla({ key: "Delete" });
+      if (equipos() !== antes) { prob.push("Supr borró un equipo con la pregunta abierta"); }
+      var r = d.getBoundingClientRect();
+      if (r.left < 0 || r.top < 0 || r.right > window.innerWidth + 1 || r.bottom > window.innerHeight + 1) { prob.push("la ventana se sale de la pantalla"); }
+      d.querySelector("button.cancelar").click();
+      if (d.open || equipos() !== antes) { prob.push("Cancelar no deja todo como estaba"); }
+      var bMenu = document.querySelector(".simbarra button.menucel");
+      bMenu.click();
+      bNueva.click();
+      d.querySelector("button.limpiar").click();
+      if (bMenu.getAttribute("aria-expanded") !== "false" || document.querySelector(".simbarra.menuabierto")) {
+        prob.push("el menú queda abierto tapando el lienzo");
+      }
+      if (d.open || equipos() !== 0 || UI.topologiaActual().enlaces.length || UI.topologiaActual().escenario) { prob.push("Limpiar no deja el lienzo vacío"); }
+      // Los nombres arrancan de nuevo.
+      var item = document.querySelector(".palitem[data-tipo='pc']");
+      item.click();
+      if (equipos() !== 1 || UI.topologiaActual().dispositivos[0].nombre !== "PC-1") { prob.push("los nombres no arrancan de nuevo"); }
+      if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+      tecla({ key: "z", ctrlKey: true });
+      tecla({ key: "z", ctrlKey: true });
+      if (equipos() !== antes) { prob.push("Deshacer no trae la red anterior"); }
+      // Un lienzo vacío no pregunta.
+      UI.cargarTopologia({ version: 1, nombre: "vacía", dispositivos: [], enlaces: [], escenario: null });
+      bNueva.click();
+      if (d.open) { prob.push("pregunta con el lienzo vacío"); }
+      // Un laboratorio sin equipos igual tiene algo que perder, y se recupera.
+      UI.cargarTopologia({ version: 1, nombre: "lab", dispositivos: [], enlaces: [], escenario: { objetivos: [], ejercicio: true } });
+      bNueva.click();
+      if (!d.open || d.textContent.indexOf("ejercicio") < 0) { prob.push("no pregunta por un ejercicio sin equipos"); }
+      else {
+        d.querySelector("button.limpiar").click();
+        if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+        tecla({ key: "z", ctrlKey: true });
+        if (!UI.topologiaActual().escenario) { prob.push("Deshacer no trae el ejercicio"); }
+      }
+      if (prob.length === 0) { return fila(45, nombre, true, "Pregunta con el foco en Cancelar, limpia sólo al confirmar, reinicia los nombres y Deshacer trae la red anterior."); }
+      return fila(45, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(45, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (d && d.open) { d.close(); } } catch (e0) { /* se sigue igual */ }
+      try { history.replaceState(null, "", direccion); } catch (e1) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
