@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.13.1 — 2026-11-27
+
+- **El logo abre «Acerca de».** Tocando el logo o el nombre de la barra se abre la misma ventana que con el botón **ⓘ**; en el celular es el camino más corto.
+
 ## 1.13.0 — 2026-11-27
 
 - **Acerca de.** El botón **ⓘ** de la barra (en el celular, *Acerca de* dentro del menú) abre una ventana con quién hace OpenRedLab, el enlace al repositorio, la licencia, cómo reportar un problema, qué pasa con tus datos, la bibliografía de la materia y los avisos de terceros. También se abre agregando `#acerca` al final de la dirección.

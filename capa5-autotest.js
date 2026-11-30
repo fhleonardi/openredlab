@@ -2323,7 +2323,14 @@ var Autotest = (function () {
       if (!d.open || location.hash !== "#ejemplo=mikrotik") { prob.push("con #acerca la dirección deja de nombrar el ejemplo abierto"); }
       d.querySelector("button.cerraracerca").click();
       if (UI.topologiaActual().dispositivos.length !== equipos) { prob.push("abrirla cambió la red"); }
-      if (prob.length === 0) { return fila(43, nombre, true, "Abre con el botón y con #acerca, trae autoría, repositorio, datos, bibliografía y licencias, entra en la pantalla y Supr no toca la red."); }
+      var marca = document.querySelector(".simbarra h1 button.marca");
+      if (!marca || !marca.querySelector("img.logo") || marca.textContent.indexOf("OpenRedLab") < 0) { prob.push("el logo de la barra no es un botón"); }
+      else {
+        marca.click();
+        if (!d.open) { prob.push("el logo no abre la ventana"); }
+        else { d.querySelector("button.cerraracerca").click(); }
+      }
+      if (prob.length === 0) { return fila(43, nombre, true, "Abre con el botón, con el logo y con #acerca, trae autoría, repositorio, datos, bibliografía y licencias, entra en la pantalla y Supr no toca la red."); }
       return fila(43, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {
       return fila(43, nombre, false, "Excepción: " + e.message);
