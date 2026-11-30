@@ -1357,11 +1357,15 @@ var UI = (function () {
     });
   }
 
-  // Lo que se avisa en el lienzo de un cable sin señal. En un laboratorio y en modo Docente no se
-  // marca: encontrarlo es el ejercicio.
-  function sinSenalPon(e) {
+  // En un laboratorio y en modo Docente no se dice qué está mal en la red óptica: es el ejercicio.
+  function ocultaVeredictoPon() {
     var esc = S.topologia.escenario;
-    if (!S.estado || enlaceCaido(e) || S.modo === "docente" || !!(esc && esc.objetivos && esc.objetivos.length)) { return null; }
+    return S.modo === "docente" || !!(esc && esc.objetivos && esc.objetivos.length);
+  }
+
+  // Lo que se avisa en el lienzo de un cable sin señal.
+  function sinSenalPon(e) {
+    if (!S.estado || enlaceCaido(e) || ocultaVeredictoPon()) { return null; }
     try { return Motor.problemaPon(S.estado, e); } catch (err) { return null; }
   }
 
@@ -1377,8 +1381,9 @@ var UI = (function () {
     var p = null;
     try { p = f && S.estado ? Motor.presupuestoPon(S.estado, d.id, f.id) : null; } catch (err) { p = null; }
     if (!p) { return "Sin camino óptico hasta una OLT."; }
-    return textoDb(p.km) + " km de fibra y " + textoDb(p.dbDivisores) + " dB de splitters: " + textoDb(p.db) +
-      " dB de pérdida, de " + p.maximo + " admitidos" + (p.alcanza ? "." : ": faltan " + textoDb(p.db - p.maximo) + " dB.");
+    var cuenta = textoDb(p.km) + " km de fibra y " + textoDb(p.dbDivisores) + " dB de splitters: " + textoDb(p.db) + " dB de pérdida";
+    if (ocultaVeredictoPon()) { return cuenta + "."; }
+    return cuenta + ", de " + p.maximo + " admitidos" + (p.alcanza ? "." : ": faltan " + textoDb(p.db - p.maximo) + " dB.");
   }
 
   function campoLongitudPon(c, e) {
@@ -3067,7 +3072,7 @@ var UI = (function () {
       ["olt", "OLT de fibra (up1, pon0)"]],
     splitter: [["", "Splitter 1:8"], ["1x32", "Splitter 1:32"]]
   };
-  MODELOS_UI.router.push(["ont", "ONT de fibra (pon0, lan1…, Wi-Fi)"]);
+  MODELOS_UI.router.push(["ont", "ONT de fibra (pon0, lan1…)"]);
 
   // El splitter no tiene nada que configurar: se muestra qué hace y qué hay en cada puerto.
   function panelSplitter(c, d) {
@@ -7000,13 +7005,17 @@ var UI = (function () {
    * cada una de las otras ONT mientras la trama sigue hacia la suya. Devuelve { desde, copias }: el
    * punto del recorrido donde arrancan y, por cada una, los equipos por los que pasa. */
   function copiasDeBajada(ids) {
-    var destino = buscarDisp(ids[ids.length - 1]);
-    if (!destino || !Motor.esOnt(destino) || !S.estado) { return null; }
+    if (!S.estado) { return null; }
     var desde = -1, olt = null;
     for (var i = 0; i + 1 < ids.length; i++) {
       if (Motor.esOlt(buscarDisp(ids[i])) && Motor.esSplitter(buscarDisp(ids[i + 1]))) { olt = ids[i]; desde = i + 1; }
     }
     if (desde < 0) { return null; }
+    // La ONT que se queda con la trama es la primera después de los splitters.
+    var hasta = desde;
+    while (hasta < ids.length && Motor.esSplitter(buscarDisp(ids[hasta]))) { hasta++; }
+    var destino = buscarDisp(ids[hasta]);
+    if (!destino || !Motor.esOnt(destino)) { return null; }
     var raiz = ids[desde], copias = [];
     (buscarDisp(olt).interfaces || []).filter(function (f) { return f.medio === "fibra"; }).forEach(function (f) {
       var onts = Motor.ontsDe(S.estado, olt, f.id);
@@ -7027,7 +7036,7 @@ var UI = (function () {
         if (actual === raiz) { copias.push({ ids: camino }); }
       });
     });
-    return copias.length ? { desde: desde, copias: copias } : null;
+    return copias.length ? { desde: desde, hasta: hasta, copias: copias } : null;
   }
 
   // El punto a una fracción del recorrido de varios tramos.
@@ -7049,7 +7058,7 @@ var UI = (function () {
     this.quitarCopias();
     if (!item.copias) { return; }
     var tramos = item.puntos.length - 1;
-    var parte = (Math.max(0, Math.min(avance, 1)) * tramos - item.desdeCopias) / (tramos - item.desdeCopias);
+    var parte = (Math.max(0, Math.min(avance, 1)) * tramos - item.desdeCopias) / (item.hastaCopias - item.desdeCopias);
     if (!(parte >= 0)) { return; }
     var self = this;
     item.copias.forEach(function (copia) {
@@ -7087,7 +7096,7 @@ var UI = (function () {
       var dur = seg * (puntos.length - 1);
       var item = { idx: idx, color: ROTULO_TRAMA[clave][0], negativa: clave === "rechazo", ids: ids, puntos: puntos, tiempoInicio: t, tiempoFin: t + dur };
       var bajada = copiasDeBajada(ids);
-      if (bajada) { item.desdeCopias = bajada.desde; item.copias = bajada.copias; }
+      if (bajada) { item.desdeCopias = bajada.desde; item.hastaCopias = bajada.hasta; item.copias = bajada.copias; }
       self.timeline.push(item);
       t += dur;
     });

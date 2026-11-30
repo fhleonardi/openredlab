@@ -1374,6 +1374,11 @@ var Autotest = (function () {
       if (UI.alternarFalla("equipo", "div") !== false) { prob.push("el splitter se puede apagar en vivo"); }
       UI.seleccionar("ont1");
       if (panel().textContent.indexOf("13,65 dB de pérdida") < 0) { prob.push("la ONT no muestra su cuenta de dB"); }
+      // En modo Docente la cuenta se muestra sin decir si alcanza.
+      UI.setModo("docente");
+      UI.seleccionar("ont1");
+      if (panel().textContent.indexOf("13,65 dB de pérdida") < 0 || panel().textContent.indexOf("admitidos") >= 0) { prob.push("en modo Docente la ONT da el veredicto"); }
+      UI.setModo("topologia");
       UI.seleccionarEnlace("l-troncal");
       var km = panel().querySelector("input[max='100'][step='0.1']");
       if (!km) { prob.push("el cable troncal no deja cargar su longitud"); }

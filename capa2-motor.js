@@ -788,7 +788,7 @@ var Motor = (function () {
     if (wl.aplica && !wl.enAlcance) {
       return false;
     }
-    return !problemaPon(estado, enlace);
+    return !!estado.sinPon || !problemaPon(estado, enlace);
   }
 
   /* ---------------- GPON: red óptica pasiva ----------------
@@ -841,12 +841,15 @@ var Motor = (function () {
     while (!vistos[dev]) {
       vistos[dev] = true;
       var enlace = enlacesDe(estado, dev, puerto)[0];
-      if (!enlace) { return null; }
+      // Un tramo cortado, deshabilitado o sin cable no es un problema de presupuesto: no hay camino.
+      if (!enlace || enlace.estado !== "up" ||
+          [enlace.a, enlace.b].some(function (x) { var f = extremoDe(estado, x).interfaz; return !f || !f.habilitada; })) { return null; }
       km += kmDe(enlace);
       var otro = enlace.a.dispositivo === dev && enlace.a.interfaz === puerto ? enlace.b : enlace.a;
       var lado = extremoDe(estado, otro);
       var rol = rolPon(lado.dispositivo, lado.interfaz);
       if (rol === "olt") {
+        if (!lado.dispositivo.encendido) { return null; }
         var db = redondear2(divisores + km * PON_DB_POR_KM);
         return {
           db: db, km: redondear2(km), dbDivisores: redondear2(divisores), maximo: PON_PRESUPUESTO_DB,
@@ -889,29 +892,44 @@ var Motor = (function () {
     };
   }
 
-  // El cable de la red óptica que explica un ARP sin respuesta: el del dueño de la IP o, si no, el de
-  // la entrada de un splitter del segmento (ése deja afuera a todas las ONT).
-  function problemaPonHacia(estado, idSolicitante, ifSolicitante, ip) {
-    function delPuerto(idDev, idIf) {
-      var enlaces = enlacesDe(estado, idDev, idIf);
-      for (var i = 0; i < enlaces.length; i++) {
-        var p = enlaces[i].estado === "up" ? problemaPon(estado, enlaces[i]) : null;
-        if (p) { return p; }
-      }
-      return null;
+  // El primer cable con un problema óptico en el camino que habría si la red óptica estuviera bien.
+  function problemaPonEnCamino(estado, idA, ifA, idB, ifB) {
+    var antes = estado.sinPon, ids;
+    estado.sinPon = true;
+    try { ids = caminoL2(estado, idA, ifA, idB, ifB); }
+    finally { estado.sinPon = antes; }
+    var enlaces = estado.topologia.enlaces || [];
+    for (var i = 0; i < ids.length; i++) {
+      var enlace = enlaces.filter(function (e) { return e.id === ids[i]; })[0];
+      var p = enlace ? problemaPon(estado, enlace) : null;
+      if (p) { return p; }
     }
+    return null;
+  }
+
+  // El problema óptico que explica un ARP sin respuesta: el del camino hacia el dueño de la IP o, si
+  // no hay camino posible, un cable mal puesto en la OLT o el que deja sin OLT a un splitter del
+  // segmento (su entrada, o la OLT enchufada en una salida).
+  function problemaPonHacia(estado, idSolicitante, ifSolicitante, ip) {
     var duenos = configuradosConIp(estado, ip);
     for (var i = 0; i < duenos.length; i++) {
       if (duenos[i].dispositivo.id === idSolicitante) { continue; }
-      var propio = delPuerto(duenos[i].dispositivo.id, duenos[i].interfaz.id);
-      if (propio) { return propio; }
+      var enCamino = problemaPonEnCamino(estado, idSolicitante, ifSolicitante, duenos[i].dispositivo.id, duenos[i].interfaz.id);
+      if (enCamino) { return enCamino; }
     }
     var claves = segmentoL2(estado, idSolicitante, ifSolicitante);
     for (var k = 0; k < claves.length; k++) {
-      var partes = claves[k].split(":");
-      if (partes[1] === "in" && esSplitter(buscarDispositivo(estado, partes[0]))) {
-        var arriba = delPuerto(partes[0], "in");
-        if (arriba) { return arriba; }
+      var dev = buscarDispositivo(estado, claves[k].split(":")[0]);
+      var olt = esOlt(dev);
+      if (!olt && !esSplitter(dev)) { continue; }
+      for (var j = 0; j < dev.interfaces.length; j++) {
+        var puerto = dev.interfaces[j].id;
+        var cables = enlacesDe(estado, dev.id, puerto);
+        for (var c = 0; c < cables.length; c++) {
+          var p = cables[c].estado === "up" ? problemaPon(estado, cables[c]) : null;
+          if (p && (olt ? p.codigo === "D36"
+              : puerto === "in" || (p.codigo === "D36" && esOlt(buscarDispositivo(estado, otraPunta(cables[c], dev.id)))))) { return p; }
+        }
       }
     }
     return null;
@@ -936,25 +954,34 @@ var Motor = (function () {
     return onts;
   }
 
-  // Cómo viaja una trama por la red óptica: la subida por turnos y la bajada en difusión.
+  // Cómo viaja una trama por la red óptica: la subida por turnos y la bajada en difusión. La ONT es
+  // la que está del otro lado de los splitters, aunque haga puente y no sea un extremo de la trama.
   function pasosPon(estado, trama) {
+    var ids = [trama.de.dispositivo].concat(trama.atraviesa || [], [trama.a.dispositivo]);
+    var equipos = ids.map(function (id) { return buscarDispositivo(estado, id); });
     var pasos = [];
-    if (!(trama.atraviesa || []).some(function (id) { return esSplitter(buscarDispositivo(estado, id)); })) { return pasos; }
-    var de = buscarDispositivo(estado, trama.de.dispositivo), a = buscarDispositivo(estado, trama.a.dispositivo);
-    var olt = trama.atraviesa.map(function (id) { return buscarDispositivo(estado, id); }).filter(esOlt)[0];
-    if (!olt) { return pasos; }
-    var nombreOlt = nombreDe(estado, olt.id);
-    if (esOnt(de)) {
-      pasos.push({ titulo: "Subida por turnos (GPON)", detalle: nombreDe(estado, de.id) + " transmite sólo en su turno, que le asigna " +
-        nombreOlt + " (TDMA). El splitter lleva la luz a la OLT: las otras ONT no la reciben." });
+    function pasandoSplitters(desde, sentido) {
+      var i = desde;
+      while (esSplitter(equipos[i])) { i += sentido; }
+      return i === desde ? null : equipos[i];
     }
-    if (esOnt(a)) {
-      var puerto = olt.interfaces.filter(function (f) { return rolPon(olt, f) === "olt" && ontsDe(estado, olt.id, f.id).indexOf(a.id) >= 0; })[0];
-      var n = puerto ? ontsDe(estado, olt.id, puerto.id).length : 1;
-      pasos.push({ titulo: "Bajada en difusión (GPON)", detalle: nombreOlt + " emite una vez y el splitter copia la luz: " +
-        (n === 1 ? "la ONT conectada recibe la trama" : "las " + n + " ONT reciben la trama") +
-        " y sólo " + nombreDe(estado, a.id) + " la acepta (va cifrada con AES)." });
-    }
+    equipos.forEach(function (olt, i) {
+      if (!esOlt(olt)) { return; }
+      var nombreOlt = nombreDe(estado, olt.id);
+      var origen = pasandoSplitters(i - 1, -1);
+      if (esOnt(origen)) {
+        pasos.push({ titulo: "Subida por turnos (GPON)", detalle: nombreDe(estado, origen.id) + " transmite sólo en su turno, que le asigna " +
+          nombreOlt + " (TDMA). El splitter lleva la luz a la OLT: las otras ONT no la reciben." });
+      }
+      var destino = pasandoSplitters(i + 1, 1);
+      if (esOnt(destino)) {
+        var puerto = olt.interfaces.filter(function (f) { return rolPon(olt, f) === "olt" && ontsDe(estado, olt.id, f.id).indexOf(destino.id) >= 0; })[0];
+        var n = puerto ? ontsDe(estado, olt.id, puerto.id).length : 1;
+        pasos.push({ titulo: "Bajada en difusión (GPON)", detalle: nombreOlt + " emite una vez y el splitter copia la luz: " +
+          (n === 1 ? "la ONT conectada recibe la trama" : "las " + n + " ONT reciben la trama") +
+          " y sólo " + nombreDe(estado, destino.id) + " la acepta (va cifrada con AES)." });
+      }
+    });
     return pasos;
   }
 
@@ -1768,6 +1795,16 @@ var Motor = (function () {
 
     var simultaneo = { tipo: "duplex", rutas: [{ quien: "a", ids: ruta }, { quien: "b", ids: ruta.slice().reverse() }] };
     if (intermedios.some(esSplitter)) {
+      var posOlt = intermedios.map(esOlt).indexOf(true);
+      var ambosAbajo = posOlt > 0 && esSplitter(intermedios[posOlt - 1]) && esSplitter(intermedios[posOlt + 1]);
+      if (!ambosAbajo) {
+        agregar("Comprobar si comparten el medio",
+          "No: entre " + nombreA + " y " + nombreB + " está la red óptica pasiva, que lleva la bajada (de la OLT a las ONT) y la subida " +
+          "por separado.", 1);
+        agregar("Transmitir a la vez",
+          "Cada sentido tiene su propio canal en la fibra, así que las dos tramas no chocan: la OLT difunde la bajada y las ONT suben por turnos.", 2);
+        return terminar("sin-colision", { ruta: ruta });
+      }
       agregar("Comprobar si comparten el medio",
         "Comparten una fibra de la red óptica pasiva, pero no compiten por ella: " + nombreA + " y " + nombreB +
         " sólo transmiten en los turnos que les da la OLT.", 1);
@@ -3206,6 +3243,12 @@ var Motor = (function () {
           };
         }
         if (respGw.length === 0) {
+          var opticoGw = problemaPonHacia(estado, actualId, actualIface.id, gw);
+          if (opticoGw) {
+            agregarPaso("Averiguar la dirección MAC de la puerta de enlace (ARP)",
+              nom(actualId) + " preguntó en su red quién tiene " + gw + ", y nadie respondió. " + opticoGw.detalle, false, 2);
+            return { exito: false, pasos: pasos, saltos: saltos, diagnostico: diagnosticoDe(opticoGw.codigo, opticoGw.ctx), respuestas: [] };
+          }
           var gwApagado = duenoApagado(estado, actualId, actualIface.id, gw);
           agregarPaso("Averiguar la dirección MAC de la puerta de enlace (ARP)",
             nom(actualId) + " preguntó en su red quién tiene " + gw + ", y nadie respondió" +
@@ -4776,6 +4819,22 @@ var Motor = (function () {
     }
 
     if (servidores.length === 0) {
+      // Si hay un servidor al que la red óptica no deja llegar, el problema es la señal.
+      var equipos = Object.keys(estado.porDispositivo);
+      for (var os = 0; os < equipos.length; os++) {
+        var candidato = estado.porDispositivo[equipos[os]];
+        if (!esRouter(candidato) || !candidato.encendido || !candidato.dhcp || !candidato.dhcp.habilitado) { continue; }
+        for (var op = 0; op < candidato.interfaces.length; op++) {
+          var optico = candidato.interfaces[op].ip
+            ? problemaPonEnCamino(estado, idDispositivo, idInterfaz, candidato.id, candidato.interfaces[op].id) : null;
+          if (optico) {
+            return {
+              exito: false, mensajes: mensajes, ip: null, prefijo: null, gateway: null, servidor: null, avisos: [],
+              diagnostico: diagnosticoDe(optico.codigo, optico.ctx)
+            };
+          }
+        }
+      }
       var apipa = apipaPara(idDispositivo, idInterfaz);
       liberarConcesiones(estado, idDispositivo, idInterfaz);
       iface.ip = apipa;

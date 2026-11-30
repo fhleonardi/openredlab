@@ -351,6 +351,12 @@ var Escenarios = (function () {
     }
     if (d.tipo !== "router") { return { ok: false, error: "Sólo los routers y los switches tienen modelo." }; }
     if (modeloNuevo && !MODELOS_ROUTER[modeloNuevo]) { return { ok: false, error: "Ese modelo de router no existe." }; }
+    if (modeloNuevo === "ont" && !d.interfaces.some(function (f) { return f.medio === "fibra"; })) {
+      if (d.interfaces.length >= PUERTOS_ROUTER_MAX) {
+        return { ok: false, error: "Una ONT necesita un puerto de fibra y este router ya tiene todos sus puertos: quitá uno primero." };
+      }
+      d.interfaces.unshift({ id: "pon-nuevo", nombre: "pon-nuevo", medio: "fibra", habilitada: true, modo: "estatico", ip: null, prefijo: 24, mac: null });
+    }
     if (modeloNuevo) { d.modelo = modeloNuevo; } else { delete d.modelo; }
     // Nombres nuevos, en orden y por medio. El firewall llama "wan" a su
     // primer puerto de cobre.
@@ -3666,6 +3672,62 @@ var Escenarios = (function () {
       var ida = importar(exportar(lejos));
       comparar("GPON: exportar e importar conserva modelos y longitudes",
         [ida.ok, ida.ok && buscarDispositivo(ida.topologia, "div").modelo, ida.ok && buscarEnlace(ida.topologia, "l-troncal").distanciaKm], [true, "1x32", 29]);
+      // Fallas ópticas que no tienen que quedar en un diagnóstico genérico.
+      function codigo(t, origen, destino) {
+        var r = Motor.ping(Motor.crearEstado(t), origen, destino);
+        return r.exito ? "ok" : r.diagnostico.codigo;
+      }
+      var enSalida = clonar(gpon);
+      buscarEnlace(enSalida, "l-troncal").b = { dispositivo: "div", interfaz: "out8" };
+      comparar("GPON: la OLT enchufada en una salida es D36", [codigo(enSalida, "pc1", "8.8.8.8"), codigo(enSalida, "r-isp", "200.45.20.11")], ["D36", "D36"]);
+      var puente = clonar(gpon);
+      var ontPuente = buscarDispositivo(puente, "ont1");
+      ontPuente.interfaces[0].enBridge = true;
+      delete ontPuente.interfaces[0].nat;
+      ontPuente.interfaces[0].ip = null;
+      ontPuente.bridge = { ip: null, prefijo: 24 };
+      ontPuente.dhcp = null;
+      var pcPuente = buscarDispositivo(puente, "pc1");
+      pcPuente.interfaces[0].ip = "200.45.20.50";
+      pcPuente.gateway = "200.45.20.1";
+      var porPuente = Motor.ping(Motor.crearEstado(puente), "pc1", "8.8.8.8");
+      var titulosPuente = porPuente.pasos.map(function (p) { return p.titulo; });
+      comparar("GPON: con la ONT en puente se explican la subida y la bajada",
+        [porPuente.exito, titulosPuente.indexOf("Subida por turnos (GPON)") >= 0, titulosPuente.indexOf("Respuesta: Bajada en difusión (GPON)") >= 0],
+        [true, true, true]);
+      buscarEnlace(puente, "l-casa1").distanciaKm = 90;
+      comparar("GPON: ONT en puente sin señal, D37 en los dos sentidos",
+        [codigo(puente, "pc1", "8.8.8.8"), codigo(puente, "r-isp", "200.45.20.50")], ["D37", "D37"]);
+      var cortado = clonar(gpon);
+      buscarEnlace(cortado, "l-casa1").distanciaKm = 90;
+      buscarEnlace(cortado, "l-troncal").estado = "down";
+      comparar("GPON: con el troncal cortado no se habla de presupuesto",
+        [codigo(cortado, "pc1", "8.8.8.8") === "D37", codigo(cortado, "r-isp", "200.45.20.11") === "D37",
+          Motor.presupuestoPon(Motor.crearEstado(cortado), "ont1", "pon0")], [false, false, null]);
+      var oltApagada = clonar(gpon);
+      buscarDispositivo(oltApagada, "olt").encendido = false;
+      comparar("GPON: con la OLT apagada no hay cuenta óptica", Motor.presupuestoPon(Motor.crearEstado(oltApagada), "ont1", "pon0"), null);
+      var porDhcp = clonar(gpon);
+      buscarDispositivo(porDhcp, "r-isp").dhcp = { habilitado: true, desde: "200.45.20.100", hasta: "200.45.20.120", prefijo: 24, gateway: "200.45.20.1" };
+      comparar("GPON: la ONT con señal recibe su IP por DHCP",
+        Motor.dhcpSolicitar(Motor.crearEstado(porDhcp), "ont1", "pon0").exito, true);
+      buscarEnlace(porDhcp, "l-troncal").distanciaKm = 90;
+      var estadoSinLuz = Motor.crearEstado(porDhcp);
+      var sinDhcp = Motor.dhcpSolicitar(estadoSinLuz, "ont1", "pon0");
+      comparar("GPON: sin señal, DHCP dice D37 y no cambia la IP",
+        [sinDhcp.exito, sinDhcp.diagnostico.codigo, Motor.topologiaDe(estadoSinLuz).dispositivos.filter(function (d) { return d.id === "ont1"; })[0].interfaces[0].ip],
+        [false, "D37", "200.45.20.11"]);
+      function turnos(a, b) {
+        return Motor.transmitirALaVez(Motor.crearEstado(gpon), a, b).pasos.some(function (p) { return /TDMA/.test(p.titulo); });
+      }
+      comparar("GPON: los turnos son entre equipos del lado de las ONT", [turnos("ont1", "ont2"), turnos("r-isp", "ont1")], [true, false]);
+      var aOnt = clonar(gpon);
+      var fw = routerConPuertos("fw", "FW", 700, 300, [["wan", "ethernet"], ["lan1", "ethernet"]]);
+      fw.modelo = "firewall";
+      aOnt.dispositivos.push(fw);
+      comparar("GPON: un router sin fibra que pasa a ONT gana su pon0",
+        [cambiarModelo(aOnt, "fw", "ont").ok, buscarDispositivo(aOnt, "fw").interfaces.map(function (f) { return f.id; }), validarTopologia(aOnt).ok],
+        [true, ["pon0", "lan1", "lan2"], true]);
       var sectoresGpon = detectarSectores(gpon).map(function (s) { return s.nombre; });
       comparar("GPON: el splitter no es un equipo con IP en Diseño libre", sectoresGpon.filter(function (n) { return /Splitter/.test(n); }), []);
       // Proveedores: peering entre clientes, tránsito hacia el resto.
