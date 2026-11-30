@@ -10,7 +10,7 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
-## 1.13.1 — 2026-11-27
+## 1.13.1 — 2026-11-30
 
 - **El logo abre «Acerca de».** Tocando el logo o el nombre de la barra se abre la misma ventana que con el botón **ⓘ**; en el celular es el camino más corto.
 
