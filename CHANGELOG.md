@@ -18,6 +18,10 @@ Los archivos de red llevan el número de su formato (`version`) y la versión de
 - **Ejemplo «Barrio con GPON»**: tres casas detrás de un splitter 1:8.
 - Una red con estos equipos no se puede abrir en una versión anterior del simulador.
 
+## 1.13.2 — 2026-11-30
+
+- **Tabla MAC del switch.** Cada switch y punto de acceso anota la MAC en el puerto por el que le entró la trama. Antes podía anotarla en otro, incluso en uno sin cable. También aprenden cuando el paquete sale de la red: antes, entre una PC y su router la tabla quedaba vacía.
+
 ## 1.13.1 — 2026-11-30
 
 - **El logo abre «Acerca de».** Tocando el logo o el nombre de la barra se abre la misma ventana que con el botón **ⓘ**; en el celular es el camino más corto.

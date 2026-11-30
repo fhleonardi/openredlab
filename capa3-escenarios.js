@@ -3728,6 +3728,10 @@ var Escenarios = (function () {
       comparar("GPON: un router sin fibra que pasa a ONT gana su pon0",
         [cambiarModelo(aOnt, "fw", "ont").ok, buscarDispositivo(aOnt, "fw").interfaces.map(function (f) { return f.id; }), validarTopologia(aOnt).ok],
         [true, ["pon0", "lan1", "lan2"], true]);
+      var conTabla = Motor.crearEstado(gpon);
+      Motor.ping(conTabla, "pc1", "8.8.8.8");
+      comparar("GPON: la OLT aprende a la ONT en pon0 y al router del proveedor en up1",
+        Motor.tablaMac(conTabla, "olt").map(function (x) { return x.puerto; }).sort(), ["pon0", "up1"]);
       var sectoresGpon = detectarSectores(gpon).map(function (s) { return s.nombre; });
       comparar("GPON: el splitter no es un equipo con IP en Diseño libre", sectoresGpon.filter(function (n) { return /Splitter/.test(n); }), []);
       // Proveedores: peering entre clientes, tránsito hacia el resto.
