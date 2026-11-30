@@ -39,7 +39,7 @@
 |---|---|
 | **Barra de arriba** | Los cuatro modos (Topología, Subredes, Desafío, Docente), **Ejemplos…**, **Nueva red**, **Importar** y **Exportar**, tema oscuro, **Presentación** y **Acerca de** (el botón ⓘ o el logo). |
 | **Columna izquierda** | Los dispositivos que podés agregar y la herramienta de cable. Arrastrá un ítem al lienzo, o hacé clic en él y después donde lo querés poner. |
-| **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red) y **Dominios**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
+| **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red), **Dominios** y **Exportar imagen**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
 | **Panel derecho** | La configuración del equipo seleccionado, en pestañas (las de cada equipo están en la tabla de abajo). En routers y switches también elegís el **modelo**. |
 | **Franja de abajo** | Cinco pestañas: **Simulación** (ping, consulta DNS y conexiones), **Captura**, **DHCP**, **Cálculo de subred** y **Ayuda**. **Colapsar** la achica; con la tecla **F** (modo presentación) queda reducida a una línea para proyectar. |
 
@@ -303,6 +303,7 @@ En la pestaña Simulación, el botón de verificar cambia de nombre según la re
 - Captura del recorrido paso a paso con el diagnóstico, por cada problema que hayas encontrado.
 - El registro de eventos: botón **Exportar registro** en la pestaña Simulación. Anota algunos eventos del simulador con hora, pero no es un historial completo. Conserva como máximo las últimas 400 entradas; si se descartaron anteriores, el archivo lo indica.
 - Tu topología corregida: botón **Exportar** de la barra de arriba. Nombrala `ApellidoNombre_lab.json`.
+- Si el informe lleva el dibujo de la red, usá **Exportar imagen** (arriba del lienzo): baja un PNG o un SVG de toda la red, sin los paneles.
 - Una línea por problema explicando qué estaba mal y cómo lo arreglaste. El código del diagnóstico no alcanza como explicación.
 
 > **Dos advertencias**

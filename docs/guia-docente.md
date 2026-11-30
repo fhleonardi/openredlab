@@ -46,6 +46,8 @@ La forma más rápida de mostrar una idea es hacer un ping, mostrar el recorrido
 
 Sirven en cualquier unidad.
 
+**Una imagen de la red.** **Exportar imagen** (arriba del lienzo) baja toda la red en PNG o SVG, sin los paneles y en tema claro: sirve para enunciados, presentaciones y la corrección.
+
 **Empezar de cero.** **Nueva red** deja el lienzo vacío. Antes pregunta, y **Deshacer** trae la red que había.
 
 **Dónde está la ayuda.** Las dos guías se abren desde la pestaña **Ayuda** y desde **Acerca de** (el botón ⓘ o el logo); necesitan conexión.

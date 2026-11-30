@@ -2555,7 +2555,118 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46];
+  // «Exportar imagen»: la red entera, sin la interfaz y con los colores del tema claro.
+  function crit47() {
+    var nombre = "«Exportar imagen» arma un SVG de toda la red, sin paneles ni selección, independiente del tema, y pregunta el formato";
+    var previo = modoActualDom();
+    var d = document.querySelector("dialog.imagen");
+    var raiz = document.querySelector(".simraiz");
+    var oscuroInicial = !!raiz && raiz.classList.contains("oscuro");
+    var bTema = null;
+    document.querySelectorAll(".simbarra button").forEach(function (b) { if (/^Tema /.test(b.textContent)) { bTema = b; } });
+    function luz(color) {
+      var c = document.createElement("canvas").getContext("2d");
+      c.fillStyle = "#000"; c.fillStyle = color; c.fillRect(0, 0, 1, 1);
+      var p = c.getImageData(0, 0, 1, 1).data;
+      return (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255;
+    }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      var topo = clonar(ejemploPorId("oficina-dns").topologia);
+      UI.cargarTopologia(topo);
+      var bImg = document.querySelector(".simtools button.exportarimagen");
+      if (!bImg || !d || typeof UI.imagenSvg !== "function") { return fila(47, nombre, false, "Falla: no está el botón, la ventana o la función."); }
+      UI.seleccionar(topo.dispositivos[0].id);
+      if (bTema && !raiz.classList.contains("oscuro")) { bTema.click(); }
+      var texto = UI.imagenSvg();
+      if (bTema && !raiz.classList.contains("oscuro")) { prob.push("exportar cambió el tema de la pantalla"); }
+      var doc = new DOMParser().parseFromString(texto || "", "image/svg+xml");
+      var svg = doc.documentElement;
+      if (!texto || svg.nodeName !== "svg" || doc.querySelector("parsererror")) { return fila(47, nombre, false, "Falla: no es un SVG válido."); }
+      var ancho = Number(svg.getAttribute("width")), alto = Number(svg.getAttribute("height"));
+      if (!(ancho > 100 && alto > 100) || svg.getAttribute("viewBox") !== "0 0 " + ancho + " " + alto) { prob.push("medidas inválidas"); }
+      if (/var\(|tabindex|aria-|class=/.test(texto)) { prob.push("quedaron variables del tema o atributos de la interfaz"); }
+      if (doc.querySelector("title")) { prob.push("quedaron los textos emergentes"); }
+      if (luz(svg.querySelector("rect").getAttribute("fill")) < 0.8) { prob.push("con el tema oscuro, el fondo no es claro"); }
+      if (svg.querySelector("text").textContent !== topo.nombre) { prob.push("no lleva el nombre de la red como título"); }
+      topo.dispositivos.forEach(function (eq) {
+        if (texto.indexOf(">" + eq.nombre + "<") < 0) { prob.push("falta " + eq.nombre); }
+      });
+      var enPantalla = document.querySelectorAll("svg.lienzo rect.seleccion").length;
+      var halos = Array.prototype.filter.call(doc.querySelectorAll("rect"), function (r) { return r.getAttribute("width") === "68" && r.getAttribute("height") === "64"; }).length;
+      if (!enPantalla || halos) { prob.push("la selección pasó a la imagen"); }
+      // Cada equipo queda adentro de la imagen.
+      var dibujo = svg.querySelector("g[transform]");
+      var m = /translate\(([-\d.]+) ([-\d.]+)\)/.exec(dibujo.getAttribute("transform"));
+      topo.dispositivos.forEach(function (eq) {
+        var x = eq.x + Number(m[1]), y = eq.y + Number(m[2]);
+        if (x < 0 || y < 0 || x > ancho || y > alto) { prob.push(eq.nombre + " queda afuera de la imagen"); }
+      });
+      // Lo que se está haciendo en pantalla no cambia la imagen: un cable elegido, la herramienta de
+      // cable armada o el modo presentación con zoom.
+      UI.seleccionar(null);
+      var neutra = UI.imagenSvg();
+      var cable = topo.enlaces[0].id;
+      UI.seleccionarEnlace(cable);
+      var bCable = null;
+      document.querySelectorAll(".simpaleta button").forEach(function (b) { if (b.textContent === "Conectar con un cable") { bCable = b; } });
+      if (bCable) { bCable.click(); }
+      var bPres = null;
+      document.querySelectorAll(".simbarra button").forEach(function (b) { if (/^Presentación/.test(b.textContent)) { bPres = b; } });
+      if (bPres) { bPres.click(); }
+      var menos = document.querySelector(".simtools button[data-h=menos]");
+      menos.click(); menos.click(); menos.click();
+      var conEstado = UI.imagenSvg();
+      var grueso = document.querySelector("svg.lienzo g.enlace line[stroke-width='5'], svg.lienzo g.enlace path[stroke-width='5']");
+      var enPres = raiz.classList.contains("presentacion");
+      if (bPres && enPres) { bPres.click(); }
+      if (bCable) { bCable.click(); }
+      UI.seleccionar(null);
+      if (conEstado !== neutra) { prob.push("la selección, la herramienta de cable o el modo presentación cambian la imagen"); }
+      if (!grueso || !enPres) { prob.push("exportar no devolvió la pantalla como estaba"); }
+      // Un nombre largo entra entero.
+      var largo = clonar(topo);
+      largo.nombre = "LABORATORIO DE REDES WAN CON MPLS Y DOS SITIOS REMOTOS";
+      largo.dispositivos = largo.dispositivos.slice(0, 1); largo.enlaces = [];
+      UI.cargarTopologia(largo);
+      var docLargo = new DOMParser().parseFromString(UI.imagenSvg(), "image/svg+xml");
+      var prueba = document.importNode(docLargo.documentElement, true);
+      prueba.style.position = "absolute"; prueba.style.left = "-9999px";
+      document.body.appendChild(prueba);
+      var anchoTitulo = prueba.querySelector("text").getComputedTextLength();
+      var anchoImagen = Number(prueba.getAttribute("width"));
+      document.body.removeChild(prueba);
+      if (anchoTitulo + 24 > anchoImagen) { prob.push("un nombre largo queda cortado"); }
+      // El PNG no pasa el límite de tamaño de los celulares (unos 16 millones de píxeles).
+      [[500, 400], [3000, 2000], [7000, 300], [9000, 9000]].forEach(function (m) {
+        var e = UI.escalaPng(m[0], m[1]);
+        if (!(e > 0) || m[0] * m[1] * e * e > 16000000 || Math.max(m[0], m[1]) * e > 8000) { prob.push("el PNG de " + m[0] + "×" + m[1] + " sale demasiado grande"); }
+      });
+      if (UI.escalaPng(500, 400) !== 2) { prob.push("una red chica no sale al doble"); }
+      UI.cargarTopologia(topo);
+      // La ventana: pregunta el formato y Cancelar no baja nada.
+      bImg.click();
+      if (!d.open || !d.querySelector("button[data-formato=png]") || !d.querySelector("button[data-formato=svg]")) { prob.push("no pregunta PNG o SVG"); }
+      else if (document.activeElement !== d.querySelector("button[data-formato=png]")) { prob.push("el foco no arranca en PNG"); }
+      if (d.open) { d.querySelector("button.cancelar").click(); }
+      if (d.open) { prob.push("Cancelar no cierra la ventana"); }
+      UI.cargarTopologia({ version: 1, nombre: "vacía", dispositivos: [], enlaces: [], escenario: null });
+      bImg.click();
+      if (d.open || UI.imagenSvg() !== null) { prob.push("con el lienzo vacío igual ofrece exportar"); }
+      if (prob.length === 0) { return fila(47, nombre, true, "SVG de " + ancho + "×" + alto + " con los " + topo.dispositivos.length + " equipos, fondo claro con el tema oscuro, sin selección ni atributos de la interfaz."); }
+      return fila(47, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(47, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (d && d.open) { d.close(); } } catch (e0) { /* se sigue igual */ }
+      try { if (bTema && raiz.classList.contains("oscuro") !== oscuroInicial) { bTema.click(); } } catch (e1) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
@@ -2573,6 +2684,7 @@ var Autotest = (function () {
     // Con una ventana abierta las teclas son suyas y los criterios de teclado fallarían.
     try {
       var abiertas = document.querySelectorAll("dialog.acerca[open] button.cerraracerca, dialog.confirmar[open] button.cancelar");
+      // (la ventana de «Exportar imagen» también es un dialog.confirmar)
       for (var ab = 0; ab < abiertas.length; ab++) { abiertas[ab].click(); }
     } catch (e) { /* se sigue igual */ }
     var respaldoTopo = null;
