@@ -1,6 +1,14 @@
 # OpenRedLab — Guía para docentes
 
-Esta guía explica cómo usar OpenRedLab en clase, qué mostrar en cada unidad del programa, cómo armar laboratorios de diagnóstico y desafíos de diseño VLSM, y cómo son los archivos de escenario. La guía para los alumnos está en [guia-rapida-alumno.md](guia-rapida-alumno.md).
+Esta guía explica cómo usar OpenRedLab en clase, qué mostrar en cada unidad del programa, cómo armar laboratorios de diagnóstico y desafíos de diseño VLSM, y cómo son los archivos de escenario. La guía para los alumnos es la [guía rápida para el alumno](guia-rapida-alumno.md).
+
+**En esta guía**
+
+- [1. Usarlo en clase](#1-usarlo-en-clase)
+- [2. Qué mostrar en cada unidad](#2-qué-mostrar-en-cada-unidad)
+- [3. Armar un laboratorio de diagnóstico](#3-armar-un-laboratorio-de-diagnóstico)
+- [4. Armar un desafío de diseño VLSM](#4-armar-un-desafío-de-diseño-vlsm)
+- [5. Formato de los archivos](#5-formato-de-los-archivos)
 
 ## 1. Usarlo en clase
 
@@ -33,6 +41,20 @@ La forma más rápida de mostrar una idea es hacer un ping, mostrar el recorrido
 **El Autotest.** El botón **Autotest** también sirve de demostración: recorre veintiuna situaciones típicas (máscara mal elegida, ruta de vuelta faltante, mismo switch con subredes distintas, puerto cerrado, firewall con y sin estado, dos sitios por internet, servidor publicado…) y explica qué debe pasar en cada una.
 
 **Qué entregan los alumnos y cómo corregir.** La [guía del alumno](guia-rapida-alumno.md#qué-entregar) les pide capturas del recorrido, el registro de eventos (*Exportar registro*), su red corregida (*Exportar*, como `ApellidoNombre_lab.json`) y una línea por problema. Para corregir, abrí su `.json` con **Importar** (o arrastrándolo al lienzo) y apretá **Verificar**: en un laboratorio vas a ver qué objetivos cumple; en un desafío, el diseño sector por sector. El registro anota algunos eventos del simulador, como cambios de la red y resultados de pruebas, con hora; no es un historial completo. Conserva como máximo las últimas 400 entradas y, si descartó anteriores, el archivo exportado lo indica.
+
+### Herramientas para la clase
+
+Sirven en cualquier unidad.
+
+**Empezar de cero.** **Nueva red** deja el lienzo vacío. Antes pregunta, y **Deshacer** trae la red que había.
+
+**Dónde está la ayuda.** Las dos guías se abren desde la pestaña **Ayuda** y desde **Acerca de** (el botón ⓘ o el logo); necesitan conexión.
+
+**Guía de configuración.** Al agregar un equipo en modo Topología aparece una lista de lo que falta configurar, sin proponer direcciones. Sirve para que armen su primera red; en laboratorios, desafíos y modo Docente no aparece.
+
+**Nombres reales de internet.** Con el interruptor «Resolver nombres reales» (apagado por defecto), cualquier nombre público se resuelve de verdad por DNS sobre HTTPS a Cloudflare. El diagnóstico de un nombre que la simulación no conoce también ofrece un botón que lo prende y repite la prueba. Sirve para mostrar la jerarquía con un dominio que la clase elige, y para contrastar lo simulado con lo real. Para tener en cuenta en el aula: **requiere internet** y la red del aula puede bloquear `cloudflare-dns.com`; sale a la red sólo el nombre que se escribe, de a una consulta y hasta 10 por minuto; el ping y la conexión siguen simulados. Un nombre interno armado con un dominio real (como `intranet.escuela.edu.ar`) se enviaría tal cual: pedirles a los alumnos que usen nombres inventados o `.local` para sus redes. Como una consulta tarda un instante, conviene prenderlo con la clase avisada y no en una evaluación.
+
+**Fallas en vivo.** En la paleta, la sección **Fallas en vivo** (*Cortar cable*, *Apagar equipo* y *Restaurar todo*) deja que la clase corte un cable o apague un equipo con un clic y repita la prueba en el momento, sin editar nada ni armar un laboratorio. No cambian el diseño: no se guardan, no se exportan y «Verificar diseño» no las ve, así que se pueden probar sobre la red de un alumno sin dejar rastro. Buenas preguntas: «¿qué cable se puede cortar sin que se caiga el servicio?», «¿y si se apaga el router de borde?». Combinadas con la calidad del enlace sirven para hablar de redundancia y de puntos únicos de falla. En un laboratorio (modo Docente) las fallas del *diseño* siguen siendo las de la pestaña Laboratorio.
 
 ## 2. Qué mostrar en cada unidad
 
@@ -106,17 +128,13 @@ Cada paso del recorrido indica su capa (OSI, y TCP/IP al pasar el mouse). Despu�
 
 **Firewalls.** En la pestaña **Filtrado** de un router o firewall, cada regla puede indicar protocolo, puerto de destino y por qué puerto entra el paquete, y al pie se elige la política por defecto. Un buen práctico: «denegar todo y permitir sólo HTTP hacia el servidor» (política bloquear + una regla permitir TCP 80). Con un firewall, la conexión funciona; con un router sin estado, la respuesta se bloquea (D27 en la vuelta): es la diferencia entre filtrado con y sin estado. Bloquear UDP 53 deja sin DNS (D26 con la regla como causa).
 
-**Guía de configuración.** Al agregar un equipo en modo Topología aparece una lista de lo que falta configurar, sin proponer direcciones. Sirve para que armen su primera red; en laboratorios, desafíos y modo Docente no aparece.
-
-**Nombres reales de internet.** Con el interruptor «Resolver nombres reales» (apagado por defecto), cualquier nombre público se resuelve de verdad por DNS sobre HTTPS a Cloudflare. El diagnóstico de un nombre que la simulación no conoce también ofrece un botón que lo prende y repite la prueba. Sirve para mostrar la jerarquía con un dominio que la clase elige, y para contrastar lo simulado con lo real. Para tener en cuenta en el aula: **requiere internet** y la red del aula puede bloquear `cloudflare-dns.com`; sale a la red sólo el nombre que se escribe, de a una consulta y hasta 10 por minuto; el ping y la conexión siguen simulados. Un nombre interno armado con un dominio real (como `intranet.escuela.edu.ar`) se enviaría tal cual: pedirles a los alumnos que usen nombres inventados o `.local` para sus redes. Como una consulta tarda un instante, conviene prenderlo con la clase avisada y no en una evaluación.
-
 **Calidad de servicio.** Cada cable tiene latencia, jitter y pérdida (en sus propiedades). Mandando 10 o 50 pings se ven las tres medidas como en la consola real: el jitter hace variar los tiempos (el resultado informa mínimo, media, máximo y la variación) y la pérdida se lleva paquetes, a la ida y a la vuelta. Con 100 % de pérdida el camino existe pero no vuelve nada: D32, un problema de calidad y no de configuración.
-
-**Fallas en vivo.** En la paleta, la sección **Fallas en vivo** (*Cortar cable*, *Apagar equipo* y *Restaurar todo*) deja que la clase corte un cable o apague un equipo con un clic y repita la prueba en el momento, sin editar nada ni armar un laboratorio. No cambian el diseño: no se guardan, no se exportan y «Verificar diseño» no las ve, así que se pueden probar sobre la red de un alumno sin dejar rastro. Buenas preguntas: «¿qué cable se puede cortar sin que se caiga el servicio?», «¿y si se apaga el router de borde?». Combinadas con la calidad del enlace sirven para hablar de redundancia y de puntos únicos de falla. En un laboratorio (modo Docente) las fallas del *diseño* siguen siendo las de la pestaña Laboratorio.
 
 ## 3. Armar un laboratorio de diagnóstico
 
 Un laboratorio es una red **sana** a la que se le plantan **fallas**, con **objetivos** que el alumno tiene que cumplir (por ejemplo, «la cámara llega al servidor»). Se arma en dos archivos: la versión **docente** (red sana + lista de fallas + objetivos), que guardás vos, y la versión del **alumno** (fallas aplicadas, sin la lista), que repartís. Todo se arma en pantalla, en la pestaña **Laboratorio** del modo Docente; no hace falta tocar el archivo.
+
+![La pestaña Laboratorio en modo Docente, con las tres fallas del ejemplo «Complejo roto» y la edición de la primera](img/laboratorio.png)
 
 **Paso a paso:**
 
@@ -138,7 +156,7 @@ Si borrás o renombrás un equipo que una falla u objetivo usaba, el ítem queda
 - **Exigí la causa cuando importa.** Un objetivo que espera una falla puede indicar el código: «el huésped *no* tiene que llegar al servidor, y tiene que ser por una regla de filtrado (D27)». Si falla por otra razón, no se cumple.
 - **Los laboratorios no avisan.** En una red con objetivos, el simulador no muestra los avisos de configuración en ningún modo: encontrar la falla es el ejercicio. En una red común, en cambio, la pestaña Estado de cada equipo avisa los errores que detecta.
 
-**Laboratorios incluidos.** En [`escenarios/`](../escenarios/) están las versiones del alumno de tres laboratorios sobre el complejo turístico (un problema, tres problemas y «el problema invisible») y uno sobre la oficina con DNS propio («la oficina sin servicios»: dos fallas que producen tres síntomas distintos, D31, D30 y D28). Las versiones docentes no se publican, para que los alumnos no tengan las soluciones a mano; si sos docente y las necesitás, pedíselas al autor ([fhleonardi en GitHub](https://github.com/fhleonardi)).
+**Laboratorios incluidos.** En [`escenarios/`](../escenarios/) están las versiones del alumno de tres laboratorios sobre el complejo turístico (un problema, tres problemas y «el problema invisible») y uno sobre la oficina con DNS propio («la oficina sin servicios»: dos fallas que producen tres síntomas distintos, D31, D30 y D28). También está el archivo del alumno de un desafío VLSM, `desafio-complejo-termal.json`. Las versiones docentes no se publican, para que los alumnos no tengan las soluciones a mano; si sos docente y las necesitás, pedíselas al autor ([fhleonardi en GitHub](https://github.com/fhleonardi)).
 
 ## 4. Armar un desafío de diseño VLSM
 
@@ -193,6 +211,8 @@ Es el escenario del ejemplo *Complejo roto*. Un objetivo también puede esperar 
 { "tipo": "ping", "origen": "celular", "destino": "10.45.7.122", "esperado": "falla", "codigo": "D27",
   "descripcion": "Un huésped no tiene que llegar al servidor de reservas: lo frena una regla en R-Central, no la subred." }
 ```
+
+En el archivo del alumno de un laboratorio **sólo de fallas** (sin objetivos ni desafío) queda `"escenario": { "objetivos": [], "ejercicio": true }`: así el simulador sabe que es un ejercicio y no muestra la guía de configuración. Los archivos de ese tipo exportados antes de la versión 1.12.0 no tienen la marca: conviene volver a exportarlos.
 
 **Fallas** (se aplican en orden al exportar para el alumno):
 

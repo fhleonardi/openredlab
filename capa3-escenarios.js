@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.15.0";
+  var VERSION_APP = "1.15.1";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -1748,9 +1748,9 @@ var Escenarios = (function () {
     { tipo: "ip-duplicada", nombre: "IP duplicada", campos: [
       { clave: "dispositivo", etiqueta: "Equipo que queda con la IP repetida", clase: "dispositivo", filtro: "host" },
       { clave: "copiarDe", etiqueta: "Copia la IP de", clase: "dispositivo", filtro: "conIp" }] },
-    { tipo: "gateway-incorrecto", nombre: "Gateway incorrecto", campos: [
+    { tipo: "gateway-incorrecto", nombre: "Puerta de enlace incorrecta", campos: [
       { clave: "dispositivo", etiqueta: "Equipo", clase: "dispositivo", filtro: "host" },
-      { clave: "gateway", etiqueta: "Gateway que queda", clase: "ip" }] },
+      { clave: "gateway", etiqueta: "Puerta de enlace que queda", clase: "ip" }] },
     { tipo: "enlace-caido", nombre: "Cable caído", campos: [
       { clave: "enlace", etiqueta: "Cable", clase: "enlace" }] },
     { tipo: "nat-faltante", nombre: "Sin NAT", campos: [
@@ -2041,7 +2041,7 @@ var Escenarios = (function () {
       "interfaz-deshabilitada": quien + " " + (f.interfaz || "?"),
       "ruta-faltante": quien + " pierde la ruta a " + f.destino + "/" + f.prefijo,
       "ip-duplicada": quien + " toma la IP de " + nombreDisp(topologia, f.copiarDe),
-      "gateway-incorrecto": quien + " con gateway " + (f.gateway || "?"),
+      "gateway-incorrecto": quien + " con puerta de enlace " + (f.gateway || "?"),
       "enlace-caido": (e = buscarEnlace(topologia, f.enlace))
         ? nombreDisp(topologia, e.a.dispositivo) + " — " + nombreDisp(topologia, e.b.dispositivo) : String(f.enlace),
       "nat-faltante": quien + " " + (f.interfaz || "?"),
@@ -3809,6 +3809,11 @@ var Escenarios = (function () {
       var reglaRara = clonar(ofi);
       reglaRara.escenario = { fallas: [{ tipo: "regla-agregada", dispositivo: "r1",
         regla: { accion: "bloquear", origen: "0.0.0.0/0", destino: "0.0.0.0/0", protocolo: "icmp", puerto: 80 } }] };
+      // El modo Docente habla en el lenguaje de la materia.
+      var textoPuerta = TIPOS_FALLA.filter(function (t) { return t.tipo === "gateway-incorrecto"; })[0];
+      comparar("fallas: lo que se lee dice «puerta de enlace»",
+        [textoPuerta.nombre, textoPuerta.campos.map(function (c) { return c.etiqueta; }).filter(function (e) { return /gateway/i.test(e); }),
+          /gateway/i.test(textoFalla(ofi, conRefRota.escenario.fallas[2]))], ["Puerta de enlace incorrecta", [], false]);
       comparar("revisión: una falla que deja la red inválida se marca",
         /no se podría abrir: .*los puertos son de TCP o UDP/.test(revisarEscenario(reglaRara).fallas[0].join(" ")), true);
       var sinDns = clonar(ofi);

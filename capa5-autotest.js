@@ -2518,7 +2518,44 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45];
+  // Los manuales se alcanzan desde la aplicación.
+  function crit46() {
+    var nombre = "Las dos guías se abren desde la pestaña Ayuda y desde «Acerca de», en otra pestaña, y la Ayuda no contradice al simulador";
+    var previo = modoActualDom();
+    var d = document.querySelector("dialog.acerca");
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      document.getElementById("sim-tab-inf-ayuda").click();
+      var ayuda = document.querySelector(".siminf .ayuda");
+      if (!ayuda || !d) { return fila(46, nombre, false, "Falla: no está la Ayuda o «Acerca de»."); }
+      [["Ayuda", ayuda], ["Acerca de", d]].forEach(function (lugar) {
+        ["guia-rapida-alumno.html", "guia-docente.html"].forEach(function (archivo) {
+          var a = lugar[1].querySelector("a[href='https://fhleonardi.github.io/openredlab/docs/" + archivo + "']");
+          if (!a) { prob.push("falta " + archivo + " en " + lugar[0]); }
+          else if (a.target !== "_blank" || a.rel.indexOf("noopener") < 0 || !a.textContent.trim()) {
+            prob.push("el enlace a " + archivo + " en " + lugar[0] + " no tiene nombre o reemplaza al simulador");
+          }
+        });
+      });
+      if (/Sin colisiones en el hub/.test(ayuda.textContent)) { prob.push("la Ayuda dice que no hay colisiones"); }
+      if (!/en los ejercicios no[^.]*|fuera de los ejercicios/.test(ayuda.textContent)) {
+        prob.push("la Ayuda promete la guía de configuración también en un ejercicio");
+      }
+      if (ayuda.textContent.indexOf("Nueva red") < 0 || ayuda.textContent.indexOf("guía dice qué falta") < 0) {
+        prob.push("la Ayuda no nombra «Nueva red» o la guía de configuración");
+      }
+      if (prob.length === 0) { return fila(46, nombre, true, "Las dos guías están en la Ayuda y en «Acerca de»."); }
+      return fila(46, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(46, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { document.getElementById("sim-tab-inf-simulacion").click(); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

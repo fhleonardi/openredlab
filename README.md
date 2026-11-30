@@ -90,7 +90,7 @@ Para probar, abrí `index.html` en el navegador. El botón **Autotest** muestra 
 | Carpeta | Contenido |
 |---|---|
 | raíz | `index.html` y las cinco capas |
-| [`docs/`](docs/) | Las guías para alumnos y docentes |
+| [`docs/`](docs/) | Las guías para alumnos y docentes, con sus capturas en `docs/img/` (se rehacen con `node herramientas/capturas.js`) |
 | [`escenarios/`](escenarios/) | Laboratorios y desafíos para importar |
 | [`herramientas/`](herramientas/) | El ensamblador de `index.html` y las pruebas del simulador (`pruebas/`) |
 | [`img/`](img/) | Logo (color y blanco), marca y favicons |

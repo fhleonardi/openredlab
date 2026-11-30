@@ -4,27 +4,55 @@
 
 > **Para arrancar**
 >
-> Abrí **https://fhleonardi.github.io/openredlab/** en cualquier navegador. También podés descargar el archivo `index.html` y abrirlo con doble clic: no hay que instalar nada, no necesita internet y funciona igual en tu notebook, en la máquina virtual del laboratorio o en el celular. En el celular, los paneles se abren desde abajo con los botones **Agregar**, **Configurar** y **Ping**.
+> Abrí **https://fhleonardi.github.io/openredlab/** en cualquier navegador. También podés descargar el archivo `index.html` y abrirlo con doble clic: no hay que instalar nada, no necesita internet y funciona igual en tu notebook, en la máquina virtual del laboratorio o en el celular. En el celular, los paneles se abren desde abajo con los botones **Agregar**, **Configurar** y **Ping** (este último trae todas las pestañas de abajo, incluida la Ayuda); los modos, los ejemplos y el resto de la barra están en el menú **☰**.
+>
+> Esta guía se abre desde el simulador, en la pestaña **Ayuda** y en **Acerca de**.
 >
 > Si el profesor te pasó un archivo `.json`, arrastralo encima del lienzo o abrilo con **Importar**.
 
+**En esta guía**
+
+- [La pantalla](#la-pantalla)
+- [Lo primero que tenés que saber hacer](#lo-primero-que-tenés-que-saber-hacer)
+- [Tu trabajo: guardar, recuperar y compartir](#tu-trabajo-guardar-recuperar-y-compartir)
+- [Cuando el ping falla — que es lo importante](#cuando-el-ping-falla--que-es-lo-importante)
+- [La pestaña Cálculo de subred](#la-pestaña-cálculo-de-subred)
+- [Cómo viaja el paquete](#cómo-viaja-el-paquete)
+- [Guía de configuración](#guía-de-configuración)
+- [Internet y NAT](#internet-y-nat)
+- [Puertos y conexiones (TCP y UDP)](#puertos-y-conexiones-tcp-y-udp)
+- [DNS: de un nombre a una IP](#dns-de-un-nombre-a-una-ip)
+- [Captura: lo que pasa por un cable](#captura-lo-que-pasa-por-un-cable)
+- [Hub, switch y router: los dominios](#hub-switch-y-router-los-dominios)
+- [Wi-Fi: router inalámbrico y punto de acceso](#wi-fi-router-inalámbrico-y-punto-de-acceso)
+- [Fibra hasta el hogar (GPON)](#fibra-hasta-el-hogar-gpon)
+- [Calidad del enlace (QoS)](#calidad-del-enlace-qos)
+- [Fallas en vivo: ¿qué pasa si se cae?](#fallas-en-vivo-qué-pasa-si-se-cae)
+- [Verificar tu trabajo](#verificar-tu-trabajo)
+- [Qué entregar](#qué-entregar)
+
 ## La pantalla
+
+![La pantalla del simulador con la red «Oficina con DNS propio»: la barra arriba, la paleta a la izquierda, el lienzo en el centro, las propiedades a la derecha y la franja de Simulación abajo](img/pantalla.png)
 
 | Zona | Para qué sirve |
 |---|---|
-| **Barra de arriba** | Los cuatro modos (Topología, Subredes, Desafío, Docente), los ejemplos, importar y exportar, tema oscuro y modo presentación. |
+| **Barra de arriba** | Los cuatro modos (Topología, Subredes, Desafío, Docente), **Ejemplos…**, **Nueva red**, **Importar** y **Exportar**, tema oscuro, **Presentación** y **Acerca de** (el botón ⓘ o el logo). |
 | **Columna izquierda** | Los dispositivos que podés agregar y la herramienta de cable. Arrastrá un ítem al lienzo, o hacé clic en él y después donde lo querés poner. |
-| **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. |
+| **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red) y **Dominios**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
 | **Panel derecho** | La configuración del equipo seleccionado, en pestañas (las de cada equipo están en la tabla de abajo). En routers y switches también elegís el **modelo**. |
-| **Franja de abajo** | Cinco pestañas: **Simulación** (ping, consulta DNS y conexiones), **Captura**, **DHCP**, **Cálculo de subred** y **Ayuda**. Con la tecla **F** (modo presentación) queda reducida a una línea para proyectar. |
+| **Franja de abajo** | Cinco pestañas: **Simulación** (ping, consulta DNS y conexiones), **Captura**, **DHCP**, **Cálculo de subred** y **Ayuda**. **Colapsar** la achica; con la tecla **F** (modo presentación) queda reducida a una línea para proyectar. |
 
 Las pestañas del panel derecho dependen del equipo:
 
 | Equipo | Pestañas |
 |---|---|
-| **PC, cámara, IoT, switch, punto de acceso** | **Configuración** (IP, máscara, puerta de enlace y DNS), **Interfaces** (habilitar cada puerto y, en las inalámbricas, el modo de radio) y **Estado**. |
+| **PC, cámara, IoT, switch, OLT, punto de acceso e Internet** | **Configuración** (IP y máscara; puerta de enlace y DNS en los que las usan), **Interfaces** (habilitar cada puerto y, en las inalámbricas, el modo de radio) y **Estado**. |
 | **Servidor** | Las mismas, más **Servicios** (los puertos en los que escucha) y **DNS** (su zona y sus registros). |
-| **Router y firewall** | Las mismas, más **Rutas**, **Filtrado** (las reglas), **NAT** (NAT de origen y redirecciones de puertos) y **DHCP**. |
+| **Router, firewall y ONT** | Las mismas, más **Rutas**, **Filtrado** (las reglas), **NAT** (NAT de origen y redirecciones de puertos) y **DHCP**. |
+| **Splitter** | Sólo **Configuración**: no tiene direcciones. |
+
+**Atajos:** **Ctrl+Z** deshace y **Ctrl+Y** rehace, **Supr** borra lo seleccionado, **Esc** cancela y **F** pasa al modo presentación.
 
 ## Lo primero que tenés que saber hacer
 
@@ -36,9 +64,19 @@ En **Ejemplos…** (barra de arriba) hay redes armadas para mirar y romper: desd
 
 Para empezar de cero, **Nueva red** deja el lienzo vacío. Antes pregunta, y **Deshacer** trae la red que había.
 
+## Tu trabajo: guardar, recuperar y compartir
+
+- **Se guarda solo, en este navegador**, cada medio minuto y al cerrar la página. No viaja a ningún servidor.
+- **Al volver a abrir**, el lienzo aparece vacío y ofrece **Recuperar el trabajo anterior** o **Descartar**. No se carga solo, porque en una computadora compartida el siguiente no tiene por qué verlo. Se recupera la última red que tenía equipos. **Recuperalo antes de agregar equipos o abrir otra red:** si no, el ofrecimiento desaparece y lo nuevo reemplaza lo guardado.
+- **Para conservarlo o entregarlo, exportalo.** **Exportar** baja un archivo `.json`; con **Importar**, o arrastrándolo al lienzo, se vuelve a abrir en cualquier computadora. Borrar los datos del navegador o usar una ventana privada hace que se pierda lo guardado.
+- **Cambiar de red se puede deshacer:** después de abrir un ejemplo, importar un archivo o usar **Nueva red**, **Deshacer** trae la que había.
+- **Compartir un ejemplo:** al elegirlo, la dirección de la página termina en `#ejemplo=` y su nombre; quien abra ese enlace ve el mismo ejemplo.
+
 ## Cuando el ping falla — que es lo importante
 
 El simulador no te dice sólo que falló. A la izquierda tenés el **recorrido paso a paso**: cada cosa que el sistema operativo verifica antes de mandar el paquete, y cuál de esos pasos se rompió, con la cuenta que dio mal. A la derecha aparece el **diagnóstico**: un título (al lado, un código chico como D09, que podés buscar en la tabla de abajo), una explicación, una sugerencia y el botón *Ir a configurar*, que te lleva al equipo. *Ver los pasos* muestra el detalle completo.
+
+![Un ping que falla: a la izquierda el recorrido se detiene en el paso 6; en el centro el diagnóstico D09, «La puerta de enlace está fuera de tu red», con su sugerencia; a la derecha la consola](img/diagnostico.png)
 
 Cada paso lleva su **capa** (por ejemplo «Capa 2 · Enlace»): pasá el mouse por encima para ver el nombre en el modelo TCP/IP y qué viaja en esa capa (bits, trama, paquete).
 
@@ -88,11 +126,15 @@ Cada paso lleva su **capa** (por ejemplo «Capa 2 · Enlace»): pasá el mouse p
 
 Es la que más te conviene tener abierta mientras configurás. Seleccioná un equipo y vas a ver su dirección en binario, la **clase** de la IP (A, B o C, si es privada o pública, y qué máscara le daba el sistema de clases frente al prefijo CIDR que usás de verdad), con los bits de red en un color y los de host en otro, y la línea donde corta la máscara. Cambiás el prefijo y la línea se mueve: eso es exactamente lo que hace la máscara.
 
+![La pestaña Cálculo de subred de PC-1: la IP y la máscara en binario, la dirección de red, el broadcast y el rango de hosts, y la comprobación de la puerta de enlace](img/calculo-subred.png)
+
 A la derecha está **«¿Tu puerta de enlace está en tu red?»**: muestra el «AND» de tu IP y el «AND» de tu puerta de enlace, uno debajo del otro. Si los dos resultados no son iguales, tu equipo no puede hablar con su propia puerta de enlace, y ahí está el problema. Ese cálculo es el mismo que hacés a mano en el TP.
 
 ## Cómo viaja el paquete
 
 Después de un ping, el botón **Cómo viaja el paquete** cambia los pasos por las **tramas**: lo que viaja por el cable entre dos equipos que entienden IP (PC, routers, firewalls). Una línea por tramo, de ida y de vuelta. Fijate en tres cosas:
+
+![«Cómo viaja el paquete» después de un ping: una línea por trama, con lo que cambia en cada router marcado](img/como-viaja.png)
 
 - **En cada router cambia la trama:** la MAC de origen y la de destino son las de ese tramo.
 - **El paquete IP no cambia:** la IP de origen y la de destino son las mismas de punta a punta (salvo en un router con NAT: lo ves en la sección siguiente).
@@ -123,6 +165,8 @@ Si la operación **no llega**, el punto avanza hasta donde pudo, se pone **rojo*
 ## Guía de configuración
 
 Al agregar un equipo, el panel de la derecha muestra **Guía de configuración**: los pasos que le faltan según su tipo. El que está marcado con una flecha explica para qué sirve; al apretar un paso se abre su campo. Cada uno se marca solo cuando está hecho. La guía no elige las direcciones por vos y no dice si la red funciona: eso lo comprobás con un ping. Se puede ocultar y volver a mostrar. No aparece en laboratorios, desafíos ni en modo Docente.
+
+![La guía de configuración de un router recién agregado: el paso marcado con una flecha explica para qué sirve](img/guia-configuracion.png)
 
 ## Internet y NAT
 
@@ -232,9 +276,11 @@ Hacé un ping de PC-Casa1 a internet y buscá en el recorrido los dos pasos GPON
 
 En las propiedades de un cable podés cargar su **latencia** (lo que tarda en cruzarlo), su **jitter** (cuánto varía ese tiempo) y su **pérdida** (el porcentaje de paquetes que no llegan). El ping manda 4 paquetes por defecto (podés elegir 1, 10 o 50) y, como el ping real, muestra cada respuesta o «Tiempo de espera agotado», los perdidos y el tiempo mínimo, medio y máximo. La pérdida se aplica cada vez que el paquete cruza el cable: a la ida y a la vuelta. Si no vuelve ninguno, el diagnóstico es **D32**.
 
-### ¿Qué pasa si se cae?
+## Fallas en vivo: ¿qué pasa si se cae?
 
 En la paleta, debajo de *Conectar con un cable*, está **Fallas en vivo**:
+
+![Un cable cortado en vivo: se ve rojo, punteado y con un rayo; el botón «Restaurar todo» lo devuelve](img/fallas-en-vivo.png)
 
 - **Cortar cable:** hacé clic en un cable y se corta (rojo, punteado y con ⚡). Otro clic lo restaura.
 - **Apagar equipo:** hacé clic en un equipo y se apaga (atenuado, con ⚡). Otro clic lo enciende.
