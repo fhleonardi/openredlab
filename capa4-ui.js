@@ -551,6 +551,10 @@ var UI = (function () {
     ".filaif select{max-width:120px;}",
     ".simbarra h1 .logo{width:28px;height:28px;vertical-align:-7px;margin-right:8px;}",
     ".simbarra h1 .subtitulo{font-weight:400;font-size:.72em;opacity:.8;margin-left:6px;}",
+    // El botón de la marca se ve como el título; el borde aparece al pasar por encima y el foco, en blanco.
+    ".simraiz .simbarra h1 button.marca{position:relative;font:inherit;color:inherit;background:transparent;border:1px solid transparent;padding:0 5px;margin:-1px 0 -1px -6px;vertical-align:top;}",
+    ".simraiz .simbarra h1 button.marca:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.6);}",
+    ".simraiz .simbarra h1 button.marca:focus-visible{outline:2px solid var(--sim-cabtexto);outline-offset:-2px;}",
     "@media " + MQ_CELULAR + "{.simbarra h1 .subtitulo{display:none;}}",
     ".ayuda{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;padding:2px 0;font-size:12px;line-height:1.3;}",
     ".ayuda section{background:var(--sim-fondo);border:1px solid var(--sim-borde);border-radius:10px;padding:4px 10px;min-width:0;}",
@@ -708,6 +712,7 @@ var UI = (function () {
       ".simraiz{min-height:0;}" +
       ".simbarra{flex-wrap:nowrap;padding:8px 10px;gap:8px;}" +
       ".simbarra h1{font-size:16px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;}" +
+      ".simraiz .simbarra h1 button.marca{max-width:100%;min-height:40px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;}" +
       ".simbarra .menucel{display:inline-block;min-width:44px;min-height:40px;font-size:18px;}" +
       ".simbarra>*:not(h1):not(.menucel){display:none;}" +
       ".simbarra .bacerca .rotulo{position:static;width:auto;height:auto;clip:auto;margin-left:6px;}" +
@@ -1008,7 +1013,16 @@ var UI = (function () {
       bMenu.setAttribute("aria-expanded", String(abierto));
     });
     barra.appendChild(bMenu);
-    barra.appendChild(el("h1", "", "<img class='logo' src='" + LOGO_BLANCO + "' alt=''>OpenRedLab <span class='subtitulo'>Simulador de Redes</span>"));
+    // El logo y el nombre abren «Acerca de».
+    var titulo = el("h1", "");
+    var bMarca = boton("", "marca");
+    bMarca.innerHTML = "<img class='logo' src='" + LOGO_BLANCO + "' alt=''>OpenRedLab <span class='subtitulo'>Simulador de Redes</span>" +
+      "<span class='oculto-visual'>: acerca de</span>";
+    bMarca.title = "Acerca de OpenRedLab";
+    bMarca.setAttribute("aria-haspopup", "dialog");
+    bMarca.addEventListener("click", abrirAcerca);
+    titulo.appendChild(bMarca);
+    barra.appendChild(titulo);
     S.barra = barra;
     var modos = el("div", "modos");
     modos.setAttribute("role", "group");
