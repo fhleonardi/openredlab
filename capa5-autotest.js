@@ -2603,6 +2603,48 @@ var Autotest = (function () {
         var x = eq.x + Number(m[1]), y = eq.y + Number(m[2]);
         if (x < 0 || y < 0 || x > ancho || y > alto) { prob.push(eq.nombre + " queda afuera de la imagen"); }
       });
+      // Lo que se está haciendo en pantalla no cambia la imagen: un cable elegido, la herramienta de
+      // cable armada o el modo presentación con zoom.
+      UI.seleccionar(null);
+      var neutra = UI.imagenSvg();
+      var cable = topo.enlaces[0].id;
+      UI.seleccionarEnlace(cable);
+      var bCable = null;
+      document.querySelectorAll(".simpaleta button").forEach(function (b) { if (b.textContent === "Conectar con un cable") { bCable = b; } });
+      if (bCable) { bCable.click(); }
+      var bPres = null;
+      document.querySelectorAll(".simbarra button").forEach(function (b) { if (/^Presentación/.test(b.textContent)) { bPres = b; } });
+      if (bPres) { bPres.click(); }
+      var menos = document.querySelector(".simtools button[data-h=menos]");
+      menos.click(); menos.click(); menos.click();
+      var conEstado = UI.imagenSvg();
+      var grueso = document.querySelector("svg.lienzo g.enlace line[stroke-width='5'], svg.lienzo g.enlace path[stroke-width='5']");
+      var enPres = raiz.classList.contains("presentacion");
+      if (bPres && enPres) { bPres.click(); }
+      if (bCable) { bCable.click(); }
+      UI.seleccionar(null);
+      if (conEstado !== neutra) { prob.push("la selección, la herramienta de cable o el modo presentación cambian la imagen"); }
+      if (!grueso || !enPres) { prob.push("exportar no devolvió la pantalla como estaba"); }
+      // Un nombre largo entra entero.
+      var largo = clonar(topo);
+      largo.nombre = "LABORATORIO DE REDES WAN CON MPLS Y DOS SITIOS REMOTOS";
+      largo.dispositivos = largo.dispositivos.slice(0, 1); largo.enlaces = [];
+      UI.cargarTopologia(largo);
+      var docLargo = new DOMParser().parseFromString(UI.imagenSvg(), "image/svg+xml");
+      var prueba = document.importNode(docLargo.documentElement, true);
+      prueba.style.position = "absolute"; prueba.style.left = "-9999px";
+      document.body.appendChild(prueba);
+      var anchoTitulo = prueba.querySelector("text").getComputedTextLength();
+      var anchoImagen = Number(prueba.getAttribute("width"));
+      document.body.removeChild(prueba);
+      if (anchoTitulo + 24 > anchoImagen) { prob.push("un nombre largo queda cortado"); }
+      // El PNG no pasa el límite de tamaño de los celulares (unos 16 millones de píxeles).
+      [[500, 400], [3000, 2000], [7000, 300], [9000, 9000]].forEach(function (m) {
+        var e = UI.escalaPng(m[0], m[1]);
+        if (!(e > 0) || m[0] * m[1] * e * e > 16000000 || Math.max(m[0], m[1]) * e > 8000) { prob.push("el PNG de " + m[0] + "×" + m[1] + " sale demasiado grande"); }
+      });
+      if (UI.escalaPng(500, 400) !== 2) { prob.push("una red chica no sale al doble"); }
+      UI.cargarTopologia(topo);
       // La ventana: pregunta el formato y Cancelar no baja nada.
       bImg.click();
       if (!d.open || !d.querySelector("button[data-formato=png]") || !d.querySelector("button[data-formato=svg]")) { prob.push("no pregunta PNG o SVG"); }

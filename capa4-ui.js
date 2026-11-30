@@ -7449,6 +7449,18 @@ var UI = (function () {
     var svgNS = "http://www.w3.org/2000/svg";
     var oscuro = S.raiz.classList.contains("oscuro");
     if (oscuro) { S.raiz.classList.remove("oscuro"); }
+    // Lo que se está haciendo en pantalla (un equipo o cable elegido, la herramienta de cable, una punta
+    // que se mueve, el tamaño de los rótulos del modo presentación) no va a la imagen: se dibuja sin eso,
+    // se copia, y se vuelve a dibujar como estaba.
+    var guardado = { seleccionado: S.seleccionado, enlaceSel: S.enlaceSel, herramientaCable: S.herramientaCable,
+      cableOrigen: S.cableOrigen, moviendoExtremo: S.moviendoExtremo, presentacion: S.presentacion,
+      vista: { x: S.vista.x, y: S.vista.y, k: S.vista.k } };
+    S.seleccionado = null; S.enlaceSel = null; S.herramientaCable = null; S.cableOrigen = null;
+    S.moviendoExtremo = null; S.presentacion = false;
+    // Los rótulos se miden con el zoom de la pantalla: se dibujan al 100 % para que midan lo mismo siempre.
+    S.vista = { x: 0, y: 0, k: 1 };
+    aplicarVista();
+    renderLienzo();
     try {
       var caja = null;
       [S.capaEnlaces, S.capaNodos].forEach(function (capa) {
@@ -7460,7 +7472,7 @@ var UI = (function () {
       if (!caja) { return null; }
       var margen = 24, titulo = 44;
       var nombre = String(S.topologia.nombre || "Red");
-      var ancho = Math.ceil(Math.max(caja.x2 - caja.x1 + 2 * margen, nombre.length * 11 + 2 * margen));
+      var ancho = Math.ceil(Math.max(caja.x2 - caja.x1 + 2 * margen, anchoTexto(nombre) + 2 * margen));
       var alto = Math.ceil(caja.y2 - caja.y1 + 2 * margen + titulo);
       var estiloRaiz = getComputedStyle(S.raiz);
       var fondo = estiloRaiz.getPropertyValue("--sim-fondo").trim() || "#ffffff";
@@ -7490,7 +7502,22 @@ var UI = (function () {
       return new XMLSerializer().serializeToString(out);
     } finally {
       if (oscuro) { S.raiz.classList.add("oscuro"); }
+      Object.keys(guardado).forEach(function (k) { S[k] = guardado[k]; });
+      aplicarVista();
+      renderLienzo();
     }
+  }
+
+  // Lo que mide el título de la imagen, con la misma letra.
+  function anchoTexto(texto) {
+    var t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    t.setAttribute("font-size", "18"); t.setAttribute("font-weight", "700");
+    t.setAttribute("font-family", "system-ui,'Segoe UI',Roboto,Arial,sans-serif");
+    t.textContent = texto;
+    S.svg.appendChild(t);
+    var w = t.getComputedTextLength() || texto.length * 12;
+    S.svg.removeChild(t);
+    return Math.ceil(w) + 4;
   }
 
   // Copia profunda de un nodo del lienzo con el estilo calculado de cada elemento escrito en él.
@@ -7562,6 +7589,12 @@ var UI = (function () {
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
 
+  // Al doble, salvo que pase los 8000 px de lado o los 16 millones de píxeles: más que eso, un
+  // celular no lo puede dibujar y la imagen sale en blanco.
+  function escalaPng(ancho, alto) {
+    return Math.min(2, 8000 / Math.max(ancho, alto, 1), Math.sqrt(16000000 / Math.max(ancho * alto, 1)));
+  }
+
   // PNG al doble de resolución, para que se lea bien impreso; si es muy grande, a menos.
   function exportarImagen(formato) {
     var svg;
@@ -7577,10 +7610,11 @@ var UI = (function () {
     var img = new Image();
     img.onload = function () {
       try {
-        var escala = Math.max(1, Math.min(2, 8000 / Math.max(img.width, img.height)));
+        var escala = escalaPng(img.width, img.height);
         var lienzo = document.createElement("canvas");
-        lienzo.width = Math.round(img.width * escala); lienzo.height = Math.round(img.height * escala);
+        lienzo.width = Math.max(1, Math.round(img.width * escala)); lienzo.height = Math.max(1, Math.round(img.height * escala));
         var ctx = lienzo.getContext("2d");
+        if (!ctx) { throw new Error("el navegador no pudo crear la imagen"); }
         ctx.scale(escala, escala);
         ctx.drawImage(img, 0, 0);
         lienzo.toBlob(function (blob) {
@@ -8013,6 +8047,7 @@ var UI = (function () {
     cargarTopologia: cargarTopologia,
     topologiaActual: topologiaActual,
     imagenSvg: imagenSvg,
+    escalaPng: escalaPng,
     seleccionar: seleccionar,
     seleccionarEnlace: seleccionarEnlace,
     animarPing: animarPing,
