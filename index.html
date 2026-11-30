@@ -10886,6 +10886,14 @@ var Escenarios = (function () {
     var ESP_X = 190, ALTO_LINEA = 17, BASE_FILA = 100;
     var vecinos = {}, porId = {};
     lista.forEach(function (d) { vecinos[d.id] = []; porId[d.id] = d; });
+    alcance = alcance || 250;
+    function distancia(a, b) { return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2)); }
+    // Qué enlaces inalámbricos estaban en alcance antes de ordenar: después tienen que seguir igual.
+    var inalambricos = (topologia.enlaces || []).filter(function (e) {
+      return e.tipo === "wireless" && porId[e.a.dispositivo] && porId[e.b.dispositivo];
+    }).map(function (e) {
+      return { a: porId[e.a.dispositivo], b: porId[e.b.dispositivo], enAlcance: distancia(porId[e.a.dispositivo], porId[e.b.dispositivo]) <= alcance };
+    });
     (topologia.enlaces || []).forEach(function (e) {
       if (!vecinos[e.a.dispositivo] || !vecinos[e.b.dispositivo]) { return; }
       vecinos[e.a.dispositivo].push(e.b.dispositivo);
@@ -10940,21 +10948,30 @@ var Escenarios = (function () {
       });
       x0 += ancho + ESP_X / 2;
     });
-    // Un cliente inalámbrico no puede quedar fuera del alcance de su punto de acceso: se lo acerca.
-    var limite = (alcance || 250) * 0.9;
-    (topologia.enlaces || []).forEach(function (e) {
-      if (e.tipo !== "wireless") { return; }
-      var a = porId[e.a.dispositivo], b = porId[e.b.dispositivo];
-      if (!a || !b) { return; }
-      var dist = Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
-      if (dist <= limite) { return; }
-      var lejos = b.y >= a.y ? b : a, cerca = lejos === b ? a : b;
+    // Un enlace inalámbrico que estaba en alcance sigue en alcance, y uno que no lo estaba (un D17
+    // armado a propósito) sigue sin estarlo. Siempre se mueve al cliente: el extremo con menos enlaces
+    // inalámbricos, para no sacar de alcance al resto de la celda.
+    var cuantos = {};
+    inalambricos.forEach(function (w) { cuantos[w.a.id] = (cuantos[w.a.id] || 0) + 1; cuantos[w.b.id] = (cuantos[w.b.id] || 0) + 1; });
+    var limite = alcance * 0.9;
+    for (var vuelta = 0; vuelta < 4; vuelta++) {
+      var cambio = false;
+      inalambricos.forEach(function (w) {
+        var dist = distancia(w.a, w.b);
+        if (w.enAlcance ? dist <= limite : dist > alcance * 1.1) { return; }
+        cambio = true;
+        var lejos = (cuantos[w.a.id] || 0) <= (cuantos[w.b.id] || 0) ? w.a : w.b, cerca = lejos === w.a ? w.b : w.a;
+        ubicar(lejos, cerca, w.enAlcance ? limite * 0.85 : alcance * 1.3, Math.max(dist, 1));
+      });
+      if (!cambio) { break; }
+    }
+    function ubicar(lejos, cerca, radio, dist) {
       // El primer lugar libre alrededor del punto de acceso, empezando por debajo y hacia donde estaba.
       var libre = function (x, y) {
         return lista.every(function (o) { return o === lejos || Math.abs(o.x - x) >= 170 || Math.abs(o.y - y) >= 110; });
       };
       var haciaDerecha = lejos.x >= cerca.x ? 1 : -1;
-      var radio = limite * 0.85, elegido = null;
+      var elegido = null;
       [90, 60, 120, 30, 150, 0, 180, 210, 330, 270].some(function (g) {
         var ang = (haciaDerecha > 0 ? g : 180 - g) * Math.PI / 180;
         var x = Math.round((cerca.x + radio * Math.cos(ang)) / 10) * 10, y = Math.round((cerca.y + radio * Math.sin(ang)) / 10) * 10;
@@ -10966,7 +10983,7 @@ var Escenarios = (function () {
         elegido = { x: Math.round((cerca.x + (lejos.x - cerca.x) * f) / 10) * 10, y: Math.round((cerca.y + (lejos.y - cerca.y) * f) / 10) * 10 };
       }
       lejos.x = elegido.x; lejos.y = elegido.y;
-    });
+    }
   }
 
   function autopruebas() {
@@ -11707,6 +11724,33 @@ var Escenarios = (function () {
         });
         comparar("ordenar «" + ej.id + "»: mismos resultados y sin equipos encimados", [resultados() === antes, encimados], [true, 0]);
       });
+      // Ordenar respeta el alcance tal como estaba: lo que estaba lejos (D17) sigue lejos, y un punto de
+      // acceso con muchos clientes los deja a todos en alcance.
+      function resultadosDe(t) {
+        var ips = [];
+        t.dispositivos.forEach(function (d) { d.interfaces.forEach(function (f) { if (f.ip) { ips.push(f.ip); } }); });
+        return t.dispositivos.map(function (o) {
+          return ips.map(function (ip) { var r = Motor.ping(Motor.crearEstado(t), o.id, ip); return r.exito ? "ok" : r.diagnostico.codigo; }).join(",");
+        }).join(";");
+      }
+      var lejos = topologiaComplejo();
+      buscarDispositivo(lejos, "pc-movil").x -= 900;
+      var antesLejos = resultadosDe(lejos);
+      ordenarTopologia(lejos, 250);
+      comparar("ordenar: un cliente fuera de alcance sigue fuera (D17)", [antesLejos.indexOf("D17") >= 0, resultadosDe(lejos) === antesLejos], [true, true]);
+      var celda = { version: 1, nombre: "celda", escenario: null, enlaces: [], dispositivos: [
+        { id: "ap", tipo: "ap", nombre: "AP-1", x: 300, y: 300, encendido: true, gateway: null, dns: null, rutas: [], dhcp: null, interfaces: [
+          { id: "wlan0", nombre: "wlan0", medio: "wireless", habilitada: true, modo: "estatico", modoRadio: "ap", ip: null, prefijo: 24, mac: null }] }] };
+      for (var c = 1; c <= 5; c++) {
+        celda.dispositivos.push({ id: "c" + c, tipo: "pc", nombre: "PC-" + c, x: 300 + (c - 3) * 40, y: 380, encendido: true, gateway: null, dns: null, rutas: [], dhcp: null,
+          interfaces: [{ id: "wlan0", nombre: "wlan0", medio: "wireless", habilitada: true, modo: "estatico", modoRadio: "cliente", ip: "192.168.1." + (10 + c), prefijo: 24, mac: null }] });
+        celda.enlaces.push({ id: "w" + c, a: { dispositivo: "c" + c, interfaz: "wlan0" }, b: { dispositivo: "ap", interfaz: "wlan0" }, tipo: "wireless", estado: "up", velocidadMbps: 54, retardoMs: 3 });
+      }
+      var antesCelda = resultadosDe(celda);
+      ordenarTopologia(celda, 250);
+      var apOrdenado = buscarDispositivo(celda, "ap");
+      var fuera = celda.dispositivos.filter(function (d) { return d.id !== "ap" && Math.sqrt(Math.pow(d.x - apOrdenado.x, 2) + Math.pow(d.y - apOrdenado.y, 2)) > 250; }).length;
+      comparar("ordenar: un punto de acceso con cinco clientes los deja a todos en alcance", [fuera, resultadosDe(celda) === antesCelda], [0, true]);
       // Exportar un desafío: sectores y bloque, sin direccionamiento.
       var desafio = topologiaComplejo();
       desafio.escenario = clonar(topologiaDesafioComplejo().escenario);
@@ -14054,12 +14098,16 @@ var UI = (function () {
     S.arrastreGrupo = false;
     function mover(e2) {
       var k = S.vista.k;
-      if (Math.abs(e2.clientX - inicio.x) > 3 || Math.abs(e2.clientY - inicio.y) > 3) { S.nodoArrastrado = true; }
-      var dx = Math.round(((e2.clientX - inicio.x) / k) / 10) * 10;
-      var dy = Math.round(((e2.clientY - inicio.y) / k) / 10) * 10;
+      if (!S.nodoArrastrado && (Math.abs(e2.clientX - inicio.x) > 3 || Math.abs(e2.clientY - inicio.y) > 3)) {
+        S.nodoArrastrado = true;
+        // Mover se deshace con Ctrl+Z: el paso se guarda al empezar a moverse de verdad.
+        empujarHistorial();
+      }
+      if (!S.nodoArrastrado) { return; }
+      var dx = (e2.clientX - inicio.x) / k, dy = (e2.clientY - inicio.y) / k;
       movio = true;
       origenes.forEach(function (o) {
-        o.d.x = o.x + dx; o.d.y = o.y + dy;
+        o.d.x = Math.round((o.x + dx) / 10) * 10; o.d.y = Math.round((o.y + dy) / 10) * 10;
         var g = o.d === d ? gNodo : S.capaNodos.querySelector("g.nodo[data-id='" + o.d.id + "']");
         if (g) { g.setAttribute("transform", "translate(" + o.d.x + " " + o.d.y + ")"); }
       });
@@ -14076,6 +14124,8 @@ var UI = (function () {
 
   function cablearLienzo(zona, svg) {
     svg.addEventListener("pointerdown", function (ev) {
+      // Un recuadro que terminó afuera del lienzo no se traga este clic.
+      S.huboRecuadro = false;
       if (S.colocando) {
         var p = aMundo(ev);
         agregarDispositivo(S.colocando, p.x, p.y);
@@ -14914,6 +14964,7 @@ var UI = (function () {
     S.topologia = JSON.parse(paso.texto);
     var quedan = seleccionados();
     if (S.seleccion.length) { S.seleccion = quedan.length > 1 ? quedan : []; if (quedan.length === 1) { S.seleccionado = quedan[0]; } }
+    if (S.seleccionado && !buscarDisp(S.seleccionado)) { S.seleccionado = null; }
     reconstruirEstado(); recontarNombres(); renderTodo();
     // La vista era la de la red que había: ésta podría quedar fuera de la pantalla.
     if (otraRed) { ajustarVista(); }
@@ -15209,7 +15260,15 @@ var UI = (function () {
   // copias anteriores, si se pega varias veces).
   function pegarCopia(copia, veces) {
     var xs = copia.dispositivos.map(function (d) { return Number(d.x) || 0; });
-    var corrimiento = (Math.max.apply(null, xs) - Math.min.apply(null, xs) + 190) * veces;
+    var paso = Math.max.apply(null, xs) - Math.min.apply(null, xs) + 190;
+    var corrimiento = paso * veces;
+    // Más a la derecha, hasta que ninguna copia caiga encima de un equipo que ya está.
+    var ocupado = function (dx) {
+      return copia.dispositivos.some(function (c) {
+        return (S.topologia.dispositivos || []).some(function (o) { return Math.abs(o.x - (c.x + dx)) < 120 && Math.abs(o.y - c.y) < 90; });
+      });
+    };
+    for (var intento = 0; intento < 50 && ocupado(corrimiento); intento++) { corrimiento += 190; }
     empujarHistorial();
     var nuevos = Escenarios.pegarEquipos(S.topologia, copia, corrimiento, 0);
     nuevos.forEach(function (id) { S.guias[id] = true; });
@@ -20237,6 +20296,7 @@ var UI = (function () {
   function seleccionarEnlace(idEnlace) {
     S.moviendoExtremo = null;
     S.seleccionado = null;
+    S.seleccion = [];
     S.enlaceSel = idEnlace;
     renderLienzo();
     renderPropiedades();
@@ -23017,11 +23077,52 @@ var Autotest = (function () {
       // Todos.
       tecla("a", { ctrlKey: true });
       if (halos() !== n0) { prob.push("Ctrl+A no elige todos"); }
+      // Arrastrar varios se deshace, y cae en la grilla de 10.
+      var conGrilla = UI.topologiaActual();
+      var pos0 = JSON.stringify(equipos().map(function (d) { return [d.x, d.y]; }));
+      var g2 = nodo("pc1"), r2 = g2.getBoundingClientRect();
+      var cx = r2.left + r2.width / 2, cy = r2.top + r2.height / 2;
+      g2.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: cx, clientY: cy }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: cx + 37, clientY: cy + 23 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: cx + 37, clientY: cy + 23 }));
+      nodo("pc1").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      if (equipos().some(function (d) { return d.x % 10 || d.y % 10; })) { prob.push("arrastrar no deja los equipos en la grilla"); }
+      soltarFoco();
+      tecla("z", { ctrlKey: true });
+      if (JSON.stringify(equipos().map(function (d) { return [d.x, d.y]; })) !== pos0) { prob.push("Ctrl+Z no deshace el arrastre de varios"); }
+      void conGrilla;
+      // Elegir un cable suelta los equipos elegidos.
+      UI.seleccionarEnlace(UI.topologiaActual().enlaces[0].id);
+      if (halos() !== 0) { prob.push("al elegir un cable siguen elegidos los equipos"); }
+      // Un recuadro soltado fuera del lienzo no se traga el clic siguiente sobre el fondo.
+      var lienzo = document.querySelector("svg.lienzo"), rl = lienzo.getBoundingClientRect();
+      UI.seleccionar("pc1");
+      lienzo.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, shiftKey: true, clientX: rl.left + 5, clientY: rl.top + 60 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: rl.right + 50, clientY: rl.top + 60 }));
+      // Un clic de verdad: apretar, soltar y el clic.
+      lienzo.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: rl.left + 5, clientY: rl.top + 60 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: rl.left + 5, clientY: rl.top + 60 }));
+      lienzo.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      if (halos() !== 0) { prob.push("después de un recuadro, el clic en el fondo no suelta la selección"); }
       // Con un solo equipo, «Duplicar» está en el panel.
       UI.seleccionar("srv-dns");
       var bDup = document.querySelector(".simprop button.duplicar");
       if (!bDup) { prob.push("el panel de un equipo no tiene «Duplicar»"); }
-      else { bDup.click(); if (equipos().length !== n0 + 1 || equipos()[n0].nombre !== "SRV-DNS-2") { prob.push("«Duplicar» no copia el equipo"); } }
+      else {
+        bDup.click();
+        if (equipos().length !== n0 + 1 || equipos()[n0].nombre !== "SRV-DNS-2") { prob.push("«Duplicar» no copia el equipo"); }
+        var copiaDup = equipos()[n0];
+        if (equipos().some(function (o) { return o.id !== copiaDup.id && Math.abs(o.x - copiaDup.x) < 120 && Math.abs(o.y - copiaDup.y) < 90; })) {
+          prob.push("la copia quedó encima de otro equipo (" + copiaDup.nombre + " en " + copiaDup.x + "," + copiaDup.y + "; " +
+            equipos().filter(function (o) { return o.id !== copiaDup.id && Math.abs(o.x - copiaDup.x) < 120 && Math.abs(o.y - copiaDup.y) < 90; }).map(function (o) { return o.nombre + " en " + o.x + "," + o.y; }).join(", ") + ")");
+        }
+        // Deshacer el duplicado no deja elegido un equipo que ya no está: Supr no hace nada y Ctrl+Y lo trae.
+        soltarFoco();
+        tecla("z", { ctrlKey: true });
+        tecla("Delete");
+        tecla("y", { ctrlKey: true });
+        if (equipos().length !== n0 + 1) { prob.push("después de deshacer, Supr actuó sobre un equipo que ya no estaba"); }
+      }
       // Ordenar: cambia posiciones, no resultados, y se deshace.
       UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
       function resultados() {

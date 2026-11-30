@@ -2725,11 +2725,52 @@ var Autotest = (function () {
       // Todos.
       tecla("a", { ctrlKey: true });
       if (halos() !== n0) { prob.push("Ctrl+A no elige todos"); }
+      // Arrastrar varios se deshace, y cae en la grilla de 10.
+      var conGrilla = UI.topologiaActual();
+      var pos0 = JSON.stringify(equipos().map(function (d) { return [d.x, d.y]; }));
+      var g2 = nodo("pc1"), r2 = g2.getBoundingClientRect();
+      var cx = r2.left + r2.width / 2, cy = r2.top + r2.height / 2;
+      g2.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: cx, clientY: cy }));
+      window.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: cx + 37, clientY: cy + 23 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: cx + 37, clientY: cy + 23 }));
+      nodo("pc1").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      if (equipos().some(function (d) { return d.x % 10 || d.y % 10; })) { prob.push("arrastrar no deja los equipos en la grilla"); }
+      soltarFoco();
+      tecla("z", { ctrlKey: true });
+      if (JSON.stringify(equipos().map(function (d) { return [d.x, d.y]; })) !== pos0) { prob.push("Ctrl+Z no deshace el arrastre de varios"); }
+      void conGrilla;
+      // Elegir un cable suelta los equipos elegidos.
+      UI.seleccionarEnlace(UI.topologiaActual().enlaces[0].id);
+      if (halos() !== 0) { prob.push("al elegir un cable siguen elegidos los equipos"); }
+      // Un recuadro soltado fuera del lienzo no se traga el clic siguiente sobre el fondo.
+      var lienzo = document.querySelector("svg.lienzo"), rl = lienzo.getBoundingClientRect();
+      UI.seleccionar("pc1");
+      lienzo.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, shiftKey: true, clientX: rl.left + 5, clientY: rl.top + 60 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: rl.right + 50, clientY: rl.top + 60 }));
+      // Un clic de verdad: apretar, soltar y el clic.
+      lienzo.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: rl.left + 5, clientY: rl.top + 60 }));
+      window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: rl.left + 5, clientY: rl.top + 60 }));
+      lienzo.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      if (halos() !== 0) { prob.push("después de un recuadro, el clic en el fondo no suelta la selección"); }
       // Con un solo equipo, «Duplicar» está en el panel.
       UI.seleccionar("srv-dns");
       var bDup = document.querySelector(".simprop button.duplicar");
       if (!bDup) { prob.push("el panel de un equipo no tiene «Duplicar»"); }
-      else { bDup.click(); if (equipos().length !== n0 + 1 || equipos()[n0].nombre !== "SRV-DNS-2") { prob.push("«Duplicar» no copia el equipo"); } }
+      else {
+        bDup.click();
+        if (equipos().length !== n0 + 1 || equipos()[n0].nombre !== "SRV-DNS-2") { prob.push("«Duplicar» no copia el equipo"); }
+        var copiaDup = equipos()[n0];
+        if (equipos().some(function (o) { return o.id !== copiaDup.id && Math.abs(o.x - copiaDup.x) < 120 && Math.abs(o.y - copiaDup.y) < 90; })) {
+          prob.push("la copia quedó encima de otro equipo (" + copiaDup.nombre + " en " + copiaDup.x + "," + copiaDup.y + "; " +
+            equipos().filter(function (o) { return o.id !== copiaDup.id && Math.abs(o.x - copiaDup.x) < 120 && Math.abs(o.y - copiaDup.y) < 90; }).map(function (o) { return o.nombre + " en " + o.x + "," + o.y; }).join(", ") + ")");
+        }
+        // Deshacer el duplicado no deja elegido un equipo que ya no está: Supr no hace nada y Ctrl+Y lo trae.
+        soltarFoco();
+        tecla("z", { ctrlKey: true });
+        tecla("Delete");
+        tecla("y", { ctrlKey: true });
+        if (equipos().length !== n0 + 1) { prob.push("después de deshacer, Supr actuó sobre un equipo que ya no estaba"); }
+      }
       // Ordenar: cambia posiciones, no resultados, y se deshace.
       UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
       function resultados() {

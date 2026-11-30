@@ -3212,6 +3212,14 @@ var Escenarios = (function () {
     var ESP_X = 190, ALTO_LINEA = 17, BASE_FILA = 100;
     var vecinos = {}, porId = {};
     lista.forEach(function (d) { vecinos[d.id] = []; porId[d.id] = d; });
+    alcance = alcance || 250;
+    function distancia(a, b) { return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2)); }
+    // Qué enlaces inalámbricos estaban en alcance antes de ordenar: después tienen que seguir igual.
+    var inalambricos = (topologia.enlaces || []).filter(function (e) {
+      return e.tipo === "wireless" && porId[e.a.dispositivo] && porId[e.b.dispositivo];
+    }).map(function (e) {
+      return { a: porId[e.a.dispositivo], b: porId[e.b.dispositivo], enAlcance: distancia(porId[e.a.dispositivo], porId[e.b.dispositivo]) <= alcance };
+    });
     (topologia.enlaces || []).forEach(function (e) {
       if (!vecinos[e.a.dispositivo] || !vecinos[e.b.dispositivo]) { return; }
       vecinos[e.a.dispositivo].push(e.b.dispositivo);
@@ -3266,21 +3274,30 @@ var Escenarios = (function () {
       });
       x0 += ancho + ESP_X / 2;
     });
-    // Un cliente inalámbrico no puede quedar fuera del alcance de su punto de acceso: se lo acerca.
-    var limite = (alcance || 250) * 0.9;
-    (topologia.enlaces || []).forEach(function (e) {
-      if (e.tipo !== "wireless") { return; }
-      var a = porId[e.a.dispositivo], b = porId[e.b.dispositivo];
-      if (!a || !b) { return; }
-      var dist = Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
-      if (dist <= limite) { return; }
-      var lejos = b.y >= a.y ? b : a, cerca = lejos === b ? a : b;
+    // Un enlace inalámbrico que estaba en alcance sigue en alcance, y uno que no lo estaba (un D17
+    // armado a propósito) sigue sin estarlo. Siempre se mueve al cliente: el extremo con menos enlaces
+    // inalámbricos, para no sacar de alcance al resto de la celda.
+    var cuantos = {};
+    inalambricos.forEach(function (w) { cuantos[w.a.id] = (cuantos[w.a.id] || 0) + 1; cuantos[w.b.id] = (cuantos[w.b.id] || 0) + 1; });
+    var limite = alcance * 0.9;
+    for (var vuelta = 0; vuelta < 4; vuelta++) {
+      var cambio = false;
+      inalambricos.forEach(function (w) {
+        var dist = distancia(w.a, w.b);
+        if (w.enAlcance ? dist <= limite : dist > alcance * 1.1) { return; }
+        cambio = true;
+        var lejos = (cuantos[w.a.id] || 0) <= (cuantos[w.b.id] || 0) ? w.a : w.b, cerca = lejos === w.a ? w.b : w.a;
+        ubicar(lejos, cerca, w.enAlcance ? limite * 0.85 : alcance * 1.3, Math.max(dist, 1));
+      });
+      if (!cambio) { break; }
+    }
+    function ubicar(lejos, cerca, radio, dist) {
       // El primer lugar libre alrededor del punto de acceso, empezando por debajo y hacia donde estaba.
       var libre = function (x, y) {
         return lista.every(function (o) { return o === lejos || Math.abs(o.x - x) >= 170 || Math.abs(o.y - y) >= 110; });
       };
       var haciaDerecha = lejos.x >= cerca.x ? 1 : -1;
-      var radio = limite * 0.85, elegido = null;
+      var elegido = null;
       [90, 60, 120, 30, 150, 0, 180, 210, 330, 270].some(function (g) {
         var ang = (haciaDerecha > 0 ? g : 180 - g) * Math.PI / 180;
         var x = Math.round((cerca.x + radio * Math.cos(ang)) / 10) * 10, y = Math.round((cerca.y + radio * Math.sin(ang)) / 10) * 10;
@@ -3292,7 +3309,7 @@ var Escenarios = (function () {
         elegido = { x: Math.round((cerca.x + (lejos.x - cerca.x) * f) / 10) * 10, y: Math.round((cerca.y + (lejos.y - cerca.y) * f) / 10) * 10 };
       }
       lejos.x = elegido.x; lejos.y = elegido.y;
-    });
+    }
   }
 
   function autopruebas() {
@@ -4033,6 +4050,33 @@ var Escenarios = (function () {
         });
         comparar("ordenar «" + ej.id + "»: mismos resultados y sin equipos encimados", [resultados() === antes, encimados], [true, 0]);
       });
+      // Ordenar respeta el alcance tal como estaba: lo que estaba lejos (D17) sigue lejos, y un punto de
+      // acceso con muchos clientes los deja a todos en alcance.
+      function resultadosDe(t) {
+        var ips = [];
+        t.dispositivos.forEach(function (d) { d.interfaces.forEach(function (f) { if (f.ip) { ips.push(f.ip); } }); });
+        return t.dispositivos.map(function (o) {
+          return ips.map(function (ip) { var r = Motor.ping(Motor.crearEstado(t), o.id, ip); return r.exito ? "ok" : r.diagnostico.codigo; }).join(",");
+        }).join(";");
+      }
+      var lejos = topologiaComplejo();
+      buscarDispositivo(lejos, "pc-movil").x -= 900;
+      var antesLejos = resultadosDe(lejos);
+      ordenarTopologia(lejos, 250);
+      comparar("ordenar: un cliente fuera de alcance sigue fuera (D17)", [antesLejos.indexOf("D17") >= 0, resultadosDe(lejos) === antesLejos], [true, true]);
+      var celda = { version: 1, nombre: "celda", escenario: null, enlaces: [], dispositivos: [
+        { id: "ap", tipo: "ap", nombre: "AP-1", x: 300, y: 300, encendido: true, gateway: null, dns: null, rutas: [], dhcp: null, interfaces: [
+          { id: "wlan0", nombre: "wlan0", medio: "wireless", habilitada: true, modo: "estatico", modoRadio: "ap", ip: null, prefijo: 24, mac: null }] }] };
+      for (var c = 1; c <= 5; c++) {
+        celda.dispositivos.push({ id: "c" + c, tipo: "pc", nombre: "PC-" + c, x: 300 + (c - 3) * 40, y: 380, encendido: true, gateway: null, dns: null, rutas: [], dhcp: null,
+          interfaces: [{ id: "wlan0", nombre: "wlan0", medio: "wireless", habilitada: true, modo: "estatico", modoRadio: "cliente", ip: "192.168.1." + (10 + c), prefijo: 24, mac: null }] });
+        celda.enlaces.push({ id: "w" + c, a: { dispositivo: "c" + c, interfaz: "wlan0" }, b: { dispositivo: "ap", interfaz: "wlan0" }, tipo: "wireless", estado: "up", velocidadMbps: 54, retardoMs: 3 });
+      }
+      var antesCelda = resultadosDe(celda);
+      ordenarTopologia(celda, 250);
+      var apOrdenado = buscarDispositivo(celda, "ap");
+      var fuera = celda.dispositivos.filter(function (d) { return d.id !== "ap" && Math.sqrt(Math.pow(d.x - apOrdenado.x, 2) + Math.pow(d.y - apOrdenado.y, 2)) > 250; }).length;
+      comparar("ordenar: un punto de acceso con cinco clientes los deja a todos en alcance", [fuera, resultadosDe(celda) === antesCelda], [0, true]);
       // Exportar un desafío: sectores y bloque, sin direccionamiento.
       var desafio = topologiaComplejo();
       desafio.escenario = clonar(topologiaDesafioComplejo().escenario);

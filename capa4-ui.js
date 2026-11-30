@@ -2087,12 +2087,16 @@ var UI = (function () {
     S.arrastreGrupo = false;
     function mover(e2) {
       var k = S.vista.k;
-      if (Math.abs(e2.clientX - inicio.x) > 3 || Math.abs(e2.clientY - inicio.y) > 3) { S.nodoArrastrado = true; }
-      var dx = Math.round(((e2.clientX - inicio.x) / k) / 10) * 10;
-      var dy = Math.round(((e2.clientY - inicio.y) / k) / 10) * 10;
+      if (!S.nodoArrastrado && (Math.abs(e2.clientX - inicio.x) > 3 || Math.abs(e2.clientY - inicio.y) > 3)) {
+        S.nodoArrastrado = true;
+        // Mover se deshace con Ctrl+Z: el paso se guarda al empezar a moverse de verdad.
+        empujarHistorial();
+      }
+      if (!S.nodoArrastrado) { return; }
+      var dx = (e2.clientX - inicio.x) / k, dy = (e2.clientY - inicio.y) / k;
       movio = true;
       origenes.forEach(function (o) {
-        o.d.x = o.x + dx; o.d.y = o.y + dy;
+        o.d.x = Math.round((o.x + dx) / 10) * 10; o.d.y = Math.round((o.y + dy) / 10) * 10;
         var g = o.d === d ? gNodo : S.capaNodos.querySelector("g.nodo[data-id='" + o.d.id + "']");
         if (g) { g.setAttribute("transform", "translate(" + o.d.x + " " + o.d.y + ")"); }
       });
@@ -2109,6 +2113,8 @@ var UI = (function () {
 
   function cablearLienzo(zona, svg) {
     svg.addEventListener("pointerdown", function (ev) {
+      // Un recuadro que terminó afuera del lienzo no se traga este clic.
+      S.huboRecuadro = false;
       if (S.colocando) {
         var p = aMundo(ev);
         agregarDispositivo(S.colocando, p.x, p.y);
@@ -2947,6 +2953,7 @@ var UI = (function () {
     S.topologia = JSON.parse(paso.texto);
     var quedan = seleccionados();
     if (S.seleccion.length) { S.seleccion = quedan.length > 1 ? quedan : []; if (quedan.length === 1) { S.seleccionado = quedan[0]; } }
+    if (S.seleccionado && !buscarDisp(S.seleccionado)) { S.seleccionado = null; }
     reconstruirEstado(); recontarNombres(); renderTodo();
     // La vista era la de la red que había: ésta podría quedar fuera de la pantalla.
     if (otraRed) { ajustarVista(); }
@@ -3242,7 +3249,15 @@ var UI = (function () {
   // copias anteriores, si se pega varias veces).
   function pegarCopia(copia, veces) {
     var xs = copia.dispositivos.map(function (d) { return Number(d.x) || 0; });
-    var corrimiento = (Math.max.apply(null, xs) - Math.min.apply(null, xs) + 190) * veces;
+    var paso = Math.max.apply(null, xs) - Math.min.apply(null, xs) + 190;
+    var corrimiento = paso * veces;
+    // Más a la derecha, hasta que ninguna copia caiga encima de un equipo que ya está.
+    var ocupado = function (dx) {
+      return copia.dispositivos.some(function (c) {
+        return (S.topologia.dispositivos || []).some(function (o) { return Math.abs(o.x - (c.x + dx)) < 120 && Math.abs(o.y - c.y) < 90; });
+      });
+    };
+    for (var intento = 0; intento < 50 && ocupado(corrimiento); intento++) { corrimiento += 190; }
     empujarHistorial();
     var nuevos = Escenarios.pegarEquipos(S.topologia, copia, corrimiento, 0);
     nuevos.forEach(function (id) { S.guias[id] = true; });
@@ -8270,6 +8285,7 @@ var UI = (function () {
   function seleccionarEnlace(idEnlace) {
     S.moviendoExtremo = null;
     S.seleccionado = null;
+    S.seleccion = [];
     S.enlaceSel = idEnlace;
     renderLienzo();
     renderPropiedades();

@@ -14,9 +14,10 @@ Los archivos de red llevan el número de su formato (`version`) y la versión de
 
 - **Elegir varios equipos.** Shift+clic suma o quita un equipo; con Shift se arrastra un recuadro sobre el fondo; Ctrl+A elige todos. Arrastrando cualquiera (o con las flechas) se mueven juntos, y Supr los borra.
 - **Copiar, cortar, pegar y duplicar** (Ctrl+C, Ctrl+X, Ctrl+V y Ctrl+D, o el botón **Duplicar** del panel, también en el celular). Las copias salen al costado, con el nombre siguiente (PC-3, SRV-DNS-2) y **sin dirección IP**, para no repetirla; conservan la máscara, la puerta de enlace, el DNS y los cables entre ellas.
-- **Ordenar**, en la barra del lienzo, acomoda la red por niveles, desde internet hacia los equipos. Sólo cambia posiciones: los enlaces inalámbricos quedan dentro del alcance y ningún resultado cambia. Se deshace con Ctrl+Z.
+- **Ordenar**, en la barra del lienzo, acomoda la red por niveles, desde internet hacia los equipos. Sólo cambia posiciones: un enlace inalámbrico que estaba en alcance sigue en alcance, uno que no (un D17 armado a propósito) sigue sin estarlo, y ningún resultado cambia. Se deshace con Ctrl+Z.
 - **La tecla ?** muestra todos los atajos de teclado.
 - Después de deshacer, la selección ya no apunta a equipos que no existen.
+- **Mover equipos arrastrándolos se deshace** con Ctrl+Z, y el equipo queda en la grilla de 10.
 
 ## 1.16.0 — 2026-11-30
 
