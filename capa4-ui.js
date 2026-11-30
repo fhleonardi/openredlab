@@ -6567,7 +6567,7 @@ var UI = (function () {
       "<h3>Cómo empezar</h3><ol>" +
       "<li>Arrastrá equipos desde la paleta, o abrí <i>Ejemplos…</i> o <i>Importar</i>.</li>" +
       "<li>Tocá un puerto y después otro para unirlos con un cable.</li>" +
-      "<li>Seleccioná cada equipo y cargá IP, máscara y puerta de enlace: al agregarlo, una guía dice qué falta.</li>" +
+      "<li>Seleccioná cada equipo y cargá IP, máscara y puerta de enlace: fuera de los ejercicios, al agregarlo una guía dice qué falta.</li>" +
       "<li>Probá con <i>Ping</i>: si falla, el recorrido dice dónde y por qué.</li>" +
       "<li><i>Verificar</i> revisa tu diseño y los objetivos del ejercicio. <i>Nueva red</i> empieza de cero.</li></ol>"));
     caja.appendChild(el("section", "",

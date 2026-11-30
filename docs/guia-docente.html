@@ -190,10 +190,10 @@ footer{color:var(--tenue)}
     { "tipo": "ping", "origen": "iot1", "destino": "10.45.7.122", "esperado": "exito" }
   ]
 }</code></pre>
-<p>En el archivo del alumno de un laboratorio <strong>sólo de fallas</strong> (sin objetivos ni desafío) queda <code>"escenario": { "objetivos": [], "ejercicio": true }</code>: así el simulador sabe que es un ejercicio y no muestra la guía de configuración. Los archivos de ese tipo exportados antes de la versión 1.12.0 no tienen la marca: conviene volver a exportarlos.</p>
 <p>Es el escenario del ejemplo <em>Complejo roto</em>. Un objetivo también puede esperar una falla y exigir su causa, como en la práctica del Complejo Termal, donde los huéspedes tienen que quedar aislados por una regla del router:</p>
 <pre><code>{ "tipo": "ping", "origen": "celular", "destino": "10.45.7.122", "esperado": "falla", "codigo": "D27",
   "descripcion": "Un huésped no tiene que llegar al servidor de reservas: lo frena una regla en R-Central, no la subred." }</code></pre>
+<p>En el archivo del alumno de un laboratorio <strong>sólo de fallas</strong> (sin objetivos ni desafío) queda <code>"escenario": { "objetivos": [], "ejercicio": true }</code>: así el simulador sabe que es un ejercicio y no muestra la guía de configuración. Los archivos de ese tipo exportados antes de la versión 1.12.0 no tienen la marca: conviene volver a exportarlos.</p>
 <p><strong>Fallas</strong> (se aplican en orden al exportar para el alumno):</p>
 <div class="tabla"><table>
 <thead><tr><th><code>tipo</code></th><th>Campos</th><th>Qué hace</th></tr></thead>

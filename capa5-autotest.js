@@ -2539,6 +2539,9 @@ var Autotest = (function () {
         });
       });
       if (/Sin colisiones en el hub/.test(ayuda.textContent)) { prob.push("la Ayuda dice que no hay colisiones"); }
+      if (!/en los ejercicios no[^.]*|fuera de los ejercicios/.test(ayuda.textContent)) {
+        prob.push("la Ayuda promete la guía de configuración también en un ejercicio");
+      }
       if (ayuda.textContent.indexOf("Nueva red") < 0 || ayuda.textContent.indexOf("guía dice qué falta") < 0) {
         prob.push("la Ayuda no nombra «Nueva red» o la guía de configuración");
       }

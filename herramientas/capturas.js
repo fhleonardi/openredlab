@@ -69,6 +69,16 @@ var CAPTURAS = [
   fs.mkdirSync(DESTINO, { recursive: true });
   var perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'openredlab-capturas-'));
   var pag = await abrirPagina(url.pathToFileURL(path.join(RAIZ, 'index.html')).href, perfil, 1000);
+  // Corre en la página y, si algo se rompe, dice en qué captura y con qué mensaje.
+  async function enPagina(archivo, expresion) {
+    var r = await pag.cmd('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression: expresion });
+    var falla = r.error || (r.result && r.result.exceptionDetails);
+    if (falla) {
+      var detalle = falla.exception ? falla.exception.description : (falla.message || falla.text);
+      throw new Error(archivo + ': ' + String(detalle).split('\n')[0]);
+    }
+    return r.result.result.value;
+  }
   try {
     await pag.cmd('Emulation.setDeviceMetricsOverride', { width: ANCHO, height: ALTO, deviceScaleFactor: 1, mobile: false });
     // Sin animaciones: la captura sale igual cada vez.
@@ -77,12 +87,14 @@ var CAPTURAS = [
       // Cada captura parte de la página recién abierta: nada queda de la anterior.
       await pag.cmd('Page.reload', {});
       await esperar(900);
-      var r = await pag.evaluar(`(function () { ${AYUDAS} ${c.preparar} return 'ok'; })()`);
-      if (r !== 'ok') { throw new Error(c.archivo + ': ' + JSON.stringify(r).slice(0, 400)); }
+      await enPagina(c.archivo, `(function () { ${AYUDAS} ${c.preparar} return 'ok'; })()`);
       // El cartel de aviso dura unos segundos: no es parte de lo que se quiere mostrar.
       await esperar(10000);
-      var zona = c.recorte ? await pag.evaluar(`(function () { var b = document.querySelector('${c.recorte}').getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })()`)
+      var zona = c.recorte ? await enPagina(c.archivo, `(function () { var e = document.querySelector('${c.recorte}');
+        if (!e) { throw new Error('No está «${c.recorte}»'); }
+        var b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })()`)
         : { x: 0, y: 0, width: ANCHO, height: ALTO };
+      if (!(zona.width > 0 && zona.height > 0)) { throw new Error(c.archivo + ': la parte a recortar no está a la vista'); }
       var foto = await pag.cmd('Page.captureScreenshot', { format: 'png', clip: Object.assign({ scale: 1 }, zona) });
       var archivo = path.join(DESTINO, c.archivo);
       fs.writeFileSync(archivo, Buffer.from(foto.result.data, 'base64'));

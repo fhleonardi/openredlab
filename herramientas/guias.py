@@ -89,7 +89,24 @@ def celdas(linea):
     return [p.strip().replace("\\|", "|") for p in partes]
 
 
+def controlar(lineas, nombre):
+    """Detiene ante lo que se convertiría mal en silencio, fuera de los bloques de código."""
+    en_codigo = False
+    for linea in lineas:
+        if linea.startswith("```"):
+            en_codigo = not en_codigo
+        elif en_codigo or not linea.strip():
+            continue
+        elif linea[0].isspace():
+            raise SystemExit(nombre + ": renglón sangrado (no hay listas anidadas ni renglones de continuación): " + linea.strip()[:60])
+        elif linea.startswith("####"):
+            raise SystemExit(nombre + ": sólo hay títulos hasta el tercer nivel: " + linea[:60])
+        elif linea.startswith("|") and not linea.rstrip().endswith("|"):
+            raise SystemExit(nombre + ": fila de tabla sin la barra final: " + linea[:60])
+
+
 def bloques(lineas, usadas, nombre):
+    controlar(lineas, nombre)
     salida, i = [], 0
     while i < len(lineas):
         linea = lineas[i]
@@ -130,6 +147,8 @@ def bloques(lineas, usadas, nombre):
         elif re.match(r"(-|\d+\.) ", linea):
             etiqueta = "ul" if linea.startswith("- ") else "ol"
             marca = r"- " if etiqueta == "ul" else r"\d+\. "
+            if etiqueta == "ol" and not linea.startswith("1. "):
+                raise SystemExit(nombre + ": una lista numerada empieza en 1 y va sin líneas en blanco: " + linea[:60])
             items = []
             while i < len(lineas) and re.match(marca, lineas[i]):
                 items.append("<li>" + en_linea(re.sub("^" + marca, "", lineas[i])) + "</li>")
@@ -144,6 +163,33 @@ def bloques(lineas, usadas, nombre):
                 i += 1
             salida.append("<p>" + en_linea(" ".join(parrafo)) + "</p>")
     return "\n".join(salida)
+
+
+def autoprueba():
+    """Casos que el conversor tiene que entender o rechazar. Devuelve los que fallan."""
+    def probar(texto):
+        try:
+            return bloques(texto.split("\n"), set(), "prueba")
+        except SystemExit:
+            return None
+
+    rechazar = {
+        "renglón sangrado en una lista": "1. uno\n   sigue\n2. dos",
+        "lista numerada cortada por una línea en blanco": "1. uno\n\n2. dos",
+        "fila de tabla sin cerrar": "| a | b |\n|---|---|\n| 1 | 2",
+        "lista anidada después de un párrafo": "texto\n  - anidada",
+        "título de cuarto nivel después de un párrafo": "texto\n#### cuatro",
+        "bloque de código sin cerrar": "```\nx",
+    }
+    entender = {
+        "lista numerada": ("1. uno\n2. dos", "<ol>\n<li>uno</li>\n<li>dos</li>\n</ol>"),
+        "tabla": ("| a |\n|---|\n| **1** |", "<td><strong>1</strong></td>"),
+        "código sangrado": ("```\n  {\n#### \n```", "<pre><code>  {\n#### </code></pre>"),
+        "enlace entre guías": ("[g](guia-docente.md#x)", 'href="guia-docente.html#x"'),
+        "texto con etiquetas": ("a <b> `<i>`", "a &lt;b&gt; <code>&lt;i&gt;</code>"),
+    }
+    fallan = [nombre for nombre, texto in rechazar.items() if probar(texto) is not None]
+    return fallan + [nombre for nombre, (texto, parte) in entender.items() if parte not in (probar(texto) or "")]
 
 
 def pagina(texto, nombre):

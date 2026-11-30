@@ -85,6 +85,10 @@ def main():
         return 1
     actual = leer(HTML)
     nuevo = ensamblar(actual)
+    fallan = guias.autoprueba()
+    if fallan:
+        print("El conversor de las guías falla en: " + "; ".join(fallan) + ".")
+        return 1
     if verificar:
         if nuevo != actual:
             print(NOMBRE + " NO coincide con los archivos de capa. Corré: python3 herramientas/ensamblar.py")

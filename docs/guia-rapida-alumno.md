@@ -67,7 +67,7 @@ Para empezar de cero, **Nueva red** deja el lienzo vacío. Antes pregunta, y **D
 ## Tu trabajo: guardar, recuperar y compartir
 
 - **Se guarda solo, en este navegador**, cada medio minuto y al cerrar la página. No viaja a ningún servidor.
-- **Al volver a abrir**, el lienzo aparece vacío y ofrece **Recuperar el trabajo anterior** o **Descartar**. No se carga solo, porque en una computadora compartida el siguiente no tiene por qué verlo. Se recupera la última red que tenía equipos.
+- **Al volver a abrir**, el lienzo aparece vacío y ofrece **Recuperar el trabajo anterior** o **Descartar**. No se carga solo, porque en una computadora compartida el siguiente no tiene por qué verlo. Se recupera la última red que tenía equipos. **Recuperalo antes de agregar equipos o abrir otra red:** si no, el ofrecimiento desaparece y lo nuevo reemplaza lo guardado.
 - **Para conservarlo o entregarlo, exportalo.** **Exportar** baja un archivo `.json`; con **Importar**, o arrastrándolo al lienzo, se vuelve a abrir en cualquier computadora. Borrar los datos del navegador o usar una ventana privada hace que se pierda lo guardado.
 - **Cambiar de red se puede deshacer:** después de abrir un ejemplo, importar un archivo o usar **Nueva red**, **Deshacer** trae la que había.
 - **Compartir un ejemplo:** al elegirlo, la dirección de la página termina en `#ejemplo=` y su nombre; quien abra ese enlace ve el mismo ejemplo.

@@ -205,14 +205,14 @@ Un escenario es el mismo `.json` que produce *Exportar*: la red (`dispositivos` 
 }
 ```
 
-En el archivo del alumno de un laboratorio **sólo de fallas** (sin objetivos ni desafío) queda `"escenario": { "objetivos": [], "ejercicio": true }`: así el simulador sabe que es un ejercicio y no muestra la guía de configuración. Los archivos de ese tipo exportados antes de la versión 1.12.0 no tienen la marca: conviene volver a exportarlos.
-
 Es el escenario del ejemplo *Complejo roto*. Un objetivo también puede esperar una falla y exigir su causa, como en la práctica del Complejo Termal, donde los huéspedes tienen que quedar aislados por una regla del router:
 
 ```json
 { "tipo": "ping", "origen": "celular", "destino": "10.45.7.122", "esperado": "falla", "codigo": "D27",
   "descripcion": "Un huésped no tiene que llegar al servidor de reservas: lo frena una regla en R-Central, no la subred." }
 ```
+
+En el archivo del alumno de un laboratorio **sólo de fallas** (sin objetivos ni desafío) queda `"escenario": { "objetivos": [], "ejercicio": true }`: así el simulador sabe que es un ejercicio y no muestra la guía de configuración. Los archivos de ese tipo exportados antes de la versión 1.12.0 no tienen la marca: conviene volver a exportarlos.
 
 **Fallas** (se aplican en orden al exportar para el alumno):
 
