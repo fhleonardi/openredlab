@@ -6842,7 +6842,8 @@ var UI = (function () {
     c.innerHTML = "";
     var caja = el("div", "ayuda");
     caja.appendChild(el("p", "manuales", "<b>Manuales:</b> " + enlaceExterno(URL_GUIA_ALUMNO, "Guía del alumno") + " · " +
-      enlaceExterno(URL_GUIA_DOCENTE, "Guía para docentes") + " <span>(se abren en otra pestaña; necesitan internet)</span>"));
+      enlaceExterno(URL_GUIA_DOCENTE, "Guía para docentes") + " · " + enlaceExterno(URL_SITIO + "docs/guia-ia.html", "Armar una red con una IA") +
+      " <span>(se abren en otra pestaña; necesitan internet)</span>"));
     caja.appendChild(el("section", "",
       "<h3>Cómo empezar</h3><ol>" +
       "<li>Arrastrá equipos desde la paleta, o abrí <i>Ejemplos…</i> o <i>Importar</i>.</li>" +

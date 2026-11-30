@@ -160,7 +160,7 @@ def bloques(lineas, usadas, nombre):
             raise SystemExit(nombre + ": formato que las páginas no entienden: " + linea[:60])
         else:
             parrafo = []
-            while i < len(lineas) and lineas[i].strip() and not re.match(r"(```|#{1,3} |>|\||- |\d+\. |---$)", lineas[i]):
+            while i < len(lineas) and lineas[i].strip() and not re.match(r"(```|#{1,3} |>|\||- |\d+\. |---$|<!--)", lineas[i]):
                 parrafo.append(lineas[i])
                 i += 1
             salida.append("<p>" + en_linea(" ".join(parrafo)) + "</p>")
@@ -189,6 +189,7 @@ def autoprueba():
         "código sangrado": ("```\n  {\n#### \n```", "<pre><code>  {\n#### </code></pre>"),
         "enlace entre guías": ("[g](guia-docente.md#x)", 'href="guia-docente.html#x"'),
         "texto con etiquetas": ("a <b> `<i>`", "a &lt;b&gt; <code>&lt;i&gt;</code>"),
+        "marca en comentario pegada a un párrafo": ("texto\n<!-- marca -->\n\notro", "<p>texto</p>\n<p>otro</p>"),
     }
     fallan = [nombre for nombre, texto in rechazar.items() if probar(texto) is not None]
     return fallan + [nombre for nombre, (texto, parte) in entender.items() if parte not in (probar(texto) or "")]

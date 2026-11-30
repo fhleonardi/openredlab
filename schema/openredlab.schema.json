@@ -3686,7 +3686,8 @@
         },
         "hosts": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0,
+          "description": "Hosts que necesita el sector (0 mientras se arma)"
         },
         "dispositivos": {
           "type": "array",
@@ -4018,7 +4019,8 @@
                   "description": "Protocolo"
                 },
                 "puerto": {
-                  "$ref": "#/$defs/puerto"
+                  "$ref": "#/$defs/puerto",
+                  "description": "Puerto de destino"
                 },
                 "entrada": {
                   "type": "string",
@@ -4030,7 +4032,35 @@
                 "origen",
                 "destino"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "if": {
+                "required": [
+                  "puerto"
+                ],
+                "properties": {
+                  "puerto": {
+                    "not": {
+                      "enum": [
+                        null,
+                        ""
+                      ]
+                    }
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "protocolo"
+                ],
+                "properties": {
+                  "protocolo": {
+                    "enum": [
+                      "tcp",
+                      "udp"
+                    ]
+                  }
+                }
+              }
             }
           },
           "required": [
@@ -4245,149 +4275,5 @@
         }
       }
     }
-  },
-  "x-puertos": {
-    "pc": [
-      {
-        "id": "eth0",
-        "medio": "ethernet"
-      },
-      {
-        "id": "wlan0",
-        "medio": "wireless"
-      }
-    ],
-    "servidor": [
-      {
-        "id": "eth0",
-        "medio": "ethernet"
-      }
-    ],
-    "switch-l2": [
-      {
-        "id": "fa0/1",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fa0/2",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fa0/3",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fa0/4",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fa0/5",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fa0/6",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fa0/7",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fa0/8",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fib0",
-        "medio": "fibra"
-      }
-    ],
-    "router": [
-      {
-        "id": "g0/0",
-        "medio": "ethernet"
-      },
-      {
-        "id": "g0/1",
-        "medio": "ethernet"
-      },
-      {
-        "id": "fib0",
-        "medio": "fibra"
-      },
-      {
-        "id": "wlan0",
-        "medio": "wireless"
-      }
-    ],
-    "camara": [
-      {
-        "id": "eth0",
-        "medio": "ethernet"
-      },
-      {
-        "id": "wlan0",
-        "medio": "wireless"
-      }
-    ],
-    "iot": [
-      {
-        "id": "wlan0",
-        "medio": "wireless"
-      }
-    ],
-    "ap": [
-      {
-        "id": "wlan0",
-        "medio": "wireless"
-      },
-      {
-        "id": "eth0",
-        "medio": "ethernet"
-      }
-    ],
-    "internet": [
-      {
-        "id": "eth0",
-        "medio": "ethernet"
-      }
-    ],
-    "splitter": [
-      {
-        "id": "in",
-        "medio": "fibra"
-      },
-      {
-        "id": "out1",
-        "medio": "fibra"
-      },
-      {
-        "id": "out2",
-        "medio": "fibra"
-      },
-      {
-        "id": "out3",
-        "medio": "fibra"
-      },
-      {
-        "id": "out4",
-        "medio": "fibra"
-      },
-      {
-        "id": "out5",
-        "medio": "fibra"
-      },
-      {
-        "id": "out6",
-        "medio": "fibra"
-      },
-      {
-        "id": "out7",
-        "medio": "fibra"
-      },
-      {
-        "id": "out8",
-        "medio": "fibra"
-      }
-    ]
   }
 }

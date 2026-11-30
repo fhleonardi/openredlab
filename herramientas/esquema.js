@@ -80,8 +80,9 @@ function itemDe(def) {
   Object.keys(anidados).forEach(function (k) { props[k] = anidados[k]; req.push(k); });
   var item = { type: "object", title: def.nombre, properties: props, required: req, additionalProperties: false };
   if (def.tipo === "regla-agregada") {
-    // El puerto de destino sólo tiene sentido con TCP o UDP.
-    item.properties.regla.properties.puerto = REF("puerto");
+    // Un puerto de destino exige TCP o UDP: con ICMP o sin protocolo, la regla deja la red inválida.
+    item.properties.regla.if = { required: ["puerto"], properties: { puerto: { not: { enum: [null, ""] } } } };
+    item.properties.regla.then = { required: ["protocolo"], properties: { protocolo: { enum: ["tcp", "udp"] } } };
   }
   return item;
 }
@@ -134,8 +135,6 @@ function reglasPorTipo() {
 }
 
 function generar() {
-  var tabla = {};
-  F.TIPOS.forEach(function (t) { if (F.INTERFACES[t]) { tabla[t] = F.INTERFACES[t]; } });
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: URL_ESQUEMA,
@@ -268,7 +267,7 @@ function generar() {
         type: "object", required: ["sector", "hosts", "dispositivos"],
         properties: {
           sector: { type: "string", minLength: 1 },
-          hosts: { type: "integer", minimum: 1 },
+          hosts: { type: "integer", minimum: 0, description: "Hosts que necesita el sector (0 mientras se arma)" },
           dispositivos: { type: "array", items: { type: "string" }, description: "id de equipos, o «id:puerto» para un puerto de router" }
         }
       },
@@ -289,8 +288,7 @@ function generar() {
           diseno: { type: "object" }
         }
       }
-    },
-    "x-puertos": tabla
+    }
   };
 }
 
@@ -410,7 +408,8 @@ if (verificar) {
   fs.mkdirSync(path.dirname(ARCHIVO), { recursive: true });
   fs.writeFileSync(ARCHIVO, textoEsquema);
   fs.writeFileSync(GUIA, guia);
-  console.log("schema/openredlab.schema.json y la tabla de docs/guia-ia.md escritos.");
+  console.log("schema/openredlab.schema.json y la tabla de docs/guia-ia.md escritos. " +
+    "Si cambió la tabla, corré también python herramientas/ensamblar.py para regenerar la página de la guía.");
 }
 
 // Todas las redes conocidas cumplen el esquema y el simulador las importa.
@@ -448,8 +447,28 @@ var malos = {
   "una falla de un tipo inventado": function (t) { t.escenario = { fallas: [{ tipo: "cable-mordido", enlace: "l1" }] }; },
   "una falla sin su campo obligatorio": function (t) { t.escenario = { fallas: [{ tipo: "gateway-incorrecto", dispositivo: "pc1" }] }; },
   "un campo que no existe": function (t) { t.dispositivos[0].color = "rojo"; },
-  "un modelo de otro tipo": function (t) { var pc = t.dispositivos.filter(function (d) { return d.tipo === "pc"; })[0]; pc.modelo = "hub"; }
+  "un modelo de otro tipo": function (t) { var pc = t.dispositivos.filter(function (d) { return d.tipo === "pc"; })[0]; pc.modelo = "hub"; },
+  "una regla agregada con puerto e ICMP": function (t) {
+    t.escenario = { fallas: [{ tipo: "regla-agregada", dispositivo: "r1", regla: { accion: "bloquear", origen: "0.0.0.0/0", destino: "0.0.0.0/0", protocolo: "icmp", puerto: 80 } }] };
+  }
 };
+// Y acepta lo que el simulador escribe aunque esté a medio hacer: un sector con 0 hosts.
+var aMedias = JSON.parse(JSON.stringify(base));
+aMedias.escenario = { modo: "desafio", bloqueBase: "10.45.7.0/24", requerimientos: [{ sector: "Nuevo sector", hosts: 0, dispositivos: [] }] };
+var erroresMedias = [];
+if (!validar(esquema, esquema, aMedias, "red", erroresMedias)) { problemas.push("El esquema rechaza un sector recién creado (0 hosts): " + erroresMedias.slice(0, 2).join("; ")); }
+// Sólo palabras estándar de JSON Schema: un validador en modo estricto (como Ajv) rechaza las demás.
+var PALABRAS = ["$schema", "$id", "$ref", "$defs", "title", "description", "type", "required", "additionalProperties", "properties",
+  "items", "minItems", "maxItems", "contains", "const", "enum", "minimum", "maximum", "minLength", "pattern", "anyOf", "oneOf", "allOf",
+  "not", "if", "then", "else", "dependentRequired"];
+(function revisar(nodo, ruta) {
+  if (!nodo || typeof nodo !== "object" || Array.isArray(nodo)) { if (Array.isArray(nodo)) { nodo.forEach(function (x, i) { revisar(x, ruta + "[" + i + "]"); }); } return; }
+  Object.keys(nodo).forEach(function (k) {
+    if (PALABRAS.indexOf(k) < 0) { problemas.push("El esquema usa una palabra que no es de JSON Schema: «" + k + "» en " + ruta); return; }
+    if (k === "properties" || k === "$defs") { Object.keys(nodo[k]).forEach(function (p) { revisar(nodo[k][p], ruta + "." + k + "." + p); }); }
+    else if (typeof nodo[k] === "object" && k !== "const" && k !== "enum") { revisar(nodo[k], ruta + "." + k); }
+  });
+})(esquema, "esquema");
 Object.keys(malos).forEach(function (caso) {
   var t = JSON.parse(JSON.stringify(base));
   malos[caso](t);
