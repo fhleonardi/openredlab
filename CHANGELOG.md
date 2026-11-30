@@ -13,6 +13,7 @@ Los archivos de red llevan el número de su formato (`version`) y la versión de
 ## 1.15.0 — 2026-11-30
 
 - **Botón «Nueva red».** Junto a «Ejemplos…» (en el celular, en el menú ☰), deja el lienzo vacío. Antes pregunta y dice cuántos equipos se quitan; **Deshacer** trae la red anterior.
+- **Al volver a otra red con Deshacer**, se la encuadra en el lienzo, y la última verificación no queda a la vista al cambiar de red.
 
 ## 1.14.0 — 2026-11-30
 

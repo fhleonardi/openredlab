@@ -2402,6 +2402,9 @@ var Autotest = (function () {
     var previo = modoActualDom();
     var direccion = location.href;
     var d = document.querySelector("dialog.confirmar");
+    // El criterio limpia redes de prueba, y limpiar guarda: lo guardado por el usuario se devuelve al final.
+    var CLAVE = "simuladorRedes.topologia", guardado = null, conAlmacen = true;
+    try { guardado = localStorage.getItem(CLAVE); } catch (eA) { conAlmacen = false; }
     try {
       var prob = [];
       function equipos() { return UI.topologiaActual().dispositivos.length; }
@@ -2459,11 +2462,55 @@ var Autotest = (function () {
         tecla({ key: "z", ctrlKey: true });
         if (!UI.topologiaActual().escenario) { prob.push("Deshacer no trae el ejercicio"); }
       }
+      // La vista, el resultado, la paleta y lo guardado.
+      var sel = document.querySelector(".simbarra select[aria-label='Topologías de ejemplo']");
+      sel.value = "complejo";
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      function vista() { return document.querySelector("svg.lienzo > g[transform]").getAttribute("transform"); }
+      function panel() { var r = document.querySelector(".siminf .simres"); return r ? r.textContent : ""; }
+      var vistaAntes = vista();
+      document.getElementById("sim-tab-inf-simulacion").click();
+      document.querySelectorAll(".siminf .simctrl button").forEach(function (b) { if (/^Verificar/.test(b.textContent)) { b.click(); } });
+      if (panel().indexOf("Elegí un origen") >= 0) { prob.push("no se pudo verificar la red de prueba"); }
+      var marcada = UI.topologiaActual();
+      var equipo = document.querySelector("svg.lienzo .nodo");
+      equipo.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      var movida = JSON.stringify(UI.topologiaActual());
+      if (movida === JSON.stringify(marcada)) { prob.push("no se pudo cambiar la red de prueba"); }
+      var itemPc = document.querySelector(".palitem[data-tipo='pc']");
+      itemPc.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      bNueva.click();
+      d.querySelector("button.limpiar").click();
+      if (document.querySelector(".palitem.armado")) { prob.push("queda un equipo marcado en la paleta"); }
+      if (panel().indexOf("Elegí un origen") < 0) { prob.push("queda el resultado de la red anterior"); }
+      if (conAlmacen && localStorage.getItem(CLAVE) !== movida) { prob.push("no guarda lo último antes de limpiar"); }
+      if (document.activeElement && document.activeElement.blur) { document.activeElement.blur(); }
+      tecla({ key: "z", ctrlKey: true });
+      if (vista() !== vistaAntes) { prob.push("Deshacer trae la red fuera de la vista"); }
+      // Otra red mientras se pregunta: la pregunta se cierra.
+      bNueva.click();
+      history.replaceState(null, "", "#ejemplo=mikrotik");
+      window.dispatchEvent(new Event("hashchange"));
+      if (d.open) { prob.push("la pregunta sigue abierta sobre otra red"); }
+      // Sin equipos: lo cargado para un ejercicio también se pregunta, con su texto.
+      UI.cargarTopologia({ version: 1, nombre: "bloque", dispositivos: [], enlaces: [], escenario: { bloqueBase: "10.45.7.0/24" } });
+      bNueva.click();
+      var pregunta = d.querySelector("p").textContent;
+      if (!d.open || pregunta.indexOf("Se quita lo cargado") !== 0) { prob.push("con sólo un bloque cargado no pregunta bien: «" + pregunta + "»"); }
+      cerrarSiAbierta();
+      UI.cargarTopologia({ version: 1, nombre: "nada", dispositivos: [], enlaces: [], escenario: { modo: "topologia", diseno: { bloqueBase: null, hosts: {} } } });
+      bNueva.click();
+      if (d.open) { prob.push("pregunta por un ejercicio sin datos"); }
+      function cerrarSiAbierta() { if (d.open) { d.querySelector("button.cancelar").click(); } }
       if (prob.length === 0) { return fila(45, nombre, true, "Pregunta con el foco en Cancelar, limpia sólo al confirmar, reinicia los nombres y Deshacer trae la red anterior."); }
       return fila(45, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {
       return fila(45, nombre, false, "Excepción: " + e.message);
     } finally {
+      try { if (d && d.open) { d.close(); } } catch (e0) { /* se sigue igual */ }
+      try {
+        if (conAlmacen) { if (guardado === null) { localStorage.removeItem(CLAVE); } else { localStorage.setItem(CLAVE, guardado); } }
+      } catch (eB) { /* se sigue igual */ }
       try { if (d && d.open) { d.close(); } } catch (e0) { /* se sigue igual */ }
       try { history.replaceState(null, "", direccion); } catch (e1) { /* se sigue igual */ }
       try { UI.seleccionar(null); UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e2) { /* se sigue igual */ }
@@ -2486,10 +2533,10 @@ var Autotest = (function () {
       }
       return { total: 0, pasadas: 0, resultados: [], detalleCapas: "capas faltantes", fallos: 0 };
     }
-    // Con «Acerca de» abierta las teclas son de la ventana y los criterios de teclado fallarían.
+    // Con una ventana abierta las teclas son suyas y los criterios de teclado fallarían.
     try {
-      var abierta = document.querySelector("dialog.acerca[open] button.cerraracerca");
-      if (abierta) { abierta.click(); }
+      var abiertas = document.querySelectorAll("dialog.acerca[open] button.cerraracerca, dialog.confirmar[open] button.cancelar");
+      for (var ab = 0; ab < abiertas.length; ab++) { abiertas[ab].click(); }
     } catch (e) { /* se sigue igual */ }
     var respaldoTopo = null;
     var respaldoModo = "topologia";

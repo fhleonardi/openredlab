@@ -2354,10 +2354,14 @@ var UI = (function () {
       ". Para seguir conectando, tocá un puerto.");
   }
 
-  function cancelarHerramientas() {
+  function desarmarHerramientas() {
     S.colocando = null; S.herramientaCable = false; S.herramientaFalla = null; S.cableOrigen = null;
     var todos = S.paleta ? S.paleta.querySelectorAll(".palitem") : [];
     for (var i = 0; i < todos.length; i++) { todos[i].classList.remove("armado"); }
+  }
+
+  function cancelarHerramientas() {
+    desarmarHerramientas();
     renderLienzo();
     avisar("Listo, se canceló.");
   }
@@ -2853,13 +2857,16 @@ var UI = (function () {
   // Si el paso es de otra red, se olvida lo que era de la que estaba y la dirección deja de nombrar
   // el ejemplo.
   function restaurarDelHistorial(paso) {
-    if (paso.red !== S.redActual) {
+    var otraRed = paso.red !== S.redActual;
+    if (otraRed) {
       olvidarRed();
       anotarEnlaceEjemplo();
       S.redActual = paso.red;
     }
     S.topologia = JSON.parse(paso.texto);
     reconstruirEstado(); recontarNombres(); renderTodo();
+    // La vista era la de la red que había: ésta podría quedar fuera de la pantalla.
+    if (otraRed) { ajustarVista(); }
   }
 
   function atajos(ev) {
@@ -7436,20 +7443,29 @@ var UI = (function () {
     if (typeof S.confirmar.close === "function") { S.confirmar.close(); } else { S.confirmar.removeAttribute("open"); }
   }
 
+  // ¿Hay algo cargado? El modo no cuenta, y tampoco las listas ni los campos vacíos.
+  function tieneDatos(valor) {
+    if (Array.isArray(valor)) { return valor.length > 0; }
+    if (valor && typeof valor === "object") {
+      return Object.keys(valor).some(function (k) { return k !== "modo" && tieneDatos(valor[k]); });
+    }
+    return !!valor;
+  }
+
   function pedirNuevaRed() {
     var d = S.confirmar;
     if (!d || confirmarAbierto()) { return; }
     var equipos = (S.topologia.dispositivos || []).length;
-    var esc = S.topologia.escenario;
-    var hayEjercicio = !!(esc && (esc.ejercicio || (esc.fallas || []).length || (esc.objetivos || []).length ||
-      (esc.requerimientos || []).length || (esc.sectores || []).length));
+    var hayEjercicio = tieneDatos(S.topologia.escenario);
     if (!equipos && !hayEjercicio) { avisar("El lienzo ya está vacío."); return; }
     var partes = [];
     if (equipos) {
       partes.push((equipos === 1 ? "Se quita el equipo del lienzo" : "Se quitan los " + equipos + " equipos del lienzo") +
         ((S.topologia.enlaces || []).length ? " y sus cables." : "."));
     }
-    if (hayEjercicio) { partes.push("También se quita el ejercicio de esta red (objetivos, fallas o sectores)."); }
+    if (hayEjercicio) {
+      partes.push((equipos ? "También se quita" : "Se quita") + " lo cargado para el ejercicio de esta red (objetivos, fallas, sectores o bloque).");
+    }
     partes.push("Lo podés recuperar con Deshacer.");
     d.querySelector("p").textContent = partes.join(" ");
     ocultarTip();
@@ -7460,7 +7476,13 @@ var UI = (function () {
 
   function limpiarLienzo() {
     cerrarConfirmar();
-    S.colocando = null; S.cableOrigen = null; S.herramientaCable = false; S.moviendoExtremo = null;
+    desarmarHerramientas();
+    S.moviendoExtremo = null;
+    guardarRed();
+    // Un lienzo vacío no muestra resultados, consola ni capturas de lo que se quitó.
+    S.ultimo = null; S.ultimoDhcp = null; S.lineasConsola = [];
+    var cap = S.captura;
+    cap.activa = false; cap.enlace = ""; cap.paquetes = []; cap.n = 0; cap.sel = null; cap.descartados = 0; cap.desplazamiento = 0; cap.focoPendiente = null;
     // En el celular el menú taparía el lienzo recién vaciado.
     S.barra.classList.remove("menuabierto");
     S.barra.querySelector(".menucel").setAttribute("aria-expanded", "false");
@@ -7473,6 +7495,8 @@ var UI = (function () {
 
   // La dirección puede pedir la ventana «Acerca de» o un ejemplo.
   function seguirEnlace(ev) {
+    // La pregunta hablaba de la red que había.
+    cerrarConfirmar();
     if (!esEnlaceAcerca(location.hash)) {
       cerrarAcerca();
       seguirEnlaceAEjemplo();
@@ -7610,19 +7634,20 @@ var UI = (function () {
     }
   }
 
-  function autoguardar() {
-    function guardar() {
-      // Un lienzo vacío no pisa lo guardado: sigue disponible para recuperarlo.
-      if (!(S.topologia.dispositivos || []).length) { return; }
-      try {
-        localStorage.setItem("simuladorRedes.topologia", JSON.stringify(S.topologia));
-      } catch (e) {
-        if (!S.avisoGuardado) {
-          S.avisoGuardado = true;
-          registrar("guardado", "El navegador bloqueó el autoguardado; la aplicación sigue andando sin guardar.");
-        }
+  function guardarRed() {
+    // Un lienzo vacío no pisa lo guardado: sigue disponible para recuperarlo.
+    if (!(S.topologia.dispositivos || []).length) { return; }
+    try {
+      localStorage.setItem("simuladorRedes.topologia", JSON.stringify(S.topologia));
+    } catch (e) {
+      if (!S.avisoGuardado) {
+        S.avisoGuardado = true;
+        registrar("guardado", "El navegador bloqueó el autoguardado; la aplicación sigue andando sin guardar.");
       }
     }
+  }
+
+  function autoguardar() {
     var previa = null;
     try { previa = localStorage.getItem("simuladorRedes.topologia"); }
     catch (e) { /* sin almacenamiento: se sigue igual */ }
@@ -7632,8 +7657,8 @@ var UI = (function () {
       if (!imp || !imp.ok) { S.guardadoIlegible = true; }
       else if ((imp.topologia.dispositivos || []).length) { S.trabajoPrevio = imp.topologia; }
     }
-    setInterval(guardar, 30000);
-    window.addEventListener("beforeunload", guardar);
+    setInterval(guardarRed, 30000);
+    window.addEventListener("beforeunload", guardarRed);
   }
 
   function importarPorArchivo() {
@@ -7743,6 +7768,8 @@ var UI = (function () {
     if (S.capaAnim) { S.animToken++; limpiarAnim(); }
     if (S.ultimo && S.ultimo.colision) { S.ultimo = null; }
     if (S.ultimo) { S.ultimo.otraRed = true; }
+    // La verificación también: sus campos escribirían en la red que llega.
+    S.ultimaVerif = null; S.panelRes = "ping";
     S.fallasVivas = { enlaces: {}, equipos: {} };
     S.herramientaFalla = null;
     S.dnsRealActivo = false; S.dnsReal = {}; S.dnsRealOcupado = false; S.dnsRealGeneracion += 1;
