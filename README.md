@@ -29,6 +29,7 @@ No hace falta instalar nada: es un único archivo HTML, sin dependencias y sin c
 - **Armar un bridge en el router, como un MikroTik:** en la pestaña Interfaces, marcás qué puertos van «en el bridge»: conmutan entre sí como un switch y comparten una sola IP, y el resto sigue ruteado. El ejemplo *MikroTik de fábrica* viene armado así.
 - **Ver las colisiones (CSMA/CD):** con *Transmitir a la vez*, dos equipos mandan una trama en el mismo instante. En un hub se ven la colisión, la señal de atasco, la espera al azar y el reintento; con un switch no hay choque. En Wi-Fi se explica CSMA/CA.
 - **Ver los dominios de colisión y de broadcast:** el selector *Dominios* del lienzo pinta cada dominio con un color y los cuenta. El hub repite cada trama por todos sus puertos; el switch separa un dominio de colisión por puerto; el router corta el broadcast.
+- **Con una IA:** la guía [Armar una red con una IA](docs/guia-ia.md) y el [esquema JSON](schema/openredlab.schema.json) del formato permiten pedirle a un asistente el archivo de una red o de un laboratorio.
 - **Edición ágil:** elegir varios equipos, moverlos juntos, copiar, pegar y duplicar (las copias salen sin IP), **Ordenar** la red por niveles y la tecla **?** con todos los atajos.
 - **Exportar imagen:** la red entera en PNG o SVG, sin los paneles, para informes y enunciados.
 - **Guía de configuración:** al agregar un equipo, el panel muestra los pasos que le faltan y los marca a medida que se cargan, sin proponer direcciones.

@@ -7648,7 +7648,8 @@ var UI = (function () {
       "anda sin instalar nada y sin conexión.</p>" +
       "<h3>Manuales</h3><ul>" +
       "<li>" + enlaceExterno(URL_GUIA_ALUMNO, "Guía del alumno") + ": cómo armar, probar y diagnosticar una red.</li>" +
-      "<li>" + enlaceExterno(URL_GUIA_DOCENTE, "Guía para docentes") + ": uso en clase, laboratorios y desafíos.</li></ul>" +
+      "<li>" + enlaceExterno(URL_GUIA_DOCENTE, "Guía para docentes") + ": uso en clase, laboratorios y desafíos.</li>" +
+      "<li>" + enlaceExterno(URL_SITIO + "docs/guia-ia.html", "Armar una red con una IA") + ": para que un asistente escriba el archivo de una red o de un laboratorio.</li></ul>" +
       "<h3>Quién lo hace</h3>" +
       "<p>Francisco Leonardi con " + enlaceExterno("https://opentecnologia.ar", "Open Tecnología") +
       " (Gualeguaychú, Entre Ríos). Nació para la cátedra de redes y se publica como código abierto para que " +

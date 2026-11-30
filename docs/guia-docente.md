@@ -52,7 +52,13 @@ Sirven en cualquier unidad.
 
 **Empezar de cero.** **Nueva red** deja el lienzo vacío. Antes pregunta, y **Deshacer** trae la red que había.
 
-**Dónde está la ayuda.** Las dos guías se abren desde la pestaña **Ayuda** y desde **Acerca de** (el botón ⓘ o el logo); necesitan conexión.
+**Dónde está la ayuda.** Las guías se abren desde la pestaña **Ayuda** y desde **Acerca de** (el botón ⓘ o el logo); necesitan conexión.
+
+**Armar una red o un laboratorio con una IA.** Un asistente como ChatGPT, Claude o Gemini puede escribir el archivo `.json` de una red o de un laboratorio a partir de lo que le describas. Pasale la guía [Armar una red con una IA](guia-ia.md), que le explica qué preguntar y cómo escribir el archivo, y el formato exacto está en el [esquema JSON](https://fhleonardi.github.io/openredlab/schema/openredlab.schema.json). Por ejemplo:
+
+> Leé https://fhleonardi.github.io/openredlab/docs/guia-ia.html y armame un laboratorio de OpenRedLab: una oficina con dos subredes (administración y ventas), un servidor DNS propio y salida a internet, con dos fallas de DNS para que los alumnos encuentren. Preguntame lo que necesites antes de escribir el archivo.
+
+Abrí el resultado con **Importar**, acomodalo con **Ordenar** si hace falta y revisalo en la pestaña **Laboratorio** (sección **Verificar**) antes de repartirlo: el asistente puede equivocarse en una máscara o una ruta.
 
 **Guía de configuración.** Al agregar un equipo en modo Topología aparece una lista de lo que falta configurar, sin proponer direcciones. Sirve para que armen su primera red; en laboratorios, desafíos y modo Docente no aparece.
 

@@ -9,7 +9,8 @@ no entiende (una lista anidada, por ejemplo) se detiene, para no publicar una p�
 import html
 import re
 
-GUIAS = ["guia-rapida-alumno", "guia-docente"]
+GUIAS = ["guia-rapida-alumno", "guia-docente", "guia-ia"]
+TITULOS = {"guia-rapida-alumno": "Guía del alumno", "guia-docente": "Guía para docentes", "guia-ia": "Armar una red con una IA"}
 REPO = "https://github.com/fhleonardi/openredlab"
 
 ESTILO = """
@@ -95,7 +96,7 @@ def controlar(lineas, nombre):
     for linea in lineas:
         if linea.startswith("```"):
             en_codigo = not en_codigo
-        elif en_codigo or not linea.strip():
+        elif en_codigo or not linea.strip() or linea.startswith("<!--"):
             continue
         elif linea[0].isspace():
             raise SystemExit(nombre + ": renglón sangrado (no hay listas anidadas ni renglones de continuación): " + linea.strip()[:60])
@@ -110,7 +111,8 @@ def bloques(lineas, usadas, nombre):
     salida, i = [], 0
     while i < len(lineas):
         linea = lineas[i]
-        if not linea.strip():
+        if not linea.strip() or linea.startswith("<!--"):
+            # Las marcas en comentario (por ejemplo, las de la tabla generada) no se publican.
             i += 1
         elif linea.startswith("```"):
             fin = i + 1
@@ -196,9 +198,7 @@ def pagina(texto, nombre):
     """La página completa de una guía, a partir de su Markdown (con fines de línea \\n)."""
     cuerpo = bloques(texto.split("\n"), set(), nombre)
     titulo = re.search(r"^# (.+)$", texto, re.MULTILINE)
-    otras = {"guia-rapida-alumno": ("guia-docente", "Guía para docentes"),
-             "guia-docente": ("guia-rapida-alumno", "Guía del alumno")}
-    otra, rotulo = otras[nombre]
+    otras_guias = "".join('<a href="%s.html">%s</a>' % (g, TITULOS[g]) for g in GUIAS if g != nombre)
     return "\n".join([
         "<!doctype html>",
         "<!-- Generado desde %s.md por herramientas/ensamblar.py: no editar a mano. -->" % nombre,
@@ -213,7 +213,7 @@ def pagina(texto, nombre):
         "</style>",
         "</head>",
         "<body>",
-        '<nav><a href="../index.html">Abrir el simulador</a><a href="%s.html">%s</a></nav>' % (otra, rotulo),
+        '<nav><a href="../index.html">Abrir el simulador</a>%s</nav>' % otras_guias,
         "<main>",
         cuerpo,
         "</main>",

@@ -1,0 +1,161 @@
+<!doctype html>
+<!-- Generado desde guia-ia.md por herramientas/ensamblar.py: no editar a mano. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenRedLab — Armar una red con una IA</title>
+<link rel="icon" href="../img/favicon.ico">
+<style>
+:root{--fondo:#f7f9fb;--panel:#ffffff;--texto:#14181f;--tenue:#5a6472;--borde:#c9d1dc;--acento:#1a5fb4;--cabecera:#13355e}
+@media (prefers-color-scheme:dark){:root{--fondo:#12171e;--panel:#1b232d;--texto:#e8eef4;--tenue:#9aa5b4;--borde:#3a4a5a;--acento:#5aa9e6;--cabecera:#0e1a2b}}
+body{margin:0;background:var(--fondo);color:var(--texto);font:16px/1.6 system-ui,'Segoe UI',Roboto,Arial,sans-serif}
+nav{background:var(--cabecera);padding:10px 16px}
+nav a{color:#fff;margin-right:18px;font-size:14px}
+main{max-width:860px;margin:0 auto;padding:8px 16px 48px}
+h1,h2,h3{line-height:1.25;text-wrap:balance}
+h1{font-size:1.7rem}
+h2{font-size:1.35rem;margin-top:2em;border-bottom:1px solid var(--borde);padding-bottom:4px}
+h3{font-size:1.1rem;margin-top:1.6em}
+a{color:var(--acento);overflow-wrap:anywhere}
+img{display:block;max-width:100%;height:auto;margin:14px 0;border:1px solid var(--borde);border-radius:8px}
+.tabla{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.94rem}
+th,td{border:1px solid var(--borde);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel)}
+code{overflow-wrap:anywhere;font:.9em ui-monospace,Consolas,monospace;background:var(--panel);border:1px solid var(--borde);border-radius:4px;padding:0 4px}
+pre{background:var(--panel);border:1px solid var(--borde);border-radius:8px;padding:10px 12px;overflow-x:auto}
+pre code{border:0;padding:0;background:none}
+blockquote{margin:12px 0;padding:2px 16px;background:var(--panel);border-left:4px solid var(--acento);border-radius:0 8px 8px 0}
+hr{border:0;border-top:1px solid var(--borde);margin:32px 0}
+footer{color:var(--tenue)}
+@media print{nav{display:none}body{background:#fff;color:#000;font-size:11pt}img,table,pre,blockquote{break-inside:avoid}}
+</style>
+</head>
+<body>
+<nav><a href="../index.html">Abrir el simulador</a><a href="guia-rapida-alumno.html">Guía del alumno</a><a href="guia-docente.html">Guía para docentes</a></nav>
+<main>
+<h1 id="openredlab--armar-una-red-con-una-ia">OpenRedLab — Armar una red con una IA</h1>
+<p>Esta guía es para un asistente de inteligencia artificial (ChatGPT, Claude, Gemini u otro) que ayuda a un docente o a un alumno a armar una red para <a href="https://fhleonardi.github.io/openredlab/" target="_blank" rel="noopener">OpenRedLab</a>. El resultado es un archivo <code>.json</code> que se abre con <strong>Importar</strong> en el simulador. Si sos docente, pasale al asistente el enlace a esta página o copiale su texto, y pedile lo que necesitás («una oficina con dos subredes y salida a internet», «un laboratorio con dos fallas de DNS»).</p>
+<p>El formato exacto está en el esquema JSON: <strong><a href="https://fhleonardi.github.io/openredlab/schema/openredlab.schema.json" target="_blank" rel="noopener">https://fhleonardi.github.io/openredlab/schema/openredlab.schema.json</a></strong>. Esta guía explica cómo usarlo.</p>
+<h2 id="1-qué-preguntar-antes-de-escribir">1. Qué preguntar antes de escribir</h2>
+<p>Preguntá lo que falte, de a pocas preguntas, y no inventes datos que cambien el ejercicio:</p>
+<ol>
+<li><strong>Para qué es:</strong> una red para mirar y probar, un <strong>laboratorio</strong> (una red con fallas para que el alumno las encuentre) o un <strong>desafío VLSM</strong> (una red sin direccionar con sectores y un bloque a repartir).</li>
+<li><strong>Qué equipos hay</strong> y cómo se conectan: PC, servidores, switches, routers, firewall, punto de acceso, internet, cámaras, IoT o fibra (GPON).</li>
+<li><strong>El direccionamiento:</strong> las redes y máscaras de cada sector, o el bloque a repartir. Si el usuario no lo sabe, proponé uno con redes privadas (10.x, 172.16–31.x o 192.168.x) y decilo.</li>
+<li><strong>Internet y servicios:</strong> si sale a internet (hace falta NAT en el router de borde), si hay un servidor DNS propio, servicios web, reglas de filtrado.</li>
+<li>En un laboratorio: <strong>qué fallas</strong> plantar y <strong>qué objetivos</strong> tiene que cumplir el alumno.</li>
+</ol>
+<h2 id="2-cómo-escribir-el-archivo">2. Cómo escribir el archivo</h2>
+<ul>
+<li><code>"version": 1</code> y un <code>"nombre"</code> para la red.</li>
+<li><strong>Equipos</strong> (<code>dispositivos</code>): cada uno con <code>id</code> (único, en minúsculas y con guiones, por ejemplo <code>pc-admin</code>), <code>tipo</code>, <code>nombre</code> (el que se ve), <code>x</code>, <code>y</code>, <code>"encendido": true</code> e <code>interfaces</code>.</li>
+<li><strong>Posición:</strong> repartí los equipos en filas, cada 190 en <code>x</code> y cada 170 en <code>y</code> (internet arriba, después los routers, los switches y los equipos). No hace falta que quede perfecto: el botón <strong>Ordenar</strong> del simulador la acomoda.</li>
+<li><strong>Puertos</strong> (<code>interfaces</code>): cada tipo de equipo tiene <strong>exactamente</strong> los puertos de la tabla de abajo, ni más ni menos, con el mismo <code>id</code> y <code>medio</code>. Cada puerto lleva <code>id</code>, <code>nombre</code> (igual al <code>id</code>), <code>medio</code>, <code>habilitada</code>, <code>modo</code> (<code>"estatico"</code> o <code>"dhcp"</code>), <code>ip</code> (o <code>null</code>), <code>prefijo</code> (por ejemplo 24) y <code>"mac": null</code> (el simulador la asigna). Un puerto sin usar va con <code>"ip": null</code>.</li>
+<li><strong>Puerta de enlace y DNS:</strong> <code>gateway</code> y <code>dns</code> en cada equipo que los use, con una IP o <code>null</code>. La puerta de enlace tiene que estar en la red del equipo: es la IP del router en esa red.</li>
+<li><strong>Routers:</strong> una IP por cada red que conectan, <code>rutas</code> hacia las redes que no tienen conectadas (o una ruta por defecto <code>0.0.0.0/0</code> hacia el siguiente router), y <code>"nat": true</code> en el puerto que va a internet.</li>
+<li><strong>Internet:</strong> el equipo de tipo <code>internet</code> es la nube. Su único puerto <code>eth0</code> lleva una IP pública en la misma red que el puerto del router que la conecta (por ejemplo 200.45.7.1/30 y el router 200.45.7.2/30). Cualquier IP pública que no sea de un equipo de la red la contesta la nube, y el DNS 8.8.8.8 resuelve nombres como google.com.</li>
+<li><strong>Cables</strong> (<code>enlaces</code>): cada uno con <code>id</code> único, <code>a</code> y <code>b</code> (<code>{ "dispositivo": id, "interfaz": puerto }</code>), <code>tipo</code> igual al <code>medio</code> de los dos puertos, <code>"estado": "up"</code>, <code>velocidadMbps</code> y <code>retardoMs</code>. Un puerto de cobre o de fibra lleva un solo cable. En un enlace inalámbrico, un extremo está en modo <code>"ap"</code> (<code>modoRadio</code> del puerto) y el otro en <code>"cliente"</code>, y los equipos tienen que estar a menos de 250 de distancia en el lienzo.</li>
+<li><strong>Servidor DNS:</strong> en <code>servicios.dns</code>, con <code>zona</code> (por ejemplo <code>oficina.local</code>), <code>recursivo</code> y <code>registros</code> (<code>nombre</code>, <code>tipo</code> A, CNAME, MX, NS o PTR, y <code>valor</code>). Los registros tienen que ser de la zona.</li>
+</ul>
+<p>Un archivo que se abre no alcanza: comprobá con cuidado que <strong>la red funcione</strong>, haciendo vos el cálculo de cada máscara, puerta de enlace y ruta. En un laboratorio, la red tiene que funcionar <strong>sin</strong> las fallas.</p>
+<h3 id="los-puertos-de-cada-equipo">Los puertos de cada equipo</h3>
+<div class="tabla"><table>
+<thead><tr><th><code>tipo</code></th><th><code>modelo</code></th><th>Puertos (<code>id</code> y <code>medio</code>), todos y sólo esos</th></tr></thead>
+<tbody>
+<tr><td><code>pc</code> (PC)</td><td>sin modelo</td><td><code>eth0</code> (ethernet), <code>wlan0</code> (wireless)</td></tr>
+<tr><td><code>servidor</code> (Servidor)</td><td>sin modelo</td><td><code>eth0</code> (ethernet)</td></tr>
+<tr><td><code>switch-l2</code> (Switch)</td><td>sin modelo</td><td><code>fa0/1</code> (ethernet), <code>fa0/2</code> (ethernet), <code>fa0/3</code> (ethernet), <code>fa0/4</code> (ethernet), <code>fa0/5</code> (ethernet), <code>fa0/6</code> (ethernet), <code>fa0/7</code> (ethernet), <code>fa0/8</code> (ethernet), <code>fib0</code> (fibra)</td></tr>
+<tr><td><code>switch-l2</code></td><td><code>24-puertos</code></td><td><code>fa0/1</code> (ethernet), <code>fa0/2</code> (ethernet) … <code>fa0/24</code> (ethernet), <code>fib0</code> (fibra) (25 puertos)</td></tr>
+<tr><td><code>switch-l2</code></td><td><code>48-puertos</code></td><td><code>fa0/1</code> (ethernet), <code>fa0/2</code> (ethernet) … <code>fa0/48</code> (ethernet), <code>fib0</code> (fibra) (49 puertos)</td></tr>
+<tr><td><code>switch-l2</code></td><td><code>hub</code></td><td><code>fa0/1</code> (ethernet), <code>fa0/2</code> (ethernet), <code>fa0/3</code> (ethernet), <code>fa0/4</code> (ethernet), <code>fa0/5</code> (ethernet), <code>fa0/6</code> (ethernet), <code>fa0/7</code> (ethernet), <code>fa0/8</code> (ethernet)</td></tr>
+<tr><td><code>switch-l2</code></td><td><code>olt</code></td><td><code>up1</code> (ethernet), <code>pon0</code> (fibra)</td></tr>
+<tr><td><code>router</code></td><td>sin modelo</td><td><code>g0/0</code> (ethernet), <code>g0/1</code> (ethernet), <code>fib0</code> (fibra), <code>wlan0</code> (wireless)</td></tr>
+<tr><td><code>router</code></td><td><code>8-puertos</code></td><td><code>ether1</code> (ethernet), <code>ether2</code> (ethernet), <code>ether3</code> (ethernet), <code>ether4</code> (ethernet), <code>ether5</code> (ethernet), <code>ether6</code> (ethernet), <code>ether7</code> (ethernet), <code>ether8</code> (ethernet), <code>sfp1</code> (fibra), <code>wlan1</code> (wireless)</td></tr>
+<tr><td><code>router</code></td><td><code>firewall</code></td><td><code>wan</code> (ethernet), <code>lan1</code> (ethernet), <code>lan2</code> (ethernet), <code>lan3</code> (ethernet), <code>dmz</code> (ethernet)</td></tr>
+<tr><td><code>router</code></td><td><code>ont</code></td><td><code>pon0</code> (fibra), <code>lan1</code> (ethernet), <code>lan2</code> (ethernet), <code>lan3</code> (ethernet), <code>lan4</code> (ethernet), <code>wlan0</code> (wireless)</td></tr>
+<tr><td><code>camara</code> (Cámara)</td><td>sin modelo</td><td><code>eth0</code> (ethernet), <code>wlan0</code> (wireless)</td></tr>
+<tr><td><code>iot</code> (IoT)</td><td>sin modelo</td><td><code>wlan0</code> (wireless)</td></tr>
+<tr><td><code>ap</code> (Punto de acceso)</td><td>sin modelo</td><td><code>wlan0</code> (wireless), <code>eth0</code> (ethernet)</td></tr>
+<tr><td><code>internet</code> (Internet (la nube))</td><td>sin modelo</td><td><code>eth0</code> (ethernet)</td></tr>
+<tr><td><code>splitter</code> (Splitter óptico)</td><td>sin modelo</td><td><code>in</code> (fibra), <code>out1</code> (fibra), <code>out2</code> (fibra), <code>out3</code> (fibra), <code>out4</code> (fibra), <code>out5</code> (fibra), <code>out6</code> (fibra), <code>out7</code> (fibra), <code>out8</code> (fibra)</td></tr>
+<tr><td><code>splitter</code></td><td><code>1x32</code></td><td><code>in</code> (fibra), <code>out1</code> (fibra) … <code>out31</code> (fibra), <code>out32</code> (fibra) (33 puertos)</td></tr>
+</tbody>
+</table></div>
+<p>Un router puede tener entre 1 y 16 puertos con cualquier nombre (los de la tabla son los que trae al agregarlo). &lt;!-- puertos:fin --&gt;</p>
+<h2 id="3-laboratorios-y-desafíos">3. Laboratorios y desafíos</h2>
+<p>Un <strong>laboratorio</strong> lleva <code>"escenario": { "modo": "docente", "fallas": [...], "objetivos": [...] }</code>. El archivo con las fallas es la <strong>versión docente</strong>: la red sana y la lista de lo que se rompe. El docente lo abre, lo revisa en la pestaña Laboratorio del modo Docente y genera la versión del alumno con <strong>Exportar para el alumno</strong>. Nunca le pases al alumno el archivo con la lista de fallas.</p>
+<ul>
+<li>Cada <strong>falla</strong> tiene un <code>tipo</code> y sus campos, que nombran equipos, puertos y cables por su <code>id</code>: por ejemplo <code>{ "tipo": "gateway-incorrecto", "dispositivo": "pc-admin", "gateway": "10.45.7.200" }</code>. La lista completa de tipos y campos está en la <a href="guia-docente.html#5-formato-de-los-archivos">guía para docentes</a> y en el esquema.</li>
+<li>Cada <strong>objetivo</strong> dice qué tiene que pasar: <code>{ "tipo": "ping", "origen": "pc-admin", "destino": "10.45.7.122", "esperado": "exito" }</code>. También hay <code>"conectar"</code> (con <code>protocolo</code> y <code>puerto</code>) y <code>"resolver"</code> (con <code>nombre</code>). Con <code>"esperado": "falla"</code> se puede exigir la causa con <code>codigo</code>, por ejemplo <code>"D27"</code>.</li>
+<li>Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS) y que cada una rompa al menos un objetivo.</li>
+</ul>
+<p>Un <strong>desafío VLSM</strong> lleva <code>"escenario": { "modo": "desafio", "bloqueBase": "10.45.7.0/24", "requerimientos": [{ "sector": "Administración", "hosts": 25, "dispositivos": ["pc-admin", "r1:g0/0"] }] }</code>. En <code>dispositivos</code>, un puerto de router se nombra <code>"id:puerto"</code>; incluí siempre el del router de cada sector.</p>
+<h2 id="4-un-ejemplo-completo">4. Un ejemplo completo</h2>
+<p>Una PC, un switch, un router con NAT e internet. Es un laboratorio de una falla: sin NAT, la PC no llega a internet.</p>
+<pre><code>{
+  "version": 1,
+  "nombre": "Oficina con salida a internet",
+  "dispositivos": [
+    { "id": "nube", "tipo": "internet", "nombre": "Internet", "x": 400, "y": 0, "encendido": true,
+      "interfaces": [
+        { "id": "eth0", "nombre": "eth0", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": "200.45.7.1", "prefijo": 30, "mac": null }
+      ],
+      "gateway": null, "dns": null, "rutas": [], "dhcp": null },
+    { "id": "r1", "tipo": "router", "nombre": "R1", "x": 400, "y": 170, "encendido": true,
+      "interfaces": [
+        { "id": "g0/0", "nombre": "g0/0", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": "192.168.10.1", "prefijo": 24, "mac": null },
+        { "id": "g0/1", "nombre": "g0/1", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": "200.45.7.2", "prefijo": 30, "mac": null, "nat": true },
+        { "id": "fib0", "nombre": "fib0", "medio": "fibra", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "wlan0", "nombre": "wlan0", "medio": "wireless", "habilitada": false, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null }
+      ],
+      "gateway": null, "dns": null, "dhcp": null,
+      "rutas": [ { "destino": "0.0.0.0", "prefijo": 0, "siguienteSalto": "200.45.7.1" } ] },
+    { "id": "sw1", "tipo": "switch-l2", "nombre": "SW1", "x": 400, "y": 340, "encendido": true,
+      "interfaces": [
+        { "id": "fa0/1", "nombre": "fa0/1", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "fa0/2", "nombre": "fa0/2", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "fa0/3", "nombre": "fa0/3", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "fa0/4", "nombre": "fa0/4", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "fa0/5", "nombre": "fa0/5", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "fa0/6", "nombre": "fa0/6", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "fa0/7", "nombre": "fa0/7", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "fa0/8", "nombre": "fa0/8", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null },
+        { "id": "fib0", "nombre": "fib0", "medio": "fibra", "habilitada": true, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null }
+      ],
+      "gateway": null, "dns": null, "rutas": [], "dhcp": null },
+    { "id": "pc1", "tipo": "pc", "nombre": "PC-1", "x": 400, "y": 510, "encendido": true,
+      "interfaces": [
+        { "id": "eth0", "nombre": "eth0", "medio": "ethernet", "habilitada": true, "modo": "estatico", "ip": "192.168.10.10", "prefijo": 24, "mac": null },
+        { "id": "wlan0", "nombre": "wlan0", "medio": "wireless", "habilitada": false, "modo": "estatico", "ip": null, "prefijo": 24, "mac": null }
+      ],
+      "gateway": "192.168.10.1", "dns": "8.8.8.8", "rutas": [], "dhcp": null }
+  ],
+  "enlaces": [
+    { "id": "l1", "a": { "dispositivo": "r1", "interfaz": "g0/1" }, "b": { "dispositivo": "nube", "interfaz": "eth0" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 },
+    { "id": "l2", "a": { "dispositivo": "r1", "interfaz": "g0/0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/1" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 },
+    { "id": "l3", "a": { "dispositivo": "pc1", "interfaz": "eth0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/2" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 }
+  ],
+  "escenario": {
+    "modo": "docente",
+    "fallas": [ { "tipo": "nat-faltante", "dispositivo": "r1", "interfaz": "g0/1" } ],
+    "objetivos": [
+      { "tipo": "ping", "origen": "pc1", "destino": "google.com", "esperado": "exito",
+        "descripcion": "La PC de la oficina llega a internet por nombre." }
+    ]
+  }
+}</code></pre>
+<h2 id="5-antes-de-entregar">5. Antes de entregar</h2>
+<ul>
+<li>El JSON es válido y cumple el esquema.</li>
+<li>Cada equipo tiene sus puertos exactos y cada cable une dos puertos que existen, del mismo medio.</li>
+<li>Las IP no se repiten, cada máscara y puerta de enlace está bien calculada, y cada router tiene rutas de ida y de <strong>vuelta</strong>.</li>
+<li>En un laboratorio, la red sin fallas cumple todos los objetivos, y cada falla rompe al menos uno.</li>
+<li>Decile al usuario cómo abrirlo: <strong>Importar</strong> (o arrastrar el archivo al lienzo), <strong>Ordenar</strong> si quedó desprolijo, y un <strong>ping</strong> para probar. En un laboratorio, el docente lo revisa en modo <strong>Docente</strong>, pestaña <strong>Laboratorio</strong>, sección <strong>Verificar</strong>.</li>
+</ul>
+<hr>
+<p><em>OpenRedLab es un proyecto de Francisco Leonardi con <a href="https://opentecnologia.ar" target="_blank" rel="noopener">Open Tecnología</a>. Se publica con licencia MIT.</em></p>
+</main>
+</body>
+</html>

@@ -2530,7 +2530,7 @@ var Autotest = (function () {
       var ayuda = document.querySelector(".siminf .ayuda");
       if (!ayuda || !d) { return fila(46, nombre, false, "Falla: no está la Ayuda o «Acerca de»."); }
       [["Ayuda", ayuda], ["Acerca de", d]].forEach(function (lugar) {
-        ["guia-rapida-alumno.html", "guia-docente.html"].forEach(function (archivo) {
+        (lugar[0] === "Acerca de" ? ["guia-rapida-alumno.html", "guia-docente.html", "guia-ia.html"] : ["guia-rapida-alumno.html", "guia-docente.html"]).forEach(function (archivo) {
           var a = lugar[1].querySelector("a[href='https://fhleonardi.github.io/openredlab/docs/" + archivo + "']");
           if (!a) { prob.push("falta " + archivo + " en " + lugar[0]); }
           else if (a.target !== "_blank" || a.rel.indexOf("noopener") < 0 || !a.textContent.trim()) {

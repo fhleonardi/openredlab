@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.18.0 — 2026-11-30
+
+- **Armar una red o un laboratorio con una IA.** La guía nueva [Armar una red con una IA](https://fhleonardi.github.io/openredlab/docs/guia-ia.html) le explica a un asistente (ChatGPT, Claude, Gemini) qué preguntar y cómo escribir el archivo, con un ejemplo completo. Está enlazada desde **Acerca de** y la guía para docentes, que trae un pedido de ejemplo.
+- **Esquema JSON del formato** en [`schema/openredlab.schema.json`](https://fhleonardi.github.io/openredlab/schema/openredlab.schema.json): equipos, puertos exactos de cada tipo y modelo, cables, rutas, servicios, fallas y objetivos. Se genera desde las mismas tablas que usa el simulador para validar, y todos los ejemplos y escenarios lo cumplen.
+
 ## 1.17.0 — 2026-11-30
 
 - **Elegir varios equipos.** Shift+clic suma o quita un equipo; con Shift se arrastra un recuadro sobre el fondo; Ctrl+A elige todos. Arrastrando cualquiera (o con las flechas) se mueven juntos, y Supr los borra.
