@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.16.0";
+  var VERSION_APP = "1.17.0";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -3137,6 +3137,181 @@ var Escenarios = (function () {
 
   /* ---------------- Autopruebas ---------------- */
 
+  /* ---------------- Edición: copiar, pegar y ordenar ---------------- */
+
+  // Los equipos elegidos y los cables que los unen entre sí, para pegarlos después.
+  function copiarEquipos(topologia, ids) {
+    var dentro = {};
+    var dispositivos = (topologia.dispositivos || []).filter(function (d) { return ids.indexOf(d.id) >= 0; });
+    dispositivos.forEach(function (d) { dentro[d.id] = true; });
+    var enlaces = (topologia.enlaces || []).filter(function (e) { return dentro[e.a.dispositivo] && dentro[e.b.dispositivo]; });
+    return { dispositivos: clonar(dispositivos), enlaces: clonar(enlaces) };
+  }
+
+  // «PC-3» → «PC-4» (o el siguiente libre); «SRV-DNS» → «SRV-DNS-2».
+  function nombreLibre(nombre, usados) {
+    var m = /^(.*?)(\d+)$/.exec(nombre);
+    var base = m ? m[1] : nombre + "-";
+    var n = m ? Number(m[2]) + 1 : 2;
+    while (usados[(base + n).toLowerCase()]) { n += 1; }
+    return base + n;
+  }
+
+  function idLibre(base, usados) {
+    var limpio = String(base).toLowerCase().replace(/[^a-z0-9]+/g, "") || "eq";
+    var id = limpio, n = 1;
+    while (usados[id]) { n += 1; id = limpio + "-" + n; }
+    usados[id] = true;
+    return id;
+  }
+
+  // Pega una copia en la red, corrida (dx, dy). Las copias llevan nombres e id nuevos y quedan sin
+  // dirección IP ni MAC: dos equipos iguales en la misma red chocarían. Conservan la máscara, la
+  // puerta de enlace, el DNS y el resto de la configuración. Devuelve los id nuevos.
+  function pegarEquipos(topologia, copia, dx, dy) {
+    topologia.dispositivos = topologia.dispositivos || [];
+    topologia.enlaces = topologia.enlaces || [];
+    var nombres = {}, ids = {}, idsEnlace = {};
+    topologia.dispositivos.forEach(function (d) { nombres[String(d.nombre || d.id).toLowerCase()] = true; ids[d.id] = true; });
+    topologia.enlaces.forEach(function (e) { idsEnlace[e.id] = true; });
+    var nuevoId = {}, nuevos = [];
+    (copia.dispositivos || []).forEach(function (original) {
+      var d = clonar(original);
+      d.nombre = nombreLibre(String(original.nombre || original.id), nombres);
+      nombres[d.nombre.toLowerCase()] = true;
+      d.id = idLibre(d.nombre, ids);
+      nuevoId[original.id] = d.id;
+      d.x = Math.round((Number(original.x) || 0) + dx);
+      d.y = Math.round((Number(original.y) || 0) + dy);
+      (d.interfaces || []).forEach(function (f) { f.ip = null; f.mac = null; });
+      if (d.bridge) { d.bridge.ip = null; delete d.bridge.mac; }
+      topologia.dispositivos.push(d);
+      nuevos.push(d.id);
+    });
+    (copia.enlaces || []).forEach(function (original) {
+      var e = clonar(original);
+      e.id = idLibre("l" + (topologia.enlaces.length + 1), idsEnlace);
+      e.a.dispositivo = nuevoId[original.a.dispositivo];
+      e.b.dispositivo = nuevoId[original.b.dispositivo];
+      topologia.enlaces.push(e);
+    });
+    return nuevos;
+  }
+
+  // Cuántas líneas tiene el rótulo de un equipo: el nombre, una IP por puerto y la puerta de enlace.
+  function lineasRotulo(d) {
+    var ips = (d.interfaces || []).filter(function (f) { return f.ip; }).length + (d.bridge && d.bridge.ip ? 1 : 0);
+    return 1 + Math.max(1, ips) + (d.gateway ? 1 : 0);
+  }
+
+  // Ordena la red por niveles, desde internet (o desde el router más conectado) hacia los equipos:
+  // cada nivel es una fila. Sólo cambia posiciones; un enlace inalámbrico queda dentro del alcance.
+  function ordenarTopologia(topologia, alcance) {
+    var lista = topologia.dispositivos || [];
+    if (!lista.length) { return; }
+    var ESP_X = 190, ALTO_LINEA = 17, BASE_FILA = 100;
+    var vecinos = {}, porId = {};
+    lista.forEach(function (d) { vecinos[d.id] = []; porId[d.id] = d; });
+    alcance = alcance || 250;
+    function distancia(a, b) { return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2)); }
+    // Qué enlaces inalámbricos estaban en alcance antes de ordenar: después tienen que seguir igual.
+    var inalambricos = (topologia.enlaces || []).filter(function (e) {
+      return e.tipo === "wireless" && porId[e.a.dispositivo] && porId[e.b.dispositivo];
+    }).map(function (e) {
+      return { a: porId[e.a.dispositivo], b: porId[e.b.dispositivo], enAlcance: distancia(porId[e.a.dispositivo], porId[e.b.dispositivo]) <= alcance };
+    });
+    (topologia.enlaces || []).forEach(function (e) {
+      if (!vecinos[e.a.dispositivo] || !vecinos[e.b.dispositivo]) { return; }
+      vecinos[e.a.dispositivo].push(e.b.dispositivo);
+      vecinos[e.b.dispositivo].push(e.a.dispositivo);
+    });
+    function peso(d) {
+      if (d.tipo === "internet") { return 4; }
+      if (d.tipo === "router" && d.modelo !== "ont") { return 3; }
+      if (d.tipo === "switch-l2") { return 2; }
+      return 1;
+    }
+    var porX = lista.slice().sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); });
+    var visto = {}, componentes = [];
+    porX.slice().sort(function (a, b) { return (peso(b) - peso(a)) || (vecinos[b.id].length - vecinos[a.id].length); }).forEach(function (raiz) {
+      if (visto[raiz.id]) { return; }
+      // Varias nubes en la misma red (dos sitios): todas arrancan en la fila de arriba.
+      var filas = [[]], cola = [], nivel = {};
+      var raices = [raiz];
+      if (raiz.tipo === "internet") {
+        var alcanzables = {}, pila = [raiz.id];
+        while (pila.length) {
+          var x = pila.pop();
+          if (alcanzables[x]) { continue; }
+          alcanzables[x] = true;
+          pila = pila.concat(vecinos[x]);
+        }
+        raices = porX.filter(function (d) { return d.tipo === "internet" && alcanzables[d.id]; });
+      }
+      raices.forEach(function (r) { visto[r.id] = true; nivel[r.id] = 0; filas[0].push(r.id); cola.push(r.id); });
+      while (cola.length) {
+        var id = cola.shift();
+        var hijos = vecinos[id].filter(function (v) { return !visto[v]; })
+          .sort(function (a, b) { return (porId[a].x - porId[b].x) || (porId[a].y - porId[b].y); });
+        hijos.forEach(function (h) {
+          if (visto[h]) { return; }
+          visto[h] = true;
+          nivel[h] = nivel[id] + 1;
+          (filas[nivel[h]] = filas[nivel[h]] || []).push(h);
+          cola.push(h);
+        });
+      }
+      componentes.push(filas);
+    });
+    var x0 = 0;
+    componentes.forEach(function (filas) {
+      var ancho = Math.max.apply(null, filas.map(function (f) { return f.length; })) * ESP_X;
+      var y = 0;
+      filas.forEach(function (fila) {
+        var inicio = x0 + (ancho - fila.length * ESP_X) / 2 + ESP_X / 2;
+        fila.forEach(function (id, i) { porId[id].x = Math.round((inicio + i * ESP_X) / 10) * 10; porId[id].y = y; });
+        y += BASE_FILA + ALTO_LINEA * Math.max.apply(null, fila.map(function (id) { return lineasRotulo(porId[id]); }));
+      });
+      x0 += ancho + ESP_X / 2;
+    });
+    // Un enlace inalámbrico que estaba en alcance sigue en alcance, y uno que no lo estaba (un D17
+    // armado a propósito) sigue sin estarlo. Siempre se mueve al cliente: el extremo con menos enlaces
+    // inalámbricos, para no sacar de alcance al resto de la celda.
+    var cuantos = {};
+    inalambricos.forEach(function (w) { cuantos[w.a.id] = (cuantos[w.a.id] || 0) + 1; cuantos[w.b.id] = (cuantos[w.b.id] || 0) + 1; });
+    var limite = alcance * 0.9;
+    for (var vuelta = 0; vuelta < 4; vuelta++) {
+      var cambio = false;
+      inalambricos.forEach(function (w) {
+        var dist = distancia(w.a, w.b);
+        if (w.enAlcance ? dist <= limite : dist > alcance * 1.1) { return; }
+        cambio = true;
+        var lejos = (cuantos[w.a.id] || 0) <= (cuantos[w.b.id] || 0) ? w.a : w.b, cerca = lejos === w.a ? w.b : w.a;
+        ubicar(lejos, cerca, w.enAlcance ? limite * 0.85 : alcance * 1.3, Math.max(dist, 1));
+      });
+      if (!cambio) { break; }
+    }
+    function ubicar(lejos, cerca, radio, dist) {
+      // El primer lugar libre alrededor del punto de acceso, empezando por debajo y hacia donde estaba.
+      var libre = function (x, y) {
+        return lista.every(function (o) { return o === lejos || Math.abs(o.x - x) >= 170 || Math.abs(o.y - y) >= 110; });
+      };
+      var haciaDerecha = lejos.x >= cerca.x ? 1 : -1;
+      var elegido = null;
+      [90, 60, 120, 30, 150, 0, 180, 210, 330, 270].some(function (g) {
+        var ang = (haciaDerecha > 0 ? g : 180 - g) * Math.PI / 180;
+        var x = Math.round((cerca.x + radio * Math.cos(ang)) / 10) * 10, y = Math.round((cerca.y + radio * Math.sin(ang)) / 10) * 10;
+        if (libre(x, y)) { elegido = { x: x, y: y }; }
+        return !!elegido;
+      });
+      if (!elegido) {
+        var f = radio / dist;
+        elegido = { x: Math.round((cerca.x + (lejos.x - cerca.x) * f) / 10) * 10, y: Math.round((cerca.y + (lejos.y - cerca.y) * f) / 10) * 10 };
+      }
+      lejos.x = elegido.x; lejos.y = elegido.y;
+    }
+  }
+
   function autopruebas() {
     var total = 0;
     var pasadas = 0;
@@ -3838,6 +4013,70 @@ var Escenarios = (function () {
       comparar("comparar: el cable de la cámara existe y la revisión no lo marca", revisarEscenario(cableSuelto).fallas[0], []);
       comparar("comparar: una falla que no rompe ningún objetivo se advierte",
         compararLaboratorio(cableSuelto).advertencias.indexOf("La falla 1 no rompe ningún objetivo: el alumno no la va a notar.") >= 0, true);
+      // Copiar y pegar: nombres e id nuevos, sin IP ni MAC, con los cables de adentro.
+      var conCopia = topologiaOficinaDns();
+      var copia = copiarEquipos(conCopia, ["sw1", "pc1", "srv-dns"]);
+      comparar("copiar: los equipos y sólo los cables entre ellos",
+        [copia.dispositivos.length, copia.enlaces.map(function (e) { return e.id; }).sort()], [3, ["l-pc1", "l-srv"]]);
+      var pegados = pegarEquipos(conCopia, copia, 40, 40);
+      var nuevos = pegados.map(function (id) { return buscarDispositivo(conCopia, id); });
+      comparar("pegar: nombres siguientes",
+        nuevos.map(function (d) { return d.nombre; }).sort(), ["PC-3", "SRV-DNS-2", "SW-Oficina-2"]);
+      var pc3 = nuevos.filter(function (d) { return d.nombre === "PC-3"; })[0];
+      comparar("pegar: sin IP ni MAC, con la puerta de enlace y la máscara",
+        [pc3.interfaces[0].ip, pc3.interfaces[0].mac, pc3.interfaces[0].prefijo, pc3.gateway, pc3.x - 140],
+        [null, null, 24, "192.168.10.1", 40]);
+      var cablesNuevos = conCopia.enlaces.filter(function (e) { return pegados.indexOf(e.a.dispositivo) >= 0 || pegados.indexOf(e.b.dispositivo) >= 0; });
+      comparar("pegar: los cables unen las copias entre sí",
+        [cablesNuevos.length, cablesNuevos.every(function (e) { return pegados.indexOf(e.a.dispositivo) >= 0 && pegados.indexOf(e.b.dispositivo) >= 0; })], [2, true]);
+      comparar("pegar: la red sigue siendo válida", validarTopologia(conCopia).ok, true);
+      comparar("pegar dos veces: nombres que siguen",
+        pegarEquipos(conCopia, copia, 80, 80).map(function (id) { return buscarDispositivo(conCopia, id).nombre; }).sort(), ["PC-4", "SRV-DNS-3", "SW-Oficina-3"]);
+      // Ordenar: no cambia ningún resultado ni encima equipos, en ningún ejemplo.
+      EJEMPLOS.forEach(function (ej) {
+        var t = clonar(ej.topologia);
+        var ips = [];
+        t.dispositivos.forEach(function (d) { d.interfaces.forEach(function (f) { if (f.ip) { ips.push(f.ip); } }); });
+        function resultados() {
+          return t.dispositivos.map(function (o) {
+            return ips.map(function (ip) { var r = Motor.ping(Motor.crearEstado(t), o.id, ip); return r.exito ? "ok" : r.diagnostico.codigo; }).join(",");
+          }).join(";");
+        }
+        var antes = resultados();
+        ordenarTopologia(t, 250);
+        var encimados = 0;
+        t.dispositivos.forEach(function (a, i) {
+          t.dispositivos.slice(i + 1).forEach(function (b) { if (Math.abs(a.x - b.x) < 170 && Math.abs(a.y - b.y) < 100) { encimados += 1; } });
+        });
+        comparar("ordenar «" + ej.id + "»: mismos resultados y sin equipos encimados", [resultados() === antes, encimados], [true, 0]);
+      });
+      // Ordenar respeta el alcance tal como estaba: lo que estaba lejos (D17) sigue lejos, y un punto de
+      // acceso con muchos clientes los deja a todos en alcance.
+      function resultadosDe(t) {
+        var ips = [];
+        t.dispositivos.forEach(function (d) { d.interfaces.forEach(function (f) { if (f.ip) { ips.push(f.ip); } }); });
+        return t.dispositivos.map(function (o) {
+          return ips.map(function (ip) { var r = Motor.ping(Motor.crearEstado(t), o.id, ip); return r.exito ? "ok" : r.diagnostico.codigo; }).join(",");
+        }).join(";");
+      }
+      var lejos = topologiaComplejo();
+      buscarDispositivo(lejos, "pc-movil").x -= 900;
+      var antesLejos = resultadosDe(lejos);
+      ordenarTopologia(lejos, 250);
+      comparar("ordenar: un cliente fuera de alcance sigue fuera (D17)", [antesLejos.indexOf("D17") >= 0, resultadosDe(lejos) === antesLejos], [true, true]);
+      var celda = { version: 1, nombre: "celda", escenario: null, enlaces: [], dispositivos: [
+        { id: "ap", tipo: "ap", nombre: "AP-1", x: 300, y: 300, encendido: true, gateway: null, dns: null, rutas: [], dhcp: null, interfaces: [
+          { id: "wlan0", nombre: "wlan0", medio: "wireless", habilitada: true, modo: "estatico", modoRadio: "ap", ip: null, prefijo: 24, mac: null }] }] };
+      for (var c = 1; c <= 5; c++) {
+        celda.dispositivos.push({ id: "c" + c, tipo: "pc", nombre: "PC-" + c, x: 300 + (c - 3) * 40, y: 380, encendido: true, gateway: null, dns: null, rutas: [], dhcp: null,
+          interfaces: [{ id: "wlan0", nombre: "wlan0", medio: "wireless", habilitada: true, modo: "estatico", modoRadio: "cliente", ip: "192.168.1." + (10 + c), prefijo: 24, mac: null }] });
+        celda.enlaces.push({ id: "w" + c, a: { dispositivo: "c" + c, interfaz: "wlan0" }, b: { dispositivo: "ap", interfaz: "wlan0" }, tipo: "wireless", estado: "up", velocidadMbps: 54, retardoMs: 3 });
+      }
+      var antesCelda = resultadosDe(celda);
+      ordenarTopologia(celda, 250);
+      var apOrdenado = buscarDispositivo(celda, "ap");
+      var fuera = celda.dispositivos.filter(function (d) { return d.id !== "ap" && Math.sqrt(Math.pow(d.x - apOrdenado.x, 2) + Math.pow(d.y - apOrdenado.y, 2)) > 250; }).length;
+      comparar("ordenar: un punto de acceso con cinco clientes los deja a todos en alcance", [fuera, resultadosDe(celda) === antesCelda], [0, true]);
       // Exportar un desafío: sectores y bloque, sin direccionamiento.
       var desafio = topologiaComplejo();
       desafio.escenario = clonar(topologiaDesafioComplejo().escenario);
@@ -4087,6 +4326,9 @@ var Escenarios = (function () {
     revisarEscenario: revisarEscenario,
     compararLaboratorio: compararLaboratorio,
     verificarDiseno: verificarDiseno,
+    copiarEquipos: copiarEquipos,
+    pegarEquipos: pegarEquipos,
+    ordenarTopologia: ordenarTopologia,
     autopruebas: autopruebas
   };
 })();

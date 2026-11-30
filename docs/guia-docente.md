@@ -46,6 +46,8 @@ La forma más rápida de mostrar una idea es hacer un ping, mostrar el recorrido
 
 Sirven en cualquier unidad.
 
+**Armar redes más rápido.** Se pueden elegir varios equipos (Shift+clic o un recuadro con Shift), moverlos juntos, copiarlos y duplicarlos (Ctrl+C, Ctrl+V, Ctrl+D): las copias salen sin IP, así que sirven para armar un aula de diez PC y pedir que las direccionen. **Ordenar** acomoda una red desprolija por niveles. La tecla **?** muestra los atajos.
+
 **Una imagen de la red.** **Exportar imagen** (arriba del lienzo) baja toda la red en PNG o SVG, sin los paneles y en tema claro: sirve para enunciados, presentaciones y la corrección.
 
 **Empezar de cero.** **Nueva red** deja el lienzo vacío. Antes pregunta, y **Deshacer** trae la red que había.

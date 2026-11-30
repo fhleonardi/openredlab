@@ -39,7 +39,7 @@
 |---|---|
 | **Barra de arriba** | Los cuatro modos (Topología, Subredes, Desafío, Docente), **Ejemplos…**, **Nueva red**, **Importar** y **Exportar**, tema oscuro, **Presentación** y **Acerca de** (el botón ⓘ o el logo). |
 | **Columna izquierda** | Los dispositivos que podés agregar y la herramienta de cable. Arrastrá un ítem al lienzo, o hacé clic en él y después donde lo querés poner. |
-| **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red), **Dominios** y **Exportar imagen**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
+| **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red), **Dominios**, **Ordenar** (acomoda la red por niveles) y **Exportar imagen**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
 | **Panel derecho** | La configuración del equipo seleccionado, en pestañas (las de cada equipo están en la tabla de abajo). En routers y switches también elegís el **modelo**. |
 | **Franja de abajo** | Cinco pestañas: **Simulación** (ping, consulta DNS y conexiones), **Captura**, **DHCP**, **Cálculo de subred** y **Ayuda**. **Colapsar** la achica; con la tecla **F** (modo presentación) queda reducida a una línea para proyectar. |
 
@@ -52,7 +52,9 @@ Las pestañas del panel derecho dependen del equipo:
 | **Router, firewall y ONT** | Las mismas, más **Rutas**, **Filtrado** (las reglas), **NAT** (NAT de origen y redirecciones de puertos) y **DHCP**. |
 | **Splitter** | Sólo **Configuración**: no tiene direcciones. |
 
-**Atajos:** **Ctrl+Z** deshace y **Ctrl+Y** rehace, **Supr** borra lo seleccionado, **Esc** cancela y **F** pasa al modo presentación.
+**Atajos:** **Ctrl+Z** deshace y **Ctrl+Y** rehace, **Supr** borra lo seleccionado, **Esc** cancela y **F** pasa al modo presentación. La tecla **?** muestra todos.
+
+**Varios equipos a la vez:** Shift+clic suma o quita un equipo de la selección (o, con Shift, arrastrá un recuadro sobre el fondo; Ctrl+A elige todos). Arrastrando uno se mueven todos. **Ctrl+C** y **Ctrl+V** copian y pegan, **Ctrl+D** duplica (también con el botón **Duplicar** del panel). Las copias salen con el nombre siguiente y **sin dirección IP**: cargales una nueva, que no se repita.
 
 ## Lo primero que tenés que saber hacer
 
