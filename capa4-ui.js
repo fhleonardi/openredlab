@@ -584,6 +584,8 @@ var UI = (function () {
     ".simraiz .simbarra h1 button.marca:hover{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.6);}",
     ".simraiz .simbarra h1 button.marca:focus-visible{outline:2px solid var(--sim-cabtexto);outline-offset:-2px;}",
     "@media " + MQ_CELULAR + "{.simbarra h1 .subtitulo{display:none;}}",
+    // En una portátil, el subtítulo cede su lugar para que la barra siga en una fila.
+    "@media (max-width:1400px){.simbarra h1 .subtitulo{display:none;}}",
     ".ayuda{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;padding:2px 0;font-size:12px;line-height:1.3;}",
     ".ayuda section{background:var(--sim-fondo);border:1px solid var(--sim-borde);border-radius:10px;padding:4px 10px;min-width:0;}",
     ".ayuda h3{margin:0 0 3px;font-size:12.5px;color:var(--sim-acento);}",
@@ -776,6 +778,15 @@ var UI = (function () {
     ".simraiz dialog.acerca:not([open]){display:none;}",
     ".simraiz dialog.acerca.sinmodal{position:fixed;left:0;right:0;top:12px;margin:0 auto;z-index:50;}",
     ".simraiz dialog.acerca::backdrop{background:rgba(0,0,0,.55);}",
+    ".simraiz dialog.confirmar{width:min(420px,calc(100vw - 24px));max-width:none;padding:16px 18px;border:1px solid var(--sim-borde);border-radius:12px;background:var(--sim-panel);color:var(--sim-texto);box-shadow:0 12px 40px rgba(0,0,0,.35);}",
+    ".simraiz dialog.confirmar:not([open]){display:none;}",
+    ".simraiz dialog.confirmar.sinmodal{position:fixed;left:0;right:0;top:25vh;margin:0 auto;z-index:50;}",
+    ".simraiz dialog.confirmar::backdrop{background:rgba(0,0,0,.55);}",
+    ".confirmar h2{margin:0 0 6px;font-size:17px;}",
+    ".confirmar p{margin:0 0 14px;font-size:13.5px;line-height:1.5;}",
+    ".confirmar .botones{display:flex;justify-content:flex-end;gap:8px;}",
+    ".simraiz dialog.confirmar button{padding:6px 16px;min-height:40px;}",
+    ".simraiz dialog.confirmar button.limpiar{border-color:var(--sim-mal);color:var(--sim-mal);font-weight:600;}",
     ".acerca .cabacerca{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--sim-cabecera);color:var(--sim-cabtexto);flex:0 0 auto;}",
     ".acerca .cabacerca .logo{width:40px;height:40px;}",
     ".acerca .cabacerca div{flex:1;min-width:0;}",
@@ -1084,6 +1095,11 @@ var UI = (function () {
       selEjemplo.value = "";
     });
     barra.appendChild(selEjemplo);
+    var bNueva = boton("Nueva red", "enedicion nuevared");
+    bNueva.title = "Quita todos los equipos del lienzo. Antes pregunta.";
+    bNueva.setAttribute("aria-haspopup", "dialog");
+    bNueva.addEventListener("click", pedirNuevaRed);
+    barra.appendChild(bNueva);
     barra.appendChild(el("span", "espacio"));
     barra.appendChild(el("span", "enpres", "Modo presentación"));
     var bImp = boton("Importar", "enedicion");
@@ -1331,6 +1347,8 @@ var UI = (function () {
     registrar("inicio", "Simulador listo. Pestaña activa: Simulación.");
     S.acerca = armarAcerca();
     S.raiz.appendChild(S.acerca);
+    S.confirmar = armarConfirmar();
+    S.raiz.appendChild(S.confirmar);
     seguirEnlace();
     window.addEventListener("hashchange", seguirEnlace);
   }
@@ -2336,10 +2354,14 @@ var UI = (function () {
       ". Para seguir conectando, tocá un puerto.");
   }
 
-  function cancelarHerramientas() {
+  function desarmarHerramientas() {
     S.colocando = null; S.herramientaCable = false; S.herramientaFalla = null; S.cableOrigen = null;
     var todos = S.paleta ? S.paleta.querySelectorAll(".palitem") : [];
     for (var i = 0; i < todos.length; i++) { todos[i].classList.remove("armado"); }
+  }
+
+  function cancelarHerramientas() {
+    desarmarHerramientas();
     renderLienzo();
     avisar("Listo, se canceló.");
   }
@@ -2835,16 +2857,23 @@ var UI = (function () {
   // Si el paso es de otra red, se olvida lo que era de la que estaba y la dirección deja de nombrar
   // el ejemplo.
   function restaurarDelHistorial(paso) {
-    if (paso.red !== S.redActual) {
+    var otraRed = paso.red !== S.redActual;
+    if (otraRed) {
       olvidarRed();
       anotarEnlaceEjemplo();
       S.redActual = paso.red;
     }
     S.topologia = JSON.parse(paso.texto);
     reconstruirEstado(); recontarNombres(); renderTodo();
+    // La vista era la de la red que había: ésta podría quedar fuera de la pantalla.
+    if (otraRed) { ajustarVista(); }
   }
 
   function atajos(ev) {
+    if (confirmarAbierto()) {
+      if (ev.key === "Escape" && S.confirmar.classList.contains("sinmodal")) { cerrarConfirmar(); }
+      return;
+    }
     // Con «Acerca de» abierta, las teclas son de la ventana. Esc la cierra el navegador; si no tiene
     // <dialog>, se cierra acá.
     if (acercaAbierta()) {
@@ -7378,10 +7407,96 @@ var UI = (function () {
     if (typeof S.acerca.close === "function") { S.acerca.close(); } else { S.acerca.removeAttribute("open"); }
   }
 
+  /* ---------------- Nueva red ---------------- */
+
+  // Se pregunta antes de limpiar: quien no conoce Deshacer no tiene que perder su red de un toque.
+  function armarConfirmar() {
+    var d = el("dialog", "confirmar");
+    d.setAttribute("aria-labelledby", "confirmar-titulo");
+    d.setAttribute("aria-describedby", "confirmar-texto");
+    d.appendChild(el("h2", "", "¿Limpiar el lienzo?")).id = "confirmar-titulo";
+    d.appendChild(el("p", "", "")).id = "confirmar-texto";
+    var fila = el("div", "botones");
+    var no = boton("Cancelar", "cancelar");
+    no.addEventListener("click", cerrarConfirmar);
+    var si = boton("Limpiar", "limpiar");
+    si.addEventListener("click", limpiarLienzo);
+    fila.appendChild(no); fila.appendChild(si);
+    d.appendChild(fila);
+    // Tocar afuera es cancelar.
+    var empezoAfuera = false;
+    d.addEventListener("pointerdown", function (ev) { empezoAfuera = ev.target === d && fueraDe(d, ev); });
+    d.addEventListener("click", function (ev) { if (ev.target === d && empezoAfuera) { cerrarConfirmar(); } });
+    return d;
+  }
+
+  // El margen interior de la ventana también la tiene por destino del toque: se mira la posición.
+  function fueraDe(d, ev) {
+    var r = d.getBoundingClientRect();
+    return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+  }
+
+  function confirmarAbierto() { return !!S.confirmar && S.confirmar.hasAttribute("open"); }
+
+  function cerrarConfirmar() {
+    if (!confirmarAbierto()) { return; }
+    if (typeof S.confirmar.close === "function") { S.confirmar.close(); } else { S.confirmar.removeAttribute("open"); }
+  }
+
+  // ¿Hay algo cargado? El modo no cuenta, y tampoco las listas ni los campos vacíos.
+  function tieneDatos(valor) {
+    if (Array.isArray(valor)) { return valor.length > 0; }
+    if (valor && typeof valor === "object") {
+      return Object.keys(valor).some(function (k) { return k !== "modo" && tieneDatos(valor[k]); });
+    }
+    return !!valor;
+  }
+
+  function pedirNuevaRed() {
+    var d = S.confirmar;
+    if (!d || confirmarAbierto()) { return; }
+    var equipos = (S.topologia.dispositivos || []).length;
+    var hayEjercicio = tieneDatos(S.topologia.escenario);
+    if (!equipos && !hayEjercicio) { avisar("El lienzo ya está vacío."); return; }
+    var partes = [];
+    if (equipos) {
+      partes.push((equipos === 1 ? "Se quita el equipo del lienzo" : "Se quitan los " + equipos + " equipos del lienzo") +
+        ((S.topologia.enlaces || []).length ? " y sus cables." : "."));
+    }
+    if (hayEjercicio) {
+      partes.push((equipos ? "También se quita" : "Se quita") + " lo cargado para el ejercicio de esta red (objetivos, fallas, sectores o bloque).");
+    }
+    partes.push("Lo podés recuperar con Deshacer.");
+    d.querySelector("p").textContent = partes.join(" ");
+    ocultarTip();
+    if (typeof d.showModal === "function") { d.showModal(); }
+    else { d.classList.add("sinmodal"); d.setAttribute("open", ""); }
+    d.querySelector("button.cancelar").focus();
+  }
+
+  function limpiarLienzo() {
+    cerrarConfirmar();
+    desarmarHerramientas();
+    S.moviendoExtremo = null;
+    guardarRed();
+    // Un lienzo vacío no muestra resultados, consola ni capturas de lo que se quitó.
+    S.ultimo = null; S.ultimoDhcp = null; S.lineasConsola = [];
+    var cap = S.captura;
+    cap.activa = false; cap.enlace = ""; cap.paquetes = []; cap.n = 0; cap.sel = null; cap.descartados = 0; cap.desplazamiento = 0; cap.focoPendiente = null;
+    // En el celular el menú taparía el lienzo recién vaciado.
+    S.barra.classList.remove("menuabierto");
+    S.barra.querySelector(".menucel").setAttribute("aria-expanded", "false");
+    cargarTopologiaAjustada({ version: Escenarios.VERSION_FORMATO, nombre: "Red nueva", dispositivos: [], enlaces: [], escenario: null });
+    registrar("topologia", "Se limpió el lienzo.");
+    avisar("Lienzo vacío. Deshacer trae la red anterior.");
+  }
+
   function esEnlaceAcerca(hash) { return /^#acerca[.,;:)]*$/i.test(hash); }
 
   // La dirección puede pedir la ventana «Acerca de» o un ejemplo.
   function seguirEnlace(ev) {
+    // La pregunta hablaba de la red que había.
+    cerrarConfirmar();
     if (!esEnlaceAcerca(location.hash)) {
       cerrarAcerca();
       seguirEnlaceAEjemplo();
@@ -7519,19 +7634,20 @@ var UI = (function () {
     }
   }
 
-  function autoguardar() {
-    function guardar() {
-      // Un lienzo vacío no pisa lo guardado: sigue disponible para recuperarlo.
-      if (!(S.topologia.dispositivos || []).length) { return; }
-      try {
-        localStorage.setItem("simuladorRedes.topologia", JSON.stringify(S.topologia));
-      } catch (e) {
-        if (!S.avisoGuardado) {
-          S.avisoGuardado = true;
-          registrar("guardado", "El navegador bloqueó el autoguardado; la aplicación sigue andando sin guardar.");
-        }
+  function guardarRed() {
+    // Un lienzo vacío no pisa lo guardado: sigue disponible para recuperarlo.
+    if (!(S.topologia.dispositivos || []).length) { return; }
+    try {
+      localStorage.setItem("simuladorRedes.topologia", JSON.stringify(S.topologia));
+    } catch (e) {
+      if (!S.avisoGuardado) {
+        S.avisoGuardado = true;
+        registrar("guardado", "El navegador bloqueó el autoguardado; la aplicación sigue andando sin guardar.");
       }
     }
+  }
+
+  function autoguardar() {
     var previa = null;
     try { previa = localStorage.getItem("simuladorRedes.topologia"); }
     catch (e) { /* sin almacenamiento: se sigue igual */ }
@@ -7541,8 +7657,8 @@ var UI = (function () {
       if (!imp || !imp.ok) { S.guardadoIlegible = true; }
       else if ((imp.topologia.dispositivos || []).length) { S.trabajoPrevio = imp.topologia; }
     }
-    setInterval(guardar, 30000);
-    window.addEventListener("beforeunload", guardar);
+    setInterval(guardarRed, 30000);
+    window.addEventListener("beforeunload", guardarRed);
   }
 
   function importarPorArchivo() {
@@ -7639,7 +7755,7 @@ var UI = (function () {
     anotarEnlaceEjemplo(idEjemplo);
     // Abrir otra red se puede deshacer: la que había queda en el historial.
     var historial = S.deshacer;
-    if ((S.topologia.dispositivos || []).length) { historial = historial.concat([pasoActual()]).slice(-60); }
+    if ((S.topologia.dispositivos || []).length || S.topologia.escenario) { historial = historial.concat([pasoActual()]).slice(-60); }
     cargarTopologia(topologia);
     S.deshacer = historial;
     ajustarVista();
@@ -7652,6 +7768,8 @@ var UI = (function () {
     if (S.capaAnim) { S.animToken++; limpiarAnim(); }
     if (S.ultimo && S.ultimo.colision) { S.ultimo = null; }
     if (S.ultimo) { S.ultimo.otraRed = true; }
+    // La verificación también: sus campos escribirían en la red que llega.
+    S.ultimaVerif = null; S.panelRes = "ping";
     S.fallasVivas = { enlaces: {}, equipos: {} };
     S.herramientaFalla = null;
     S.dnsRealActivo = false; S.dnsReal = {}; S.dnsRealOcupado = false; S.dnsRealGeneracion += 1;
