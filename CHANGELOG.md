@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.16.0 — 2026-11-30
+
+- **Exportar la red como imagen.** En la barra del lienzo, **Exportar imagen** baja toda la red en **PNG** (para un documento o una presentación) o **SVG** (se agranda sin perder nitidez), con su nombre arriba, sin los paneles ni la selección y con los colores del tema claro, aunque se esté usando el oscuro. Funciona sin conexión; también en el celular.
+
 ## 1.15.1 — 2026-11-30
 
 - **Los manuales se abren desde el simulador.** La pestaña **Ayuda** y la ventana **Acerca de** enlazan la guía del alumno y la guía para docentes, publicadas junto al simulador (necesitan internet).

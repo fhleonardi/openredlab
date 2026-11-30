@@ -781,7 +781,10 @@ var UI = (function () {
     ".simraiz dialog.acerca:not([open]){display:none;}",
     ".simraiz dialog.acerca.sinmodal{position:fixed;left:0;right:0;top:12px;margin:0 auto;z-index:50;}",
     ".simraiz dialog.acerca::backdrop{background:rgba(0,0,0,.55);}",
-    ".simraiz dialog.confirmar{width:min(420px,calc(100vw - 24px));max-width:none;padding:16px 18px;border:1px solid var(--sim-borde);border-radius:12px;background:var(--sim-panel);color:var(--sim-texto);box-shadow:0 12px 40px rgba(0,0,0,.35);}",
+    ".simraiz dialog.confirmar .formatos{display:flex;gap:8px;margin:0 0 14px;}",
+    ".simraiz dialog.confirmar .formatos button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;}",
+    ".simraiz dialog.confirmar .formatos small{color:var(--sim-tenue);font-size:12px;}",
+    ".simraiz dialog.confirmar{box-sizing:border-box;width:min(420px,calc(100vw - 24px));max-width:none;padding:16px 18px;border:1px solid var(--sim-borde);border-radius:12px;background:var(--sim-panel);color:var(--sim-texto);box-shadow:0 12px 40px rgba(0,0,0,.35);}",
     ".simraiz dialog.confirmar:not([open]){display:none;}",
     ".simraiz dialog.confirmar.sinmodal{position:fixed;left:0;right:0;top:25vh;margin:0 auto;z-index:50;}",
     ".simraiz dialog.confirmar::backdrop{background:rgba(0,0,0,.55);}",
@@ -1256,6 +1259,11 @@ var UI = (function () {
       renderLienzo();
     });
     tools.appendChild(selDom);
+    var bImagen = boton("Exportar imagen", "exportarimagen");
+    bImagen.title = "Baja la red como imagen PNG o SVG, sin los paneles, para un informe";
+    bImagen.setAttribute("aria-haspopup", "dialog");
+    bImagen.addEventListener("click", pedirImagen);
+    tools.appendChild(bImagen);
     var cuentaDom = el("span", "cuentadom");
     tools.appendChild(cuentaDom);
     S.cuentaDominios = cuentaDom;
@@ -1352,6 +1360,8 @@ var UI = (function () {
     S.raiz.appendChild(S.acerca);
     S.confirmar = armarConfirmar();
     S.raiz.appendChild(S.confirmar);
+    S.dialogoImagen = armarDialogoImagen();
+    S.raiz.appendChild(S.dialogoImagen);
     seguirEnlace();
     window.addEventListener("hashchange", seguirEnlace);
   }
@@ -1674,6 +1684,7 @@ var UI = (function () {
       var halo = null;
       if (S.seleccionado === d.id) {
         halo = document.createElementNS(svgNS, "rect");
+        halo.setAttribute("class", "seleccion");
         halo.setAttribute("x", -34); halo.setAttribute("y", -32);
         halo.setAttribute("width", 68); halo.setAttribute("height", 64);
         halo.setAttribute("rx", 10);
@@ -2875,6 +2886,10 @@ var UI = (function () {
   function atajos(ev) {
     if (confirmarAbierto()) {
       if (ev.key === "Escape" && S.confirmar.classList.contains("sinmodal")) { cerrarConfirmar(); }
+      return;
+    }
+    if (imagenAbierta()) {
+      if (ev.key === "Escape" && S.dialogoImagen.classList.contains("sinmodal")) { cerrarImagen(); }
       return;
     }
     // Con «Acerca de» abierta, las teclas son de la ventana. Esc la cierra el navegador; si no tiene
@@ -7419,6 +7434,166 @@ var UI = (function () {
     if (typeof S.acerca.close === "function") { S.acerca.close(); } else { S.acerca.removeAttribute("open"); }
   }
 
+  /* ---------------- Exportar la red como imagen ---------------- */
+
+  // Lo que se pasa del estilo calculado al SVG exportado: así no depende de las clases ni de las
+  // variables del tema, y se ve igual en cualquier visor.
+  var ESTILOS_IMAGEN = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap",
+    "stroke-linejoin", "stroke-opacity", "opacity", "font-family", "font-size", "font-weight", "font-style",
+    "text-anchor", "dominant-baseline", "paint-order", "visibility"];
+
+  // El SVG de la red, sin los paneles, la selección ni la animación, y siempre con los colores del tema
+  // claro, que se imprime y se lee mejor. Devuelve null si no hay nada para dibujar.
+  function imagenSvg() {
+    if (!(S.topologia.dispositivos || []).length || !S.capaMundo) { return null; }
+    var svgNS = "http://www.w3.org/2000/svg";
+    var oscuro = S.raiz.classList.contains("oscuro");
+    if (oscuro) { S.raiz.classList.remove("oscuro"); }
+    try {
+      var caja = null;
+      [S.capaEnlaces, S.capaNodos].forEach(function (capa) {
+        var b = capa.getBBox();
+        if (!b.width && !b.height) { return; }
+        caja = caja ? { x1: Math.min(caja.x1, b.x), y1: Math.min(caja.y1, b.y), x2: Math.max(caja.x2, b.x + b.width), y2: Math.max(caja.y2, b.y + b.height) }
+          : { x1: b.x, y1: b.y, x2: b.x + b.width, y2: b.y + b.height };
+      });
+      if (!caja) { return null; }
+      var margen = 24, titulo = 44;
+      var nombre = String(S.topologia.nombre || "Red");
+      var ancho = Math.ceil(Math.max(caja.x2 - caja.x1 + 2 * margen, nombre.length * 11 + 2 * margen));
+      var alto = Math.ceil(caja.y2 - caja.y1 + 2 * margen + titulo);
+      var estiloRaiz = getComputedStyle(S.raiz);
+      var fondo = estiloRaiz.getPropertyValue("--sim-fondo").trim() || "#ffffff";
+      var texto = estiloRaiz.getPropertyValue("--sim-texto").trim() || "#000000";
+      var out = document.createElementNS(svgNS, "svg");
+      out.setAttribute("xmlns", svgNS);
+      out.setAttribute("width", ancho); out.setAttribute("height", alto);
+      out.setAttribute("viewBox", "0 0 " + ancho + " " + alto);
+      out.setAttribute("font-family", "system-ui,'Segoe UI',Roboto,Arial,sans-serif");
+      var bg = document.createElementNS(svgNS, "rect");
+      bg.setAttribute("width", "100%"); bg.setAttribute("height", "100%"); bg.setAttribute("fill", fondo);
+      out.appendChild(bg);
+      var tit = document.createElementNS(svgNS, "text");
+      tit.setAttribute("x", margen); tit.setAttribute("y", margen + 10);
+      tit.setAttribute("font-size", "18"); tit.setAttribute("font-weight", "700"); tit.setAttribute("fill", texto);
+      tit.textContent = nombre;
+      out.appendChild(tit);
+      var dibujo = document.createElementNS(svgNS, "g");
+      var dx = (ancho - (caja.x2 - caja.x1)) / 2 - caja.x1;
+      dibujo.setAttribute("transform", "translate(" + dx + " " + (margen + titulo - caja.y1) + ")");
+      [S.capaEnlaces, S.capaNodos].forEach(function (capa) { dibujo.appendChild(copiarConEstilo(capa)); });
+      out.appendChild(dibujo);
+      Array.prototype.forEach.call(out.querySelectorAll(".seleccion,title"), function (n) { n.parentNode.removeChild(n); });
+      Array.prototype.forEach.call(out.querySelectorAll("*"), function (n) {
+        ["class", "tabindex", "role", "aria-label", "data-id", "focusable"].forEach(function (a) { n.removeAttribute(a); });
+      });
+      return new XMLSerializer().serializeToString(out);
+    } finally {
+      if (oscuro) { S.raiz.classList.add("oscuro"); }
+    }
+  }
+
+  // Copia profunda de un nodo del lienzo con el estilo calculado de cada elemento escrito en él.
+  function copiarConEstilo(original) {
+    var copia = original.cloneNode(true);
+    var de = [original].concat(Array.prototype.slice.call(original.querySelectorAll("*")));
+    var a = [copia].concat(Array.prototype.slice.call(copia.querySelectorAll("*")));
+    for (var i = 0; i < de.length; i++) {
+      var calc = getComputedStyle(de[i]);
+      var estilo = [];
+      ESTILOS_IMAGEN.forEach(function (p) {
+        var v = calc.getPropertyValue(p);
+        if (v && v !== "normal" && v !== "auto") { estilo.push(p + ":" + v); }
+      });
+      a[i].removeAttribute("style");
+      if (calc.display === "none") { estilo.push("display:none"); }
+      if (estilo.length) { a[i].setAttribute("style", estilo.join(";")); }
+    }
+    return copia;
+  }
+
+  function armarDialogoImagen() {
+    var d = el("dialog", "confirmar imagen");
+    d.setAttribute("aria-labelledby", "imagen-titulo");
+    d.appendChild(el("h2", "", "Exportar la red como imagen")).id = "imagen-titulo";
+    d.appendChild(el("p", "", "Se baja toda la red, con su nombre arriba, sin los paneles y con los colores del tema claro."));
+    var formatos = el("div", "formatos");
+    [["png", "PNG", "para un documento o una presentación"], ["svg", "SVG", "se agranda sin perder nitidez"]].forEach(function (f) {
+      var b = boton("", "formato");
+      b.setAttribute("data-formato", f[0]);
+      b.innerHTML = "<b>" + f[1] + "</b><small>" + f[2] + "</small>";
+      b.addEventListener("click", function () { cerrarImagen(); exportarImagen(f[0]); });
+      formatos.appendChild(b);
+    });
+    d.appendChild(formatos);
+    var fila = el("div", "botones");
+    var no = boton("Cancelar", "cancelar");
+    no.addEventListener("click", cerrarImagen);
+    fila.appendChild(no);
+    d.appendChild(fila);
+    var empezoAfuera = false;
+    d.addEventListener("pointerdown", function (ev) { empezoAfuera = ev.target === d && fueraDe(d, ev); });
+    d.addEventListener("click", function (ev) { if (ev.target === d && empezoAfuera) { cerrarImagen(); } });
+    return d;
+  }
+
+  function imagenAbierta() { return !!S.dialogoImagen && S.dialogoImagen.hasAttribute("open"); }
+
+  function cerrarImagen() {
+    if (!imagenAbierta()) { return; }
+    if (typeof S.dialogoImagen.close === "function") { S.dialogoImagen.close(); } else { S.dialogoImagen.removeAttribute("open"); }
+  }
+
+  function pedirImagen() {
+    var d = S.dialogoImagen;
+    if (!d || imagenAbierta()) { return; }
+    if (!(S.topologia.dispositivos || []).length) { avisar("El lienzo está vacío: no hay nada para exportar."); return; }
+    ocultarTip();
+    if (typeof d.showModal === "function") { d.showModal(); }
+    else { d.classList.add("sinmodal"); d.setAttribute("open", ""); }
+    d.querySelector("button[data-formato=png]").focus();
+  }
+
+  function descargarBlob(blob, nombreArchivo) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = nombreArchivo;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  // PNG al doble de resolución, para que se lea bien impreso; si es muy grande, a menos.
+  function exportarImagen(formato) {
+    var svg;
+    try { svg = imagenSvg(); }
+    catch (e) { registrar("exportar", "No se pudo armar la imagen: " + e.message); avisar("No se pudo exportar la imagen."); return; }
+    if (!svg) { avisar("El lienzo está vacío: no hay nada para exportar."); return; }
+    var base = nombreDeArchivo(S.topologia.nombre || "red");
+    if (formato === "svg") {
+      descargarBlob(new Blob([svg], { type: "image/svg+xml" }), base + ".svg");
+      registrar("exportar", "Se exportó la red como imagen SVG.");
+      return;
+    }
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var escala = Math.max(1, Math.min(2, 8000 / Math.max(img.width, img.height)));
+        var lienzo = document.createElement("canvas");
+        lienzo.width = Math.round(img.width * escala); lienzo.height = Math.round(img.height * escala);
+        var ctx = lienzo.getContext("2d");
+        ctx.scale(escala, escala);
+        ctx.drawImage(img, 0, 0);
+        lienzo.toBlob(function (blob) {
+          if (!blob) { avisar("No se pudo exportar la imagen."); return; }
+          descargarBlob(blob, base + ".png");
+          registrar("exportar", "Se exportó la red como imagen PNG.");
+        }, "image/png");
+      } catch (e) { registrar("exportar", "No se pudo armar el PNG: " + e.message); avisar("No se pudo exportar la imagen."); }
+    };
+    img.onerror = function () { avisar("No se pudo exportar la imagen."); };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+
   /* ---------------- Nueva red ---------------- */
 
   // Se pregunta antes de limpiar: quien no conoce Deshacer no tiene que perder su red de un toque.
@@ -7509,6 +7684,7 @@ var UI = (function () {
   function seguirEnlace(ev) {
     // La pregunta hablaba de la red que había.
     cerrarConfirmar();
+    cerrarImagen();
     if (!esEnlaceAcerca(location.hash)) {
       cerrarAcerca();
       seguirEnlaceAEjemplo();
@@ -7836,6 +8012,7 @@ var UI = (function () {
     iniciar: iniciar,
     cargarTopologia: cargarTopologia,
     topologiaActual: topologiaActual,
+    imagenSvg: imagenSvg,
     seleccionar: seleccionar,
     seleccionarEnlace: seleccionarEnlace,
     animarPing: animarPing,
