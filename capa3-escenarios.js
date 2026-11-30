@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.17.0";
+  var VERSION_APP = "1.18.0";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -4326,6 +4326,13 @@ var Escenarios = (function () {
     revisarEscenario: revisarEscenario,
     compararLaboratorio: compararLaboratorio,
     verificarDiseno: verificarDiseno,
+    // Las tablas del formato de archivo, para generar su esquema JSON (herramientas/esquema.js).
+    FORMATO: {
+      TIPOS: TIPOS_VALIDOS, MEDIOS: MEDIOS_VALIDOS, INTERFACES: INTERFACES_ESPERADAS,
+      MODELOS_ROUTER: MODELOS_ROUTER, MODELOS_SWITCH: MODELOS_SWITCH, MODELOS_SPLITTER: MODELOS_SPLITTER,
+      PUERTOS_ROUTER_MIN: PUERTOS_ROUTER_MIN, PUERTOS_ROUTER_MAX: PUERTOS_ROUTER_MAX,
+      TIPOS_REGISTRO: TIPOS_REGISTRO, TIPOS_FALLA: TIPOS_FALLA, TIPOS_OBJETIVO: TIPOS_OBJETIVO, CLAVES_PARCHE: CLAVES_PARCHE
+    },
     copiarEquipos: copiarEquipos,
     pegarEquipos: pegarEquipos,
     ordenarTopologia: ordenarTopologia,

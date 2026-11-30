@@ -30,3 +30,6 @@ jobs:
 
       - name: Autopruebas de las capas 1 a 3
         run: node herramientas/pruebas/correr.js
+
+      - name: Esquema JSON del formato y guía para IA al día
+        run: node herramientas/esquema.js --verificar

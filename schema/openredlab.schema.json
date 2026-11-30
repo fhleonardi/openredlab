@@ -1,0 +1,4279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fhleonardi.github.io/openredlab/schema/openredlab.schema.json",
+  "title": "Red de OpenRedLab",
+  "description": "Archivo de red del simulador OpenRedLab (formato 1). Generado por herramientas/esquema.js: no editar a mano. El simulador además controla lo que un esquema no puede: que los id de los cables existan, que cada puerto de cobre o fibra tenga un solo cable, que los modos de radio combinen y que los registros DNS sean de su zona.",
+  "type": "object",
+  "required": [
+    "version",
+    "nombre",
+    "dispositivos",
+    "enlaces"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "description": "Versión del formato de archivo."
+    },
+    "nombre": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Nombre de la red; se usa como título y para nombrar archivos."
+    },
+    "generador": {
+      "type": "string",
+      "description": "Con qué versión del simulador se exportó. Informativo."
+    },
+    "dispositivos": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dispositivo"
+      }
+    },
+    "enlaces": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/enlace"
+      }
+    },
+    "escenario": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/escenario"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "ip": {
+      "type": "string",
+      "pattern": "^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$",
+      "description": "IPv4 en decimal con puntos, por ejemplo 192.168.10.1"
+    },
+    "ipOpcional": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "const": ""
+        },
+        {
+          "$ref": "#/$defs/ip"
+        }
+      ]
+    },
+    "prefijo": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 32,
+      "description": "Largo de la máscara: 24 es 255.255.255.0"
+    },
+    "cidr": {
+      "type": "string",
+      "pattern": "^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\/(3[0-2]|[12]?\\d)$",
+      "description": "Red con su prefijo, por ejemplo 10.45.7.0/26 (0.0.0.0/0 es cualquiera)"
+    },
+    "puerto": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "interfaz": {
+      "type": "object",
+      "required": [
+        "id",
+        "medio",
+        "habilitada",
+        "prefijo"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nombre del puerto; ver los puertos de cada tipo en docs/guia-ia.md"
+        },
+        "nombre": {
+          "type": "string"
+        },
+        "medio": {
+          "enum": [
+            "ethernet",
+            "fibra",
+            "wireless"
+          ]
+        },
+        "habilitada": {
+          "type": "boolean"
+        },
+        "modo": {
+          "enum": [
+            "estatico",
+            "dhcp"
+          ]
+        },
+        "ip": {
+          "$ref": "#/$defs/ipOpcional"
+        },
+        "prefijo": {
+          "$ref": "#/$defs/prefijo"
+        },
+        "mascara": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mac": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Mejor null: el simulador asigna una."
+        },
+        "modoRadio": {
+          "enum": [
+            null,
+            "",
+            "ap",
+            "cliente",
+            "bridge"
+          ],
+          "description": "Sólo en puertos wireless."
+        },
+        "nat": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "NAT de salida: sólo en routers, en el puerto que va a internet."
+        },
+        "enBridge": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Puerto miembro del bridge del router; no lleva IP."
+        }
+      }
+    },
+    "ruta": {
+      "type": "object",
+      "required": [
+        "destino",
+        "prefijo"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "destino": {
+          "$ref": "#/$defs/ip"
+        },
+        "prefijo": {
+          "$ref": "#/$defs/prefijo"
+        },
+        "siguienteSalto": {
+          "$ref": "#/$defs/ipOpcional"
+        }
+      }
+    },
+    "regla": {
+      "type": "object",
+      "required": [
+        "accion",
+        "origen",
+        "destino"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "accion": {
+          "enum": [
+            "bloquear",
+            "permitir"
+          ]
+        },
+        "origen": {
+          "$ref": "#/$defs/cidr"
+        },
+        "destino": {
+          "$ref": "#/$defs/cidr"
+        },
+        "protocolo": {
+          "enum": [
+            null,
+            "",
+            "icmp",
+            "tcp",
+            "udp"
+          ]
+        },
+        "puerto": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "const": ""
+            },
+            {
+              "$ref": "#/$defs/puerto"
+            }
+          ]
+        },
+        "entrada": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Puerto por el que entra el paquete (o «bridge»)."
+        }
+      }
+    },
+    "redireccion": {
+      "type": "object",
+      "required": [
+        "protocolo",
+        "puerto",
+        "ipInterna",
+        "puertoInterno"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocolo": {
+          "enum": [
+            "tcp",
+            "udp"
+          ]
+        },
+        "puerto": {
+          "$ref": "#/$defs/puerto"
+        },
+        "ipInterna": {
+          "$ref": "#/$defs/ip"
+        },
+        "puertoInterno": {
+          "$ref": "#/$defs/puerto"
+        }
+      }
+    },
+    "dhcp": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "habilitado"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "habilitado": {
+              "type": "boolean"
+            },
+            "desde": {
+              "$ref": "#/$defs/ipOpcional"
+            },
+            "hasta": {
+              "$ref": "#/$defs/ipOpcional"
+            },
+            "prefijo": {
+              "$ref": "#/$defs/prefijo"
+            },
+            "gateway": {
+              "$ref": "#/$defs/ipOpcional"
+            },
+            "dns": {
+              "$ref": "#/$defs/ipOpcional"
+            }
+          }
+        }
+      ]
+    },
+    "servicios": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "escuchando": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "required": [
+                  "protocolo",
+                  "puerto"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "protocolo": {
+                    "enum": [
+                      "tcp",
+                      "udp"
+                    ]
+                  },
+                  "puerto": {
+                    "$ref": "#/$defs/puerto"
+                  },
+                  "nombre": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "dns": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "zona",
+                    "registros"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "zona": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Dominio del que el servidor es autoritativo, por ejemplo oficina.local"
+                    },
+                    "recursivo": {
+                      "type": "boolean",
+                      "description": "Si resuelve también nombres de afuera de su zona."
+                    },
+                    "registros": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "nombre",
+                          "tipo",
+                          "valor"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "tipo": {
+                            "enum": [
+                              "A",
+                              "CNAME",
+                              "MX",
+                              "NS",
+                              "PTR"
+                            ]
+                          },
+                          "valor": {
+                            "type": "string"
+                          },
+                          "prioridad": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "ttl": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "dispositivo": {
+      "type": "object",
+      "required": [
+        "id",
+        "tipo",
+        "nombre",
+        "x",
+        "y",
+        "encendido",
+        "interfaces"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Único en la red; minúsculas y guiones, por ejemplo pc-admin."
+        },
+        "tipo": {
+          "enum": [
+            "pc",
+            "servidor",
+            "switch-l2",
+            "router",
+            "camara",
+            "iot",
+            "ap",
+            "internet",
+            "splitter"
+          ]
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "description": "El nombre que se ve en el lienzo."
+        },
+        "modelo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "x": {
+          "type": "number",
+          "description": "Posición en el lienzo; «Ordenar» la acomoda."
+        },
+        "y": {
+          "type": "number"
+        },
+        "encendido": {
+          "type": "boolean"
+        },
+        "interfaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/interfaz"
+          }
+        },
+        "gateway": {
+          "$ref": "#/$defs/ipOpcional"
+        },
+        "dns": {
+          "$ref": "#/$defs/ipOpcional"
+        },
+        "rutas": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/ruta"
+          }
+        },
+        "dhcp": {
+          "$ref": "#/$defs/dhcp"
+        },
+        "reglas": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/regla"
+          }
+        },
+        "politica": {
+          "enum": [
+            null,
+            "permitir",
+            "bloquear"
+          ]
+        },
+        "redirecciones": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/redireccion"
+          }
+        },
+        "reenviaDns": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "bridge": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "prefijo"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ip": {
+                  "$ref": "#/$defs/ipOpcional"
+                },
+                "prefijo": {
+                  "$ref": "#/$defs/prefijo"
+                },
+                "mac": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "nat": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "habilitada": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "servicios": {
+          "$ref": "#/$defs/servicios"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "pc"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 2,
+                "maxItems": 2,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "eth0"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "wlan0"
+                        },
+                        "medio": {
+                          "const": "wireless"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "servidor"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 1,
+                "maxItems": 1,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "eth0"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "switch-l2"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 9,
+                "maxItems": 9,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/1"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/2"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/3"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/4"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/5"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/6"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/7"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/8"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fib0"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "router"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 1,
+                "maxItems": 16
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "router"
+              },
+              "modelo": {
+                "const": "8-puertos"
+              }
+            },
+            "required": [
+              "tipo",
+              "modelo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 1,
+                "maxItems": 16
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "router"
+              },
+              "modelo": {
+                "const": "firewall"
+              }
+            },
+            "required": [
+              "tipo",
+              "modelo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 1,
+                "maxItems": 16
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "router"
+              },
+              "modelo": {
+                "const": "ont"
+              }
+            },
+            "required": [
+              "tipo",
+              "modelo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 1,
+                "maxItems": 16
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "camara"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 2,
+                "maxItems": 2,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "eth0"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "wlan0"
+                        },
+                        "medio": {
+                          "const": "wireless"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "iot"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 1,
+                "maxItems": 1,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "wlan0"
+                        },
+                        "medio": {
+                          "const": "wireless"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "ap"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 2,
+                "maxItems": 2,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "wlan0"
+                        },
+                        "medio": {
+                          "const": "wireless"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "eth0"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "internet"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 1,
+                "maxItems": 1,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "eth0"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "splitter"
+              },
+              "modelo": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 9,
+                "maxItems": 9,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "in"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out1"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out2"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out3"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out4"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out5"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out6"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out7"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out8"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "switch-l2"
+              },
+              "modelo": {
+                "const": "24-puertos"
+              }
+            },
+            "required": [
+              "tipo",
+              "modelo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 25,
+                "maxItems": 25,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/1"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/2"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/3"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/4"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/5"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/6"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/7"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/8"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/9"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/10"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/11"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/12"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/13"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/14"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/15"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/16"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/17"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/18"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/19"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/20"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/21"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/22"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/23"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/24"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fib0"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "switch-l2"
+              },
+              "modelo": {
+                "const": "48-puertos"
+              }
+            },
+            "required": [
+              "tipo",
+              "modelo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 49,
+                "maxItems": 49,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/1"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/2"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/3"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/4"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/5"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/6"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/7"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/8"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/9"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/10"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/11"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/12"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/13"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/14"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/15"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/16"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/17"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/18"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/19"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/20"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/21"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/22"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/23"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/24"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/25"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/26"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/27"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/28"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/29"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/30"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/31"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/32"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/33"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/34"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/35"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/36"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/37"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/38"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/39"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/40"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/41"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/42"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/43"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/44"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/45"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/46"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/47"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/48"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fib0"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "switch-l2"
+              },
+              "modelo": {
+                "const": "hub"
+              }
+            },
+            "required": [
+              "tipo",
+              "modelo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 8,
+                "maxItems": 8,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/1"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/2"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/3"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/4"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/5"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/6"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/7"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "fa0/8"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "switch-l2"
+              },
+              "modelo": {
+                "const": "olt"
+              }
+            },
+            "required": [
+              "tipo",
+              "modelo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 2,
+                "maxItems": 2,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "up1"
+                        },
+                        "medio": {
+                          "const": "ethernet"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "pon0"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "splitter"
+              },
+              "modelo": {
+                "const": "1x32"
+              }
+            },
+            "required": [
+              "tipo",
+              "modelo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "interfaces": {
+                "minItems": 33,
+                "maxItems": 33,
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "in"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out1"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out2"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out3"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out4"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out5"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out6"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out7"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out8"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out9"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out10"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out11"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out12"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out13"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out14"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out15"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out16"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out17"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out18"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out19"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out20"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out21"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out22"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out23"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out24"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out25"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out26"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out27"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out28"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out29"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out30"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out31"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "const": "out32"
+                        },
+                        "medio": {
+                          "const": "fibra"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "medio"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "router"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "modelo": {
+                "enum": [
+                  null,
+                  "8-puertos",
+                  "firewall",
+                  "ont"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "switch-l2"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "modelo": {
+                "enum": [
+                  null,
+                  "24-puertos",
+                  "48-puertos",
+                  "hub",
+                  "olt"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "splitter"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "then": {
+            "properties": {
+              "modelo": {
+                "enum": [
+                  null,
+                  "1x32"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "enum": [
+                  "router",
+                  "switch-l2",
+                  "splitter"
+                ]
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "else": {
+            "properties": {
+              "modelo": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "router"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "else": {
+            "properties": {
+              "bridge": {
+                "type": "null"
+              },
+              "redirecciones": {
+                "maxItems": 0
+              },
+              "reglas": {
+                "maxItems": 0
+              },
+              "reenviaDns": {
+                "enum": [
+                  null,
+                  false
+                ]
+              },
+              "interfaces": {
+                "items": {
+                  "properties": {
+                    "nat": {
+                      "enum": [
+                        null,
+                        false
+                      ]
+                    },
+                    "enBridge": {
+                      "enum": [
+                        null,
+                        false
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "servidor"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "else": {
+            "properties": {
+              "servicios": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "enlace": {
+      "type": "object",
+      "required": [
+        "id",
+        "a",
+        "b",
+        "tipo",
+        "estado"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "a": {
+          "$ref": "#/$defs/punta"
+        },
+        "b": {
+          "$ref": "#/$defs/punta"
+        },
+        "tipo": {
+          "enum": [
+            "ethernet",
+            "fibra",
+            "wireless"
+          ],
+          "description": "Tiene que coincidir con el medio de los dos puertos."
+        },
+        "estado": {
+          "enum": [
+            "up",
+            "down"
+          ]
+        },
+        "velocidadMbps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "retardoMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "jitterMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "perdidaPct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "distanciaKm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Longitud de un cable de fibra (GPON)."
+        }
+      }
+    },
+    "punta": {
+      "type": "object",
+      "required": [
+        "dispositivo",
+        "interfaz"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "dispositivo": {
+          "type": "string",
+          "description": "id del equipo"
+        },
+        "interfaz": {
+          "type": "string",
+          "description": "nombre del puerto"
+        }
+      }
+    },
+    "sector": {
+      "type": "object",
+      "required": [
+        "sector",
+        "hosts",
+        "dispositivos"
+      ],
+      "properties": {
+        "sector": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hosts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Hosts que necesita el sector (0 mientras se arma)"
+        },
+        "dispositivos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "id de equipos, o «id:puerto» para un puerto de router"
+        }
+      }
+    },
+    "falla": {
+      "oneOf": [
+        {
+          "type": "object",
+          "title": "Máscara incorrecta",
+          "properties": {
+            "tipo": {
+              "const": "mascara-incorrecta"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Equipo (id de un equipo de la red)"
+            },
+            "interfaz": {
+              "type": "string",
+              "description": "Puerto (nombre de un puerto de ese equipo)"
+            },
+            "prefijo": {
+              "$ref": "#/$defs/prefijo",
+              "description": "Prefijo que queda"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "interfaz",
+            "prefijo"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Puerto deshabilitado",
+          "properties": {
+            "tipo": {
+              "const": "interfaz-deshabilitada"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Equipo (id de un equipo de la red)"
+            },
+            "interfaz": {
+              "type": "string",
+              "description": "Puerto (nombre de un puerto de ese equipo)"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "interfaz"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Ruta faltante",
+          "properties": {
+            "tipo": {
+              "const": "ruta-faltante"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Router (id de un equipo de la red)"
+            },
+            "destino": {
+              "$ref": "#/$defs/ip"
+            },
+            "prefijo": {
+              "$ref": "#/$defs/prefijo"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "destino",
+            "prefijo"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "IP duplicada",
+          "properties": {
+            "tipo": {
+              "const": "ip-duplicada"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Equipo que queda con la IP repetida (id de un equipo de la red)"
+            },
+            "copiarDe": {
+              "type": "string",
+              "description": "Copia la IP de (id de un equipo de la red)"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "copiarDe"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Puerta de enlace incorrecta",
+          "properties": {
+            "tipo": {
+              "const": "gateway-incorrecto"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Equipo (id de un equipo de la red)"
+            },
+            "gateway": {
+              "$ref": "#/$defs/ip",
+              "description": "Puerta de enlace que queda"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "gateway"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Cable caído",
+          "properties": {
+            "tipo": {
+              "const": "enlace-caido"
+            },
+            "enlace": {
+              "type": "string",
+              "description": "Cable (id de un cable de la red)"
+            }
+          },
+          "required": [
+            "tipo",
+            "enlace"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Sin NAT",
+          "properties": {
+            "tipo": {
+              "const": "nat-faltante"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Router (id de un equipo de la red)"
+            },
+            "interfaz": {
+              "type": "string",
+              "description": "Puerto con NAT (nombre de un puerto de ese equipo)"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "interfaz"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Sin redirección",
+          "properties": {
+            "tipo": {
+              "const": "redireccion-faltante"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Router o firewall (id de un equipo de la red)"
+            },
+            "protocolo": {
+              "enum": [
+                "tcp",
+                "udp"
+              ]
+            },
+            "puerto": {
+              "$ref": "#/$defs/puerto"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "protocolo",
+            "puerto"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "DNS incorrecto",
+          "properties": {
+            "tipo": {
+              "const": "dns-incorrecto"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Equipo (id de un equipo de la red)"
+            },
+            "dns": {
+              "$ref": "#/$defs/ipOpcional",
+              "description": "DNS que queda (vacío: ninguno)"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Registro DNS borrado",
+          "properties": {
+            "tipo": {
+              "const": "registro-dns-borrado"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Servidor DNS (id de un equipo de la red)"
+            },
+            "nombre": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tipoRegistro": {
+              "enum": [
+                "A",
+                "CNAME",
+                "MX",
+                "NS",
+                "PTR"
+              ]
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "nombre"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Servicio detenido",
+          "properties": {
+            "tipo": {
+              "const": "servicio-detenido"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Servidor (id de un equipo de la red)"
+            },
+            "protocolo": {
+              "enum": [
+                "tcp",
+                "udp"
+              ]
+            },
+            "puerto": {
+              "$ref": "#/$defs/puerto"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "protocolo",
+            "puerto"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Regla de filtrado agregada",
+          "properties": {
+            "tipo": {
+              "const": "regla-agregada"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Router o firewall (id de un equipo de la red)"
+            },
+            "posicion": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Lugar en la lista (0: primera)"
+            },
+            "regla": {
+              "type": "object",
+              "properties": {
+                "accion": {
+                  "enum": [
+                    "bloquear",
+                    "permitir"
+                  ],
+                  "description": "Acción"
+                },
+                "origen": {
+                  "$ref": "#/$defs/cidr",
+                  "description": "Red de origen"
+                },
+                "destino": {
+                  "$ref": "#/$defs/cidr",
+                  "description": "Red de destino"
+                },
+                "protocolo": {
+                  "enum": [
+                    "icmp",
+                    "tcp",
+                    "udp"
+                  ],
+                  "description": "Protocolo"
+                },
+                "puerto": {
+                  "$ref": "#/$defs/puerto",
+                  "description": "Puerto de destino"
+                },
+                "entrada": {
+                  "type": "string",
+                  "description": "Entra por (nombre de un puerto de ese equipo)"
+                }
+              },
+              "required": [
+                "accion",
+                "origen",
+                "destino"
+              ],
+              "additionalProperties": false,
+              "if": {
+                "required": [
+                  "puerto"
+                ],
+                "properties": {
+                  "puerto": {
+                    "not": {
+                      "enum": [
+                        null,
+                        ""
+                      ]
+                    }
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "protocolo"
+                ],
+                "properties": {
+                  "protocolo": {
+                    "enum": [
+                      "tcp",
+                      "udp"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "regla"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "objetivo": {
+      "oneOf": [
+        {
+          "type": "object",
+          "title": "Ping",
+          "properties": {
+            "tipo": {
+              "const": "ping"
+            },
+            "origen": {
+              "type": "string",
+              "description": "Desde (id de un equipo de la red)"
+            },
+            "destino": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Hacia (IP o nombre) (una IP o un nombre)"
+            },
+            "esperado": {
+              "enum": [
+                "exito",
+                "falla"
+              ],
+              "description": "Se espera"
+            },
+            "codigo": {
+              "type": "string",
+              "pattern": "^D\\d{2}$",
+              "description": "Por esta causa (código de diagnóstico, por ejemplo D27)"
+            },
+            "descripcion": {
+              "type": "string",
+              "description": "Descripción para el alumno"
+            }
+          },
+          "required": [
+            "tipo",
+            "origen",
+            "destino",
+            "esperado"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Conectar a un servicio",
+          "properties": {
+            "tipo": {
+              "const": "conectar"
+            },
+            "origen": {
+              "type": "string",
+              "description": "Desde (id de un equipo de la red)"
+            },
+            "destino": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Hacia (IP o nombre) (una IP o un nombre)"
+            },
+            "protocolo": {
+              "enum": [
+                "tcp",
+                "udp"
+              ],
+              "description": "Protocolo"
+            },
+            "puerto": {
+              "$ref": "#/$defs/puerto",
+              "description": "Puerto"
+            },
+            "esperado": {
+              "enum": [
+                "exito",
+                "falla"
+              ],
+              "description": "Se espera"
+            },
+            "codigo": {
+              "type": "string",
+              "pattern": "^D\\d{2}$",
+              "description": "Por esta causa (código de diagnóstico, por ejemplo D27)"
+            },
+            "descripcion": {
+              "type": "string",
+              "description": "Descripción para el alumno"
+            }
+          },
+          "required": [
+            "tipo",
+            "origen",
+            "destino",
+            "protocolo",
+            "puerto",
+            "esperado"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Resolver un nombre",
+          "properties": {
+            "tipo": {
+              "const": "resolver"
+            },
+            "origen": {
+              "type": "string",
+              "description": "Desde (id de un equipo de la red)"
+            },
+            "nombre": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Nombre"
+            },
+            "tipoRegistro": {
+              "enum": [
+                "A",
+                "CNAME",
+                "MX",
+                "NS",
+                "PTR"
+              ],
+              "description": "Tipo de registro"
+            },
+            "valor": {
+              "type": "string",
+              "description": "Valor esperado (opcional)"
+            },
+            "esperado": {
+              "enum": [
+                "exito",
+                "falla"
+              ],
+              "description": "Se espera"
+            },
+            "codigo": {
+              "type": "string",
+              "pattern": "^D\\d{2}$",
+              "description": "Por esta causa (código de diagnóstico, por ejemplo D27)"
+            },
+            "descripcion": {
+              "type": "string",
+              "description": "Descripción para el alumno"
+            }
+          },
+          "required": [
+            "tipo",
+            "origen",
+            "nombre",
+            "esperado"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "escenario": {
+      "type": "object",
+      "description": "Un laboratorio (fallas y objetivos) o un desafío VLSM (bloque y sectores). Las fallas nunca van en el archivo del alumno.",
+      "properties": {
+        "modo": {
+          "enum": [
+            "docente",
+            "desafio",
+            "topologia"
+          ]
+        },
+        "fallas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/falla"
+          }
+        },
+        "objetivos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/objetivo"
+          }
+        },
+        "bloqueBase": {
+          "$ref": "#/$defs/cidr"
+        },
+        "bloque": {
+          "$ref": "#/$defs/cidr"
+        },
+        "requerimientos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sector"
+          }
+        },
+        "sectores": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sector"
+          }
+        },
+        "ejercicio": {
+          "type": "boolean"
+        },
+        "diseno": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}
