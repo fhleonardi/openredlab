@@ -11,12 +11,17 @@ toca una capa sube la versión y escribe qué cambió.
 
 El archivo final es un derivado: cada bloque <script> contiene exactamente el
 código de una capa. Los .js de capa son la fuente; nunca se edita el HTML a
-mano. La herramienta usa sólo la biblioteca estándar de Python y no forma
+mano. También genera, desde docs/*.md, las páginas de las guías que se publican
+junto al simulador (ver herramientas/guias.py), y las controla igual. La herramienta usa sólo la biblioteca estándar de Python y no forma
 parte del producto, que sigue siendo un único archivo sin dependencias.
 """
 import os
 import re
 import sys
+
+# Sin __pycache__ en el repositorio al importar el módulo de las guías.
+sys.dont_write_bytecode = True
+import guias  # noqa: E402
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # El archivo final se llama index.html para poder publicarlo como sitio.
@@ -46,6 +51,13 @@ def ensamblar(html):
         fin = html.index("</script>", inicio)
         html = html[:inicio] + codigo.rstrip("\n") + "\n\n" + html[fin:]
     return html
+
+
+def paginas_de_guias():
+    """(ruta de la página, contenido que tiene que tener) por cada guía."""
+    for nombre in guias.GUIAS:
+        md = os.path.join(RAIZ, "docs", nombre + ".md")
+        yield os.path.join(RAIZ, "docs", nombre + ".html"), guias.pagina(leer(md), nombre)
 
 
 def problema_de_version():
@@ -78,7 +90,17 @@ def main():
             print(NOMBRE + " NO coincide con los archivos de capa. Corré: python3 herramientas/ensamblar.py")
             return 1
         print(NOMBRE + " coincide con las cinco capas.")
+        for ruta, contenido in paginas_de_guias():
+            if not os.path.exists(ruta) or leer(ruta) != contenido:
+                print("docs/" + os.path.basename(ruta) + " NO coincide con su .md. Corré: python3 herramientas/ensamblar.py")
+                return 1
+        print("Las páginas de las guías coinciden con sus .md.")
         return 0
+    for ruta, contenido in paginas_de_guias():
+        if not os.path.exists(ruta) or leer(ruta) != contenido:
+            with open(ruta, "w", encoding="utf-8", newline="") as f:
+                f.write(contenido)
+            print("docs/" + os.path.basename(ruta) + " generada.")
     if nuevo == actual:
         print(NOMBRE + " ya estaba al día.")
         return 0

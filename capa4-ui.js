@@ -589,6 +589,9 @@ var UI = (function () {
     ".ayuda{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;padding:2px 0;font-size:12px;line-height:1.3;}",
     ".ayuda section{background:var(--sim-fondo);border:1px solid var(--sim-borde);border-radius:10px;padding:4px 10px;min-width:0;}",
     ".ayuda h3{margin:0 0 3px;font-size:12.5px;color:var(--sim-acento);}",
+    ".ayuda .manuales{grid-column:1/-1;margin:0;font-size:12.5px;}",
+    ".ayuda .manuales a{color:var(--sim-acento);font-weight:600;}",
+    ".ayuda .manuales span{color:var(--sim-tenue);}",
     ".ayuda ul,.ayuda ol{margin:0;padding-left:18px;}",
     ".ayuda li{margin:0;}",
     ".siminf .tabs .version{font-size:12px;color:var(--sim-tenue);white-space:nowrap;margin-right:16px;padding-right:16px;border-right:1px solid var(--sim-borde);}",
@@ -6558,13 +6561,15 @@ var UI = (function () {
   function panelAyuda(c) {
     c.innerHTML = "";
     var caja = el("div", "ayuda");
+    caja.appendChild(el("p", "manuales", "<b>Manuales:</b> " + enlaceExterno(URL_GUIA_ALUMNO, "Guía del alumno") + " · " +
+      enlaceExterno(URL_GUIA_DOCENTE, "Guía para docentes") + " <span>(se abren en otra pestaña; necesitan internet)</span>"));
     caja.appendChild(el("section", "",
       "<h3>Cómo empezar</h3><ol>" +
       "<li>Arrastrá equipos desde la paleta, o abrí <i>Ejemplos…</i> o <i>Importar</i>.</li>" +
       "<li>Tocá un puerto y después otro para unirlos con un cable.</li>" +
-      "<li>Seleccioná cada equipo y cargá IP, máscara y puerta de enlace.</li>" +
+      "<li>Seleccioná cada equipo y cargá IP, máscara y puerta de enlace: al agregarlo, una guía dice qué falta.</li>" +
       "<li>Probá con <i>Ping</i>: si falla, el recorrido dice dónde y por qué.</li>" +
-      "<li><i>Verificar</i> revisa tu diseño y los objetivos del ejercicio.</li></ol>"));
+      "<li><i>Verificar</i> revisa tu diseño y los objetivos del ejercicio. <i>Nueva red</i> empieza de cero.</li></ol>"));
     caja.appendChild(el("section", "",
       "<h3>Ideas clave</h3><ul>" +
       "<li>Cada equipo hace <b>«AND»</b> entre su máscara y las dos IP: misma red, entrega directa; si no, a la puerta de enlace.</li>" +
@@ -6599,7 +6604,7 @@ var UI = (function () {
       "<li>NAT de salida y redirección de puertos; DHCP, un rango por router; wireless, sólo distancia (" + alcance + " m; la escala del dibujo es aproximada).</li>" +
       "<li>Reglas: red, protocolo, puerto y entrada.</li>" +
       "<li>TCP sin retransmisiones ni congestión; la QoS es latencia, jitter y pérdida por cable.</li>" +
-      "<li>Sin colisiones en el hub; la captura no muestra ARP ni DHCP.</li>" +
+      "<li>El ping no choca en el hub (las colisiones, en <i>Transmitir a la vez</i>); la captura no muestra ARP ni DHCP.</li>" +
       "<li>GPON sin longitudes de onda ni ranging; valores ópticos didácticos.</li>" +
       "<li>Internet: una sola para todas las nubes; jerarquía DNS y algunos sitios (IP ilustrativas).</li></ul>"));
     c.appendChild(caja);
@@ -7328,6 +7333,10 @@ var UI = (function () {
 
   var URL_REPO = "https://github.com/fhleonardi/openredlab";
   var URL_SITIO = "https://fhleonardi.github.io/openredlab/";
+  // Las guías se publican junto al simulador, generadas desde docs/*.md. La dirección es completa
+  // para que sirvan también desde una copia descargada.
+  var URL_GUIA_ALUMNO = URL_SITIO + "docs/guia-rapida-alumno.html";
+  var URL_GUIA_DOCENTE = URL_SITIO + "docs/guia-docente.html";
   // El texto de la licencia MIT, que debe acompañar a cada copia: es el mismo para las dos obras.
   var TEXTO_MIT = [
     "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:",
@@ -7354,6 +7363,9 @@ var UI = (function () {
     var cuerpo = el("div", "cuerpoacerca",
       "<p>Simulador de redes para aprender direccionamiento IP, subredes y diagnóstico. Es un solo archivo: " +
       "anda sin instalar nada y sin conexión.</p>" +
+      "<h3>Manuales</h3><ul>" +
+      "<li>" + enlaceExterno(URL_GUIA_ALUMNO, "Guía del alumno") + ": cómo armar, probar y diagnosticar una red.</li>" +
+      "<li>" + enlaceExterno(URL_GUIA_DOCENTE, "Guía para docentes") + ": uso en clase, laboratorios y desafíos.</li></ul>" +
       "<h3>Quién lo hace</h3>" +
       "<p>Francisco Leonardi con " + enlaceExterno("https://opentecnologia.ar", "Open Tecnología") +
       " (Gualeguaychú, Entre Ríos). Nació para la cátedra de redes y se publica como código abierto para que " +

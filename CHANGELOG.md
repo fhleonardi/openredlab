@@ -10,6 +10,14 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.15.1 — 2026-11-30
+
+- **Los manuales se abren desde el simulador.** La pestaña **Ayuda** y la ventana **Acerca de** enlazan la guía del alumno y la guía para docentes, publicadas junto al simulador (necesitan internet).
+- **Modo Docente:** la falla que quedaba como «Gateway incorrecto» ahora dice «Puerta de enlace incorrecta», como el resto del simulador. El formato de los archivos no cambia.
+- **La Ayuda se puso al día:** ya no dice que el hub no tiene colisiones (se ven en *Transmitir a la vez*) y nombra la guía de configuración y «Nueva red».
+- **Guías ordenadas y completas:** índice, cómo se guarda y se recupera el trabajo, la barra y los equipos nuevos; las fallas en vivo y las herramientas generales quedaron en su lugar.
+- **Capturas de pantalla** en las dos guías, que se rehacen con `node herramientas/capturas.js`.
+
 ## 1.15.0 — 2026-11-30
 
 - **Botón «Nueva red».** Junto a «Ejemplos…» (en el celular, en el menú ☰), deja el lienzo vacío. Antes pregunta y dice cuántos equipos se quitan; **Deshacer** trae la red anterior.

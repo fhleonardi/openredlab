@@ -21,8 +21,9 @@ function chromePath() {
 }
 
 // Abre url en un Chrome headless con el perfil dado y devuelve
-// { evaluar(expresion), cerrar() }. evaluar devuelve el valor de la expresión
-// (awaitPromise incluido). Llamar a cerrar() siempre, aunque falle algo.
+// { evaluar(expresion), cmd(metodo, parametros), cerrar() }. evaluar devuelve el valor de la
+// expresión (awaitPromise incluido); cmd manda un comando CDP cualquiera (las capturas lo usan).
+// Llamar a cerrar() siempre, aunque falle algo.
 async function abrirPagina(url, perfil, esperaCarga = 3000) {
   const chrome = spawn(chromePath(),
     ['--headless=new', '--remote-debugging-port=' + PUERTO, '--user-data-dir=' + perfil, '--window-size=1400,900', '--no-first-run', 'about:blank'],
@@ -49,6 +50,7 @@ async function abrirPagina(url, perfil, esperaCarga = 3000) {
       const r = await cmd('Runtime.evaluate', { returnByValue: true, awaitPromise: true, expression: expresion });
       return r.result.result ? r.result.result.value : r.result;
     },
+    cmd,
     cerrar: () => { ws.close(); chrome.kill(); }
   };
 }

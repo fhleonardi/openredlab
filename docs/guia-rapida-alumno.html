@@ -1,0 +1,293 @@
+<!doctype html>
+<!-- Generado desde guia-rapida-alumno.md por herramientas/ensamblar.py: no editar a mano. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenRedLab — Guía rápida para el alumno</title>
+<link rel="icon" href="../img/favicon.ico">
+<style>
+:root{--fondo:#f7f9fb;--panel:#ffffff;--texto:#14181f;--tenue:#5a6472;--borde:#c9d1dc;--acento:#1a5fb4;--cabecera:#13355e}
+@media (prefers-color-scheme:dark){:root{--fondo:#12171e;--panel:#1b232d;--texto:#e8eef4;--tenue:#9aa5b4;--borde:#3a4a5a;--acento:#5aa9e6;--cabecera:#0e1a2b}}
+body{margin:0;background:var(--fondo);color:var(--texto);font:16px/1.6 system-ui,'Segoe UI',Roboto,Arial,sans-serif}
+nav{background:var(--cabecera);padding:10px 16px}
+nav a{color:#fff;margin-right:18px;font-size:14px}
+main{max-width:860px;margin:0 auto;padding:8px 16px 48px}
+h1,h2,h3{line-height:1.25;text-wrap:balance}
+h1{font-size:1.7rem}
+h2{font-size:1.35rem;margin-top:2em;border-bottom:1px solid var(--borde);padding-bottom:4px}
+h3{font-size:1.1rem;margin-top:1.6em}
+a{color:var(--acento);overflow-wrap:anywhere}
+img{display:block;max-width:100%;height:auto;margin:14px 0;border:1px solid var(--borde);border-radius:8px}
+.tabla{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:.94rem}
+th,td{border:1px solid var(--borde);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel)}
+code{overflow-wrap:anywhere;font:.9em ui-monospace,Consolas,monospace;background:var(--panel);border:1px solid var(--borde);border-radius:4px;padding:0 4px}
+pre{background:var(--panel);border:1px solid var(--borde);border-radius:8px;padding:10px 12px;overflow-x:auto}
+pre code{border:0;padding:0;background:none}
+blockquote{margin:12px 0;padding:2px 16px;background:var(--panel);border-left:4px solid var(--acento);border-radius:0 8px 8px 0}
+hr{border:0;border-top:1px solid var(--borde);margin:32px 0}
+footer{color:var(--tenue)}
+@media print{nav{display:none}body{background:#fff;color:#000;font-size:11pt}img,table,pre,blockquote{break-inside:avoid}}
+</style>
+</head>
+<body>
+<nav><a href="../index.html">Abrir el simulador</a><a href="guia-docente.html">Guía para docentes</a></nav>
+<main>
+<h1 id="openredlab--guía-rápida-para-el-alumno">OpenRedLab — Guía rápida para el alumno</h1>
+<p><em>Sistemas Operativos y Redes · Unidades 7 a 11: topologías, modelos de capas, direccionamiento IP, transporte y servicios de red</em></p>
+<blockquote>
+<p><strong>Para arrancar</strong></p>
+<p>Abrí <strong><a href="https://fhleonardi.github.io/openredlab/" target="_blank" rel="noopener">https://fhleonardi.github.io/openredlab/</a></strong> en cualquier navegador. También podés descargar el archivo <code>index.html</code> y abrirlo con doble clic: no hay que instalar nada, no necesita internet y funciona igual en tu notebook, en la máquina virtual del laboratorio o en el celular. En el celular, los paneles se abren desde abajo con los botones <strong>Agregar</strong>, <strong>Configurar</strong> y <strong>Ping</strong> (este último trae todas las pestañas de abajo, incluida la Ayuda); los modos, los ejemplos y el resto de la barra están en el menú <strong>☰</strong>.</p>
+<p>Esta guía se abre desde el simulador, en la pestaña <strong>Ayuda</strong> y en <strong>Acerca de</strong>.</p>
+<p>Si el profesor te pasó un archivo <code>.json</code>, arrastralo encima del lienzo o abrilo con <strong>Importar</strong>.</p>
+</blockquote>
+<p><strong>En esta guía</strong></p>
+<ul>
+<li><a href="#la-pantalla">La pantalla</a></li>
+<li><a href="#lo-primero-que-tenés-que-saber-hacer">Lo primero que tenés que saber hacer</a></li>
+<li><a href="#tu-trabajo-guardar-recuperar-y-compartir">Tu trabajo: guardar, recuperar y compartir</a></li>
+<li><a href="#cuando-el-ping-falla--que-es-lo-importante">Cuando el ping falla — que es lo importante</a></li>
+<li><a href="#la-pestaña-cálculo-de-subred">La pestaña Cálculo de subred</a></li>
+<li><a href="#cómo-viaja-el-paquete">Cómo viaja el paquete</a></li>
+<li><a href="#guía-de-configuración">Guía de configuración</a></li>
+<li><a href="#internet-y-nat">Internet y NAT</a></li>
+<li><a href="#puertos-y-conexiones-tcp-y-udp">Puertos y conexiones (TCP y UDP)</a></li>
+<li><a href="#dns-de-un-nombre-a-una-ip">DNS: de un nombre a una IP</a></li>
+<li><a href="#captura-lo-que-pasa-por-un-cable">Captura: lo que pasa por un cable</a></li>
+<li><a href="#hub-switch-y-router-los-dominios">Hub, switch y router: los dominios</a></li>
+<li><a href="#wi-fi-router-inalámbrico-y-punto-de-acceso">Wi-Fi: router inalámbrico y punto de acceso</a></li>
+<li><a href="#fibra-hasta-el-hogar-gpon">Fibra hasta el hogar (GPON)</a></li>
+<li><a href="#calidad-del-enlace-qos">Calidad del enlace (QoS)</a></li>
+<li><a href="#fallas-en-vivo-qué-pasa-si-se-cae">Fallas en vivo: ¿qué pasa si se cae?</a></li>
+<li><a href="#verificar-tu-trabajo">Verificar tu trabajo</a></li>
+<li><a href="#qué-entregar">Qué entregar</a></li>
+</ul>
+<h2 id="la-pantalla">La pantalla</h2>
+<p><img src="img/pantalla.png" alt="La pantalla del simulador con la red «Oficina con DNS propio»: la barra arriba, la paleta a la izquierda, el lienzo en el centro, las propiedades a la derecha y la franja de Simulación abajo" loading="lazy"></p>
+<div class="tabla"><table>
+<thead><tr><th>Zona</th><th>Para qué sirve</th></tr></thead>
+<tbody>
+<tr><td><strong>Barra de arriba</strong></td><td>Los cuatro modos (Topología, Subredes, Desafío, Docente), <strong>Ejemplos…</strong>, <strong>Nueva red</strong>, <strong>Importar</strong> y <strong>Exportar</strong>, tema oscuro, <strong>Presentación</strong> y <strong>Acerca de</strong> (el botón ⓘ o el logo).</td></tr>
+<tr><td><strong>Columna izquierda</strong></td><td>Los dispositivos que podés agregar y la herramienta de cable. Arrastrá un ítem al lienzo, o hacé clic en él y después donde lo querés poner.</td></tr>
+<tr><td><strong>Lienzo (el centro)</strong></td><td>La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene <strong>Deshacer</strong> y <strong>Rehacer</strong>, el zoom (<strong>−</strong> y <strong>+</strong>), <strong>Ajustar</strong> (muestra toda la red) y <strong>Dominios</strong>. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista.</td></tr>
+<tr><td><strong>Panel derecho</strong></td><td>La configuración del equipo seleccionado, en pestañas (las de cada equipo están en la tabla de abajo). En routers y switches también elegís el <strong>modelo</strong>.</td></tr>
+<tr><td><strong>Franja de abajo</strong></td><td>Cinco pestañas: <strong>Simulación</strong> (ping, consulta DNS y conexiones), <strong>Captura</strong>, <strong>DHCP</strong>, <strong>Cálculo de subred</strong> y <strong>Ayuda</strong>. <strong>Colapsar</strong> la achica; con la tecla <strong>F</strong> (modo presentación) queda reducida a una línea para proyectar.</td></tr>
+</tbody>
+</table></div>
+<p>Las pestañas del panel derecho dependen del equipo:</p>
+<div class="tabla"><table>
+<thead><tr><th>Equipo</th><th>Pestañas</th></tr></thead>
+<tbody>
+<tr><td><strong>PC, cámara, IoT, switch, OLT, punto de acceso e Internet</strong></td><td><strong>Configuración</strong> (IP y máscara; puerta de enlace y DNS en los que las usan), <strong>Interfaces</strong> (habilitar cada puerto y, en las inalámbricas, el modo de radio) y <strong>Estado</strong>.</td></tr>
+<tr><td><strong>Servidor</strong></td><td>Las mismas, más <strong>Servicios</strong> (los puertos en los que escucha) y <strong>DNS</strong> (su zona y sus registros).</td></tr>
+<tr><td><strong>Router, firewall y ONT</strong></td><td>Las mismas, más <strong>Rutas</strong>, <strong>Filtrado</strong> (las reglas), <strong>NAT</strong> (NAT de origen y redirecciones de puertos) y <strong>DHCP</strong>.</td></tr>
+<tr><td><strong>Splitter</strong></td><td>Sólo <strong>Configuración</strong>: no tiene direcciones.</td></tr>
+</tbody>
+</table></div>
+<p><strong>Atajos:</strong> <strong>Ctrl+Z</strong> deshace y <strong>Ctrl+Y</strong> rehace, <strong>Supr</strong> borra lo seleccionado, <strong>Esc</strong> cancela y <strong>F</strong> pasa al modo presentación.</p>
+<h2 id="lo-primero-que-tenés-que-saber-hacer">Lo primero que tenés que saber hacer</h2>
+<ol>
+<li><strong>Conectar dos equipos:</strong> hacé clic en un puerto libre del primer equipo (eso arranca el cable) y después en un puerto libre del segundo. Si el puerto se atenúa, ese cable no va ahí. Para salir sin conectar, tocá un equipo o apretá Esc. El botón <em>Conectar con un cable</em> de la columna izquierda también arranca el modo, y ahí elegís el tipo de cable.</li>
+<li><strong>Configurar un equipo:</strong> hacé clic sobre él y completá IP, máscara y puerta de enlace en el panel derecho.</li>
+<li><strong>Probar:</strong> en la pestaña <strong>Simulación</strong>, elegí el origen, escribí la IP de destino y apretá <strong>Ping</strong>.</li>
+</ol>
+<p>En <strong>Ejemplos…</strong> (barra de arriba) hay redes armadas para mirar y romper: desde una red básica hasta dos sitios conectados por internet.</p>
+<p>Para empezar de cero, <strong>Nueva red</strong> deja el lienzo vacío. Antes pregunta, y <strong>Deshacer</strong> trae la red que había.</p>
+<h2 id="tu-trabajo-guardar-recuperar-y-compartir">Tu trabajo: guardar, recuperar y compartir</h2>
+<ul>
+<li><strong>Se guarda solo, en este navegador</strong>, cada medio minuto y al cerrar la página. No viaja a ningún servidor.</li>
+<li><strong>Al volver a abrir</strong>, el lienzo aparece vacío y ofrece <strong>Recuperar el trabajo anterior</strong> o <strong>Descartar</strong>. No se carga solo, porque en una computadora compartida el siguiente no tiene por qué verlo. Se recupera la última red que tenía equipos.</li>
+<li><strong>Para conservarlo o entregarlo, exportalo.</strong> <strong>Exportar</strong> baja un archivo <code>.json</code>; con <strong>Importar</strong>, o arrastrándolo al lienzo, se vuelve a abrir en cualquier computadora. Borrar los datos del navegador o usar una ventana privada hace que se pierda lo guardado.</li>
+<li><strong>Cambiar de red se puede deshacer:</strong> después de abrir un ejemplo, importar un archivo o usar <strong>Nueva red</strong>, <strong>Deshacer</strong> trae la que había.</li>
+<li><strong>Compartir un ejemplo:</strong> al elegirlo, la dirección de la página termina en <code>#ejemplo=</code> y su nombre; quien abra ese enlace ve el mismo ejemplo.</li>
+</ul>
+<h2 id="cuando-el-ping-falla--que-es-lo-importante">Cuando el ping falla — que es lo importante</h2>
+<p>El simulador no te dice sólo que falló. A la izquierda tenés el <strong>recorrido paso a paso</strong>: cada cosa que el sistema operativo verifica antes de mandar el paquete, y cuál de esos pasos se rompió, con la cuenta que dio mal. A la derecha aparece el <strong>diagnóstico</strong>: un título (al lado, un código chico como D09, que podés buscar en la tabla de abajo), una explicación, una sugerencia y el botón <em>Ir a configurar</em>, que te lleva al equipo. <em>Ver los pasos</em> muestra el detalle completo.</p>
+<p><img src="img/diagnostico.png" alt="Un ping que falla: a la izquierda el recorrido se detiene en el paso 6; en el centro el diagnóstico D09, «La puerta de enlace está fuera de tu red», con su sugerencia; a la derecha la consola" loading="lazy"></p>
+<p>Cada paso lleva su <strong>capa</strong> (por ejemplo «Capa 2 · Enlace»): pasá el mouse por encima para ver el nombre en el modelo TCP/IP y qué viaja en esa capa (bits, trama, paquete).</p>
+<h3 id="los-diagnósticos-más-comunes">Los diagnósticos más comunes</h3>
+<div class="tabla"><table>
+<thead><tr><th>Código</th><th>Qué pasó</th><th>Por dónde empezar</th></tr></thead>
+<tbody>
+<tr><td><strong>D01</strong></td><td>El equipo está apagado o su interfaz está deshabilitada</td><td>Panel derecho, pestaña Interfaces</td></tr>
+<tr><td><strong>D02</strong></td><td>No hay conexión física</td><td>Mirá el cable en el lienzo: rojo y cortado es caído</td></tr>
+<tr><td><strong>D03</strong></td><td>El cable no corresponde a los puertos</td><td>Mirá el tipo de cada puerto (cobre, fibra o inalámbrico) y el del cable</td></tr>
+<tr><td><strong>D04</strong></td><td>El equipo no tiene dirección IP</td><td>Panel derecho, pestaña Configuración</td></tr>
+<tr><td><strong>D05</strong></td><td>La máscara no es válida</td><td>Panel derecho, pestaña Configuración: el campo de máscara</td></tr>
+<tr><td><strong>D06</strong></td><td>Esa IP no se puede asignar a un equipo</td><td>Pestaña Cálculo de subred: el rango asignable</td></tr>
+<tr><td><strong>D07</strong></td><td>Dos equipos tienen la misma IP</td><td>Comparalas en el lienzo</td></tr>
+<tr><td><strong>D08</strong></td><td>Falta la puerta de enlace</td><td>Panel derecho, puerta de enlace</td></tr>
+<tr><td><strong>D09</strong></td><td>La puerta de enlace está fuera de tu red</td><td>Pestaña Cálculo de subred: fijate en el «AND»</td></tr>
+<tr><td><strong>D10</strong></td><td>La puerta de enlace no responde</td><td>Que esa IP sea la del router en tu red, y que el router esté conectado</td></tr>
+<tr><td><strong>D11</strong></td><td>El router no sabe cómo llegar al destino</td><td>Pestaña Rutas del router</td></tr>
+<tr><td><strong>D12</strong></td><td>La respuesta no puede volver</td><td>Rutas del router del <strong>otro</strong> lado</td></tr>
+<tr><td><strong>D13</strong></td><td>El equipo de destino está apagado</td><td>Encendelo o habilitá su puerto</td></tr>
+<tr><td><strong>D14</strong></td><td>Equipos de la misma red con máscaras distintas</td><td>Compará los prefijos: cada uno calcula una red diferente</td></tr>
+<tr><td><strong>D15</strong></td><td>Están en el mismo switch, pero en subredes distintas</td><td>Ni un switch ni un punto de acceso enrutan: hace falta un router</td></tr>
+<tr><td><strong>D16</strong></td><td>No se obtuvo una IP por DHCP</td><td>Pestaña DHCP del router de esa red: que esté habilitado y con direcciones libres</td></tr>
+<tr><td><strong>D17</strong></td><td>El equipo está fuera del alcance inalámbrico</td><td>Acercalo a su punto de acceso</td></tr>
+<tr><td><strong>D18</strong></td><td>Los modos de radio no son compatibles</td><td>Un cliente se asocia a un punto de acceso, no a otro cliente</td></tr>
+<tr><td><strong>D19</strong></td><td>El equipo inalámbrico no está conectado a un punto de acceso</td><td>Que el AP esté encendido y con su radio en modo ap</td></tr>
+<tr><td><strong>D20</strong></td><td>Nadie tiene esa IP en tu red</td><td>Que la IP de destino esté bien escrita y el equipo exista</td></tr>
+<tr><td><strong>D21</strong></td><td>El destino es la dirección de broadcast</td><td>Hacé ping a la IP de un equipo concreto de esa red</td></tr>
+<tr><td><strong>D22</strong></td><td>La ruta apunta a un router que no está al alcance</td><td>Pestaña Rutas del router: el siguiente salto de esa ruta</td></tr>
+<tr><td><strong>D23</strong></td><td>El paquete quedó dando vueltas entre routers</td><td>La ruta hacia ese destino en cada router del recorrido</td></tr>
+<tr><td><strong>D24</strong></td><td>El equipo no tiene servidor DNS</td><td>Panel derecho, Configuración: el campo DNS</td></tr>
+<tr><td><strong>D25</strong></td><td>El nombre no existe, o la simulación no lo conoce</td><td>Cómo está escrito, y si el servidor DNS que preguntás conoce esa zona. Un nombre de internet se puede consultar en el DNS real</td></tr>
+<tr><td><strong>D26</strong></td><td>El servidor DNS no responde</td><td>Que la PC llegue a la IP de su servidor DNS (es un ping como cualquier otro)</td></tr>
+<tr><td><strong>D27</strong></td><td>Una regla de filtrado bloqueó el paquete</td><td>Pestaña Filtrado del router o firewall: el orden de las reglas</td></tr>
+<tr><td><strong>D28</strong></td><td>Falta NAT: la respuesta no puede volver de internet</td><td>Casilla NAT del puerto del router que va a internet</td></tr>
+<tr><td><strong>D29</strong></td><td>Esa IP no es un servidor DNS</td><td>El DNS de la PC tiene que ser un servidor con DNS, un público como 8.8.8.8, o un router con «Reenviar consultas DNS»</td></tr>
+<tr><td><strong>D30</strong></td><td>El servidor DNS no llega a internet</td><td>La salida a internet del servidor: puerta de enlace, rutas y NAT</td></tr>
+<tr><td><strong>D31</strong></td><td>Puerto cerrado: la red llega, pero nadie atiende ese servicio</td><td>Pestaña Servicios del servidor, y el puerto y protocolo elegidos</td></tr>
+<tr><td><strong>D32</strong></td><td>Se perdieron todos los paquetes</td><td>La pérdida (%) de los cables del recorrido</td></tr>
+<tr><td><strong>D33</strong></td><td>Nadie atiende en esa IP de internet</td><td>Que la IP de destino exista</td></tr>
+<tr><td><strong>D34</strong></td><td>Internet no llega hasta ese equipo</td><td>La conexión del otro sitio con su nube: el cable, el router de borde y su IP en la red de la nube</td></tr>
+<tr><td><strong>D35</strong></td><td>El simulador no tiene el árbol público de in-addr.arpa</td><td>La zona inversa del servidor: que la IP tenga su PTR en una zona que el lienzo tenga cargada</td></tr>
+<tr><td><strong>D36</strong></td><td>Esos puertos no se conectan así en una red GPON</td><td>La fibra va de la OLT a la entrada (in) del splitter, y de sus salidas a una ONT u otro splitter</td></tr>
+<tr><td><strong>D37</strong></td><td>La señal óptica no alcanza</td><td>La longitud de cada cable de fibra y cuántas salidas tienen los splitters del camino</td></tr>
+</tbody>
+</table></div>
+<h2 id="la-pestaña-cálculo-de-subred">La pestaña Cálculo de subred</h2>
+<p>Es la que más te conviene tener abierta mientras configurás. Seleccioná un equipo y vas a ver su dirección en binario, la <strong>clase</strong> de la IP (A, B o C, si es privada o pública, y qué máscara le daba el sistema de clases frente al prefijo CIDR que usás de verdad), con los bits de red en un color y los de host en otro, y la línea donde corta la máscara. Cambiás el prefijo y la línea se mueve: eso es exactamente lo que hace la máscara.</p>
+<p><img src="img/calculo-subred.png" alt="La pestaña Cálculo de subred de PC-1: la IP y la máscara en binario, la dirección de red, el broadcast y el rango de hosts, y la comprobación de la puerta de enlace" loading="lazy"></p>
+<p>A la derecha está <strong>«¿Tu puerta de enlace está en tu red?»</strong>: muestra el «AND» de tu IP y el «AND» de tu puerta de enlace, uno debajo del otro. Si los dos resultados no son iguales, tu equipo no puede hablar con su propia puerta de enlace, y ahí está el problema. Ese cálculo es el mismo que hacés a mano en el TP.</p>
+<h2 id="cómo-viaja-el-paquete">Cómo viaja el paquete</h2>
+<p>Después de un ping, el botón <strong>Cómo viaja el paquete</strong> cambia los pasos por las <strong>tramas</strong>: lo que viaja por el cable entre dos equipos que entienden IP (PC, routers, firewalls). Una línea por tramo, de ida y de vuelta. Fijate en tres cosas:</p>
+<p><img src="img/como-viaja.png" alt="«Cómo viaja el paquete» después de un ping: una línea por trama, con lo que cambia en cada router marcado" loading="lazy"></p>
+<ul>
+<li><strong>En cada router cambia la trama:</strong> la MAC de origen y la de destino son las de ese tramo.</li>
+<li><strong>El paquete IP no cambia:</strong> la IP de origen y la de destino son las mismas de punta a punta (salvo en un router con NAT: lo ves en la sección siguiente).</li>
+<li><strong>El TTL baja uno por router.</strong> Sale con 64; si llega a 0, el paquete se descarta (D23).</li>
+</ul>
+<p>Los switches y puntos de acceso aparecen como «pasa por… sin cambiar la trama»: trabajan con la MAC y no la modifican. <strong>Ver los encabezados</strong> muestra cada trama con lo que lleva adentro: la trama (MAC), el paquete IP (IP y TTL) y el mensaje ICMP del ping, con lo que cambió resaltado. Al pasar el mouse por una línea se resalta su cable en el lienzo.</p>
+<h3 id="el-paquete-en-movimiento">El paquete en movimiento</h3>
+<p>Cuando hacés un ping, una consulta DNS o una conexión, un punto recorre la topología siguiendo esas mismas tramas: <strong>azul</strong> es el pedido y <strong>verde</strong> es la respuesta que vuelve. Pasa por los switches y los routers del camino, igual que en la lista. Debajo de los botones hay una leyenda con los colores de esa operación.</p>
+<ul>
+<li><strong>DNS:</strong> ves el pedido a tu servidor DNS y, si el nombre es de internet, las consultas del servidor a la raíz, al servidor del TLD y al autoritativo, cada una con su respuesta.</li>
+<li><strong>Conectar (TCP):</strong> la <strong>apertura</strong> (SYN, SYN-ACK y ACK) va en <strong>violeta</strong>; después los datos (pedido azul, respuesta verde); y el <strong>cierre</strong> (FIN) va en <strong>naranja</strong>. UDP sólo tiene pedido y respuesta.</li>
+<li><strong>Rechazo:</strong> un RST (puerto cerrado) o una respuesta «no existe» de DNS salen en <strong>rojo</strong>, y la ✗ queda en el equipo que dijo que no.</li>
+</ul>
+<p>Debajo del recorrido tenés los controles:</p>
+<ul>
+<li><strong>Pausar / Reanudar</strong> detiene el punto donde está, para mirar con calma.</li>
+<li><strong>Repetir</strong> lo vuelve a largar desde el principio.</li>
+<li><strong>×0.5, ×1, ×2, ×4</strong> cambia la velocidad.</li>
+</ul>
+<p>En la pestaña <strong>DHCP</strong>, el DORA (Discover, Offer, Request, Ack) se anima mensaje por mensaje con los mismos botones; hacé clic en uno de los cuatro mensajes de la lista para verlo de nuevo, y el que se está mostrando queda resaltado.</p>
+<p>En <em>Cómo viaja el paquete</em>, hacé clic en una línea (o Enter con el teclado) y el punto salta a ese tramo; la línea que se está mostrando queda resaltada.</p>
+<p>Si la operación <strong>no llega</strong>, el punto avanza hasta donde pudo, se pone <strong>rojo</strong> y marca con una ✗ el último equipo que alcanzó: ahí está el problema. Si tu sistema tiene activada la opción de reducir movimiento, no se anima: se muestra el último punto y no aparecen los botones.</p>
+<h2 id="guía-de-configuración">Guía de configuración</h2>
+<p>Al agregar un equipo, el panel de la derecha muestra <strong>Guía de configuración</strong>: los pasos que le faltan según su tipo. El que está marcado con una flecha explica para qué sirve; al apretar un paso se abre su campo. Cada uno se marca solo cuando está hecho. La guía no elige las direcciones por vos y no dice si la red funciona: eso lo comprobás con un ping. Se puede ocultar y volver a mostrar. No aparece en laboratorios, desafíos ni en modo Docente.</p>
+<p><img src="img/guia-configuracion.png" alt="La guía de configuración de un router recién agregado: el paso marcado con una flecha explica para qué sirve" loading="lazy"></p>
+<h2 id="internet-y-nat">Internet y NAT</h2>
+<p>La nube <strong>Internet</strong> representa todas las direcciones públicas. Una IP privada (10.x, 172.16–31.x, 192.168.x) no viaja por internet: para salir y para que te encuentren desde afuera hace falta NAT.</p>
+<p><strong>Salir a internet: NAT de origen.</strong> El router que da a internet cambia la IP privada de origen por la IP pública de su puerto (paso <em>Traducir la dirección de origen (NAT)</em>) y, cuando vuelve la respuesta, la traduce al revés. En las tramas se ve: la línea del router a Internet dice «cambia: … IP». El NAT se activa con la casilla <strong>NAT</strong> del puerto que va a internet (pestaña Interfaces del router); un firewall nuevo ya lo trae en wan. Sin NAT, el pedido llega pero la respuesta no puede volver: <strong>D28</strong>.</p>
+<p><strong>Entre dos sitios, el paquete cruza internet.</strong> Si la IP pública de destino es de un equipo de otro sitio del lienzo, la nube no responde ella: le lleva el paquete a la nube de ese sitio, porque todas son la misma internet (paso <em>Cruzar internet hacia …</em>). En las tramas, ese tramo dice «por internet». En la realidad son muchos saltos entre routers de los proveedores, cada uno con su trama, que el simulador no dibuja. Si internet no puede llegar hasta ese equipo (su sitio no tiene nube, o está caído el cable o apagado el router del borde), el diagnóstico es <strong>D34</strong>. El ejemplo <strong>Dos sitios por internet</strong> lo tiene armado.</p>
+<p><strong>Las demás IP públicas las contesta la nube.</strong> Un ping a cualquier IP pública que no sea de un equipo del lienzo responde, como si ahí hubiera alguien. Pero si te conectás a un servicio en una IP donde no hay ningún servidor, nadie contesta, ni siquiera con un «no»: <strong>D33</strong>.</p>
+<p><strong>Publicar un servidor: redirección de puertos (NAT de destino).</strong> Un servidor con IP privada no se puede alcanzar desde afuera por su IP. Para publicarlo, en la pestaña <strong>NAT</strong> del router agregás una redirección: lo que llegue a la IP pública del router por, por ejemplo, TCP 80, va a la IP y el puerto del servidor. Desde afuera te conectás a la IP del router (paso <em>Redirigir el puerto (NAT de destino)</em>). En las tramas, afuera se ve el puerto público y adentro el del servidor, y la respuesta vuelve con el origen del router. Sin la redirección, el pedido lo recibe el router, que no da servicios: <strong>D31</strong>. El ejemplo <strong>Servidor publicado con redirección de puertos</strong> lo tiene armado.</p>
+<h2 id="puertos-y-conexiones-tcp-y-udp">Puertos y conexiones (TCP y UDP)</h2>
+<p>Un <strong>servicio</strong> es un programa que escucha en un <strong>puerto</strong> de un servidor (pestaña <strong>Servicios</strong>: HTTP 80, HTTPS 443, SSH 22, FTP 21, SMTP 25 o uno propio). En <strong>Simulación → Conectar</strong> elegís el destino y el servicio y ves:</p>
+<ul>
+<li>el <strong>socket</strong>: tu IP y un puerto efímero (49152 o más) ↔ la IP y el puerto del servidor;</li>
+<li>en <strong>TCP</strong>, el <strong>handshake de tres pasos</strong> (SYN → SYN-ACK → ACK), el pedido y la respuesta, y el cierre (FIN), con los números de secuencia (<code>seq</code>) y de confirmación (<code>ack</code>);</li>
+<li>en <strong>UDP</strong>, sólo los datagramas: no hay conexión ni confirmación.</li>
+</ul>
+<p>Si la red llega pero nadie atiende ese puerto, el resultado es <strong>D31</strong>: en TCP el servidor responde RST («acá no hay nadie»). Fijate en la diferencia con <strong>D33</strong>: ahí no contesta nadie y el SYN se reintenta hasta que se abandona.</p>
+<p>Las reglas de <strong>Filtrado</strong> de un router o firewall pueden mirar el protocolo, el puerto y por dónde entra el paquete; lo que no coincide con ninguna lo decide la <strong>política por defecto</strong>. Si una regla te frena, el diagnóstico es <strong>D27</strong> y dice cuál.</p>
+<h2 id="dns-de-un-nombre-a-una-ip">DNS: de un nombre a una IP</h2>
+<p>Cuando hacés ping a un nombre, primero se averigua su IP, y eso se ve en el recorrido (pasos de <strong>Capa 7 · Aplicación</strong>):</p>
+<ol>
+<li><strong>Consulta recursiva:</strong> tu PC le pregunta a su servidor DNS (el de Configuración) y le pide la respuesta final.</li>
+<li>Si el nombre es de la <strong>zona</strong> de ese servidor (por ejemplo <code>oficina.local</code>), responde él, con autoridad.</li>
+<li>Si no, el servidor hace <strong>consultas iterativas</strong>: le pregunta a la <strong>raíz</strong>, que lo deriva al servidor del <strong>TLD</strong> (.com), que lo deriva al <strong>autoritativo</strong> del dominio (google.com), que le da la IP.</li>
+<li>El servidor guarda la respuesta en su <strong>caché</strong> por el TTL del registro: la segunda vez contesta sin preguntarle a nadie.</li>
+</ol>
+<p>Para preguntar sin hacer ping, en <strong>Simulación</strong> elegí <strong>Consultar DNS</strong>: escribís el nombre y el tipo de registro y ves la respuesta como en <code>nslookup</code> (qué servidor respondió, si es autoritativa, si vino de la caché). <strong>Vaciar caché</strong> sirve para volver a ver la consulta a la raíz.</p>
+<p>Un servidor se agrega desde la paleta (<strong>Servidor</strong>); en su pestaña <strong>DNS</strong> se cargan la zona y los registros: <strong>A</strong> (nombre → IP), <strong>CNAME</strong> (un nombre que es alias de otro), <strong>MX</strong> (el servidor de correo de un dominio) y <strong>NS</strong> (el servidor DNS de un dominio). El ejemplo <strong>Oficina con DNS propio</strong> trae todo armado. Los problemas de DNS tienen sus propios diagnósticos (D24 a D26, D29 y D30): están en la tabla de arriba.</p>
+<h3 id="nombres-reales-de-internet-a-pedido">Nombres reales de internet (a pedido)</h3>
+<p>La simulación sólo conoce unos pocos nombres de internet (google.com, wikipedia.org, dns.google y one.one.one.one). Si querés probar con otros, por ejemplo <code>example.com</code>, prendé <strong>«Resolver nombres reales (requiere internet)»</strong> en la franja de Simulación, o apretá <strong>«Consultar en el DNS real»</strong> en el diagnóstico. Ese nombre se consulta de verdad a <strong>Cloudflare</strong> (por DNS sobre HTTPS) y el ping, la consulta DNS y Conectar usan la IP real; el recorrido te dice qué respuesta es real.</p>
+<p>Tené en cuenta:</p>
+<ul>
+<li><strong>Sale a internet el nombre que escribís</strong>, y nada más. Por eso viene apagado y se apaga solo al recargar o al abrir otra red.</li>
+<li>No se consultan IP ni nombres de redes privadas (<code>.local</code>, <code>.lan</code>, <code>.home</code>…): esos los resuelve tu propio servidor DNS. <strong>Ojo:</strong> un nombre interno con un dominio real (por ejemplo <code>intranet.miempresa.com</code>) sí se enviaría. Si estás modelando una red verdadera, apagá el interruptor o usá nombres inventados.</li>
+<li>El ping y la conexión <strong>siguen siendo simulados</strong>: llegan a la IP real, pero no hay un servidor de verdad del otro lado. Que el ping responda no prueba que ahí haya un servicio.</li>
+<li>Sin conexión, el simulador avisa y sigue con el DNS simulado.</li>
+</ul>
+<h2 id="captura-lo-que-pasa-por-un-cable">Captura: lo que pasa por un cable</h2>
+<p>En la pestaña <strong>Captura</strong> elegís un cable (o todos), apretás <strong>Iniciar captura</strong> y después hacés pings, consultas DNS o conexiones en Simulación. Cada paquete que pase por ese cable aparece numerado, como en Wireshark: origen, destino, protocolo e información (por ejemplo <code>49612 → 80 [SYN] Seq=1000</code>). Al tocar uno, ves sus capas: la trama (MAC), el paquete IP (IP y TTL), el segmento TCP o el datagrama UDP (puertos, indicadores) y los datos de la aplicación.</p>
+<p>El <strong>filtro</strong> acepta palabras como <code>icmp</code>, <code>tcp</code>, <code>udp</code>, <code>dns</code> o <code>http</code>, y expresiones como <code>ip.addr==10.45.7.66</code>, <code>ip.src==…</code>, <code>ip.dst==…</code> o <code>tcp.port==80</code>, separadas por espacios (se tienen que cumplir todas). La captura guarda los últimos 500 paquetes y no muestra ARP ni DHCP.</p>
+<h2 id="hub-switch-y-router-los-dominios">Hub, switch y router: los dominios</h2>
+<p>Un <strong>hub</strong> (en la Configuración del switch, modelo <em>Hub de 8 puertos</em>) repite cada trama por todos sus puertos: la reciben todos y sólo el destino la acepta. Un <strong>switch</strong> la manda sólo por el puerto del destino, gracias a su tabla MAC. Un <strong>router</strong> no deja pasar los broadcast de una red a otra.</p>
+<p>El selector <strong>Dominios</strong> de la barra del lienzo pinta y cuenta los <strong>dominios de colisión</strong> (los equipos que comparten el medio: todo lo que cuelga de un hub, o una celda inalámbrica; cada puerto de switch es uno) y los <strong>dominios de broadcast</strong> (hasta dónde llega un broadcast: los corta el router).</p>
+<h3 id="transmitir-a-la-vez-qué-pasa-si-dos-hablan-juntos">Transmitir a la vez: ¿qué pasa si dos hablan juntos?</h3>
+<p>En la franja de Simulación elegí <strong>Transmitir a la vez</strong>, un <strong>Equipo A</strong> y un <strong>Equipo B</strong>, y apretá <strong>Transmitir</strong>. Los dos mandan una trama en el mismo instante. Probalo primero con el ejemplo <em>Bus (medio compartido con un hub)</em> y después con <em>Topología en estrella</em>.</p>
+<ul>
+<li><strong>Con un hub</strong> (medio compartido, <em>half dúplex</em>) las señales <strong>chocan</strong>. Cada equipo lo detecta porque recibe mientras transmite, manda la <strong>señal de atasco</strong> (jam) y <strong>espera un número al azar de ranuras</strong> antes de reintentar: entre 0 y 1 después de la primera colisión, entre 0 y 3 después de la segunda, entre 0 y 7 después de la tercera, y así (<em>espera exponencial binaria</em>). Si los dos eligen lo mismo, chocan otra vez. A los 16 intentos la trama se descarta. Es <strong>CSMA/CD</strong>.</li>
+<li><strong>Con un switch</strong> no hay colisión: cada puerto es un dominio de colisión propio y en <em>full dúplex</em> se envía y se recibe a la vez.</li>
+<li><strong>En Wi-Fi</strong> no se puede detectar la colisión mientras se transmite, así que se la evita (<strong>CSMA/CA</strong>): el simulador lo explica, sin animarlo.</li>
+</ul>
+<p>Fijate en la tabla de esperas: repetí la prueba varias veces y anotá cuántas colisiones hubo. ¿Por qué cada vez es menos probable que vuelvan a chocar? En la animación, las dos tramas salen exactamente al mismo tiempo (el peor caso); en la red real basta con que empiecen antes de enterarse una de la otra.</p>
+<h3 id="el-bridge-del-router-un-switch-adentro-del-router">El bridge del router: un switch adentro del router</h3>
+<p>Un router como el MikroTik viene de fábrica con casi todos sus puertos en un <strong>bridge</strong>: ether2 a ether5 y el Wi-Fi conmutan entre sí como un switch y comparten una sola IP (192.168.88.1/24), mientras ether1 va a internet. Abrí el ejemplo <em>MikroTik de fábrica</em>:</p>
+<ul>
+<li>Un ping de PC-1 a PC-2 no pasa por el enrutamiento: están en la misma red y el bridge reenvía la trama como un switch, sin bajar el TTL.</li>
+<li>Un ping de PC-1 al servidor sí pasa por el router: el servidor está en ether6, un puerto ruteado con otra red, y el TTL baja.</li>
+</ul>
+<p>En la pestaña <strong>Interfaces</strong> del router se marca qué puertos van <strong>en el bridge</strong> y se carga su IP. En el lienzo, los puertos del bridge tienen borde verde, y en la pestaña Estado se ve la tabla MAC del bridge. Un puerto del bridge no lleva IP propia: la IP va en el bridge.</p>
+<h2 id="wi-fi-router-inalámbrico-y-punto-de-acceso">Wi-Fi: router inalámbrico y punto de acceso</h2>
+<p>Cada interfaz inalámbrica tiene un modo de radio, que elegís en la pestaña Interfaces del panel derecho. En modo <strong>ap</strong> sostiene la red Wi-Fi (la celda) y admite varios clientes; en modo <strong>cliente</strong> se asocia a un ap; en modo <strong>bridge</strong> une dos puntos a distancia. Dos clientes no se conectan entre sí: siempre hace falta un ap.</p>
+<p>En el ejemplo <em>Complejo turístico</em> vas a ver los dos usos. <strong>R1</strong> es un router inalámbrico: su wlan0 en modo ap crea una subred nueva (10.45.7.0/26) para los huéspedes, y R1 enruta entre esa red y las demás. <strong>AP-Admin</strong> es un punto de acceso: cuelga del switch de Administración y extiende al aire una subred que ya existía (10.45.7.64/27). Un AP no enruta, igual que un switch.</p>
+<p>El alcance es limitado: si alejás un cliente de su punto de acceso, el ping falla con D17.</p>
+<h2 id="fibra-hasta-el-hogar-gpon">Fibra hasta el hogar (GPON)</h2>
+<p>Abrí el ejemplo <em>Barrio con GPON</em>. Hay tres equipos nuevos:</p>
+<ul>
+<li><strong>OLT:</strong> está en la central del proveedor. Trabaja como un switch: <code>up1</code> va al router y <code>pon0</code> a la red de fibra.</li>
+<li><strong>Splitter:</strong> reparte la luz sin energía y sin IP, con una entrada (<code>in</code>) y 8 o 32 salidas (<code>out</code>).</li>
+<li><strong>ONT:</strong> el router que queda en tu casa. Llega la fibra a <code>pon0</code>, hace NAT y arma la red del hogar.</li>
+</ul>
+<p>Un solo hilo de fibra se comparte entre muchas casas, y por eso cada sentido funciona distinto:</p>
+<ul>
+<li><strong>Bajada (de la OLT a las casas):</strong> es <strong>difusión</strong>. Todas las ONT reciben la misma trama y sólo la destinataria la acepta; viaja cifrada.</li>
+<li><strong>Subida (de una casa a la OLT):</strong> es <strong>por turnos</strong> (TDMA). La OLT le asigna a cada ONT cuándo transmitir, así no se pisan.</li>
+</ul>
+<p>Hacé un ping de PC-Casa1 a internet y buscá en el recorrido los dos pasos GPON. Después hacé uno a la IP <code>pon0</code> de otra casa: el splitter no une dos ONT, así que la trama sube hasta la OLT y vuelve a bajar.</p>
+<p><strong>Presupuesto óptico.</strong> La señal se debilita con la distancia (0,35 dB por kilómetro) y al repartirse (10,5 dB en un splitter 1:8, 17,5 dB en uno 1:32). El equipo admite hasta <strong>28 dB</strong>. Tocá un cable de fibra para cambiar su <strong>longitud</strong>, y una ONT para ver su cuenta. ¿Hasta cuántos kilómetros llega un 1:32? ¿Y dos 1:8 en cascada?</p>
+<h2 id="calidad-del-enlace-qos">Calidad del enlace (QoS)</h2>
+<p>En las propiedades de un cable podés cargar su <strong>latencia</strong> (lo que tarda en cruzarlo), su <strong>jitter</strong> (cuánto varía ese tiempo) y su <strong>pérdida</strong> (el porcentaje de paquetes que no llegan). El ping manda 4 paquetes por defecto (podés elegir 1, 10 o 50) y, como el ping real, muestra cada respuesta o «Tiempo de espera agotado», los perdidos y el tiempo mínimo, medio y máximo. La pérdida se aplica cada vez que el paquete cruza el cable: a la ida y a la vuelta. Si no vuelve ninguno, el diagnóstico es <strong>D32</strong>.</p>
+<h2 id="fallas-en-vivo-qué-pasa-si-se-cae">Fallas en vivo: ¿qué pasa si se cae?</h2>
+<p>En la paleta, debajo de <em>Conectar con un cable</em>, está <strong>Fallas en vivo</strong>:</p>
+<p><img src="img/fallas-en-vivo.png" alt="Un cable cortado en vivo: se ve rojo, punteado y con un rayo; el botón «Restaurar todo» lo devuelve" loading="lazy"></p>
+<ul>
+<li><strong>Cortar cable:</strong> hacé clic en un cable y se corta (rojo, punteado y con ⚡). Otro clic lo restaura.</li>
+<li><strong>Apagar equipo:</strong> hacé clic en un equipo y se apaga (atenuado, con ⚡). Otro clic lo enciende.</li>
+<li><strong>Restaurar todo</strong> deja todo como estaba. Para salir de la herramienta, <strong>Esc</strong> o un clic en el fondo del lienzo (las fallas aplicadas siguen hasta que las restaures). En las propiedades de un cable o de un equipo cortado en vivo aparece un aviso con el botón <strong>Restaurar</strong>.</li>
+</ul>
+<p>Después de cortar algo, <strong>repetí el ping</strong> (o la consulta DNS, o la conexión): el recorrido se detiene donde corresponde y el diagnóstico te dice qué pasó. Probá cortar un cable que no sea el del camino y fijate que el ping sigue funcionando: así se ve qué enlaces son imprescindibles y cuáles no.</p>
+<p>Estas fallas <strong>no cambian tu diseño</strong>: no se guardan, no se exportan y no cuentan al verificar tu trabajo. Si abrís otra red, desaparecen. Si un cable ya está caído en el diseño, el simulador te avisa y no hace nada.</p>
+<h2 id="verificar-tu-trabajo">Verificar tu trabajo</h2>
+<p>En la pestaña Simulación, el botón de verificar cambia de nombre según la red abierta:</p>
+<ul>
+<li><strong>Verificar</strong>, en un <strong>laboratorio</strong>: revisa si se cumplen los objetivos (por ejemplo, que la cámara llegue al servidor);</li>
+<li><strong>Verificar diseño VLSM</strong>, en un <strong>desafío</strong>: revisa el diseño contra lo que pide el enunciado (subredes que se solapan o no están alineadas, si alcanzan las direcciones para los hosts pedidos y si las puertas de enlace están bien);</li>
+<li><strong>Verificar diseño</strong>, en una <strong>red que armaste vos</strong>: el mismo control de diseño, por sector. Si cargás cuántos hosts necesita cada sector y el bloque a repartir, también revisa si alcanzan.</li>
+</ul>
+<h2 id="qué-entregar">Qué entregar</h2>
+<ul>
+<li>Captura del recorrido paso a paso con el diagnóstico, por cada problema que hayas encontrado.</li>
+<li>El registro de eventos: botón <strong>Exportar registro</strong> en la pestaña Simulación. Anota algunos eventos del simulador con hora, pero no es un historial completo. Conserva como máximo las últimas 400 entradas; si se descartaron anteriores, el archivo lo indica.</li>
+<li>Tu topología corregida: botón <strong>Exportar</strong> de la barra de arriba. Nombrala <code>ApellidoNombre_lab.json</code>.</li>
+<li>Una línea por problema explicando qué estaba mal y cómo lo arreglaste. El código del diagnóstico no alcanza como explicación.</li>
+</ul>
+<blockquote>
+<p><strong>Dos advertencias</strong></p>
+<p>El simulador <strong>no reemplaza el cálculo a mano</strong>. Si diseñás el direccionamiento acá a fuerza de probar hasta que deje de fallar, en el parcial —que es en papel— no te va a servir de nada. Calculá primero, verificá después.</p>
+<p>En los laboratorios de diagnóstico, el simulador <strong>no te avisa de los errores mientras configurás</strong>: tenés que encontrarlos vos. Es a propósito.</p>
+</blockquote>
+<hr>
+<p><em>OpenRedLab es un proyecto de Francisco Leonardi con <a href="https://opentecnologia.ar" target="_blank" rel="noopener">Open Tecnología</a>. Se publica con licencia MIT.</em></p>
+</main>
+</body>
+</html>
