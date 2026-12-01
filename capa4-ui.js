@@ -732,6 +732,8 @@ var UI = (function () {
     "svg .rotulo-anim rect{fill:var(--sim-panel);stroke-width:1;}",
     "svg .rotulo-anim text{fill:var(--sim-texto);font-size:11px;font-weight:600;font-family:ui-monospace,Consolas,monospace;}",
     "svg .destello-falla{fill:none;stroke:var(--sim-mal);stroke-width:3;}",
+    // Lo que se anima va por encima de la red y no le quita los clics.
+    "svg .paquete-anim,svg .paquete-copia,svg .estela-anim,svg .rotulo-anim,svg .destello-falla{pointer-events:none;}",
     ".siminf label.animar{margin-right:10px;white-space:nowrap;}",
     ".leyenda-anim{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 12px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:5px 10px;font-size:12px;}",
     ".leyenda-anim[hidden]{display:none;}",
@@ -1136,10 +1138,37 @@ var UI = (function () {
   function activarAnimacion(valor) {
     S.animacion = valor;
     guardarPreferencia(CLAVE_ANIMACION, valor ? "si" : "no");
-    // Al apagarla se corta lo que se esté moviendo; al prenderla, la próxima prueba ya anima.
-    if (!valor) { S.animToken++; limpiarAnim(); }
+    // Al apagarla, lo que se esté moviendo salta a su cuadro final; al prenderla, la próxima prueba ya anima.
+    if (!valor) { quedarEnElFinal(); }
     registrar("animacion", valor ? "Animación activada." : "Animación desactivada.");
     renderInferior();
+  }
+
+  // Corta el movimiento sin borrar nada: queda lo mismo que se vería sin animar, y las listas siguen respondiendo.
+  function quedarEnElFinal() {
+    try {
+      if (animador.activo) { animador.miToken++; animador.terminar(); }
+      if (pingRespaldo && !pingRespaldo.terminado) {
+        S.animToken++;
+        pingRespaldo.terminado = true;
+        dibujarFinPing(pingRespaldo.res);
+      }
+      if (dhcpAnim.activo) {
+        dhcpAnim.token++;
+        dhcpAnim.activo = false;
+        dhcpAnim.pausado = false;
+        dhcpAnim.i = dhcpAnim.msgs.length - 1;
+        dibujarMensajeDhcp(dhcpAnim.i);
+        avisarEstadoDhcp();
+      }
+      if (colAnim.activo) {
+        colAnim.token++;
+        colAnim.activo = false;
+        colAnim.pausado = false;
+        dibujarFaseColision(colAnim.i, 1);
+        avisarEstadoColision();
+      }
+    } catch (e) { registrar("animacion", "Error al detener la animación: " + e.message); }
   }
 
   function interruptorAnimacion() {
@@ -7809,7 +7838,8 @@ var UI = (function () {
     if (t.protocolo === "DNS") {
       if (/no existe/i.test(mensaje)) { return "DNS no existe"; }
       if (/sin datos/i.test(mensaje)) { return "DNS sin datos"; }
-      return /consulta/i.test(mensaje) ? "DNS consulta" : "DNS respuesta";
+      // Por el sentido: la respuesta repite el nombre preguntado, que puede decir «consulta».
+      return vuelta ? "DNS respuesta" : "DNS consulta";
     }
     return (t.protocolo || "datos") + (vuelta ? " respuesta" : " pedido");
   }

@@ -3125,7 +3125,7 @@ var Autotest = (function () {
   function crit51() {
     var nombre = "El paquete de una prueba lleva estela y rótulo, la leyenda de colores se ve sobre el lienzo, la falla se marca con un destello y «Animar» lo desactiva";
     var previo = modoActualDom();
-    var a = null;
+    var a = null, estabaMarcada = null;
     // La animación no depende de la preferencia del sistema: se prueba pidiendo reducir el movimiento.
     var mediaOriginal = window.matchMedia;
     var CLAVE = "simuladorRedes.animacion", guardada = null, conAlmacen = true;
@@ -3150,7 +3150,7 @@ var Autotest = (function () {
       if (todos(".paquete-anim, .estela-anim, .rotulo-anim, .destello-falla") || seVe()) { prob.push("hay animación sin haber lanzado una prueba"); }
       document.getElementById("sim-tab-inf-simulacion").click();
       if (!casilla()) { return fila(51, nombre, false, "Falla: no está la casilla «Animar»."); }
-      var estabaMarcada = casilla().checked;
+      estabaMarcada = casilla().checked;
       if (guardada === null && !estabaMarcada) { prob.push("sin haber elegido nada, «Animar» arranca desmarcada"); }
       marcar(true);
       var res = Motor.ping(Motor.crearEstado(topo), "pc1", "192.168.10.53");
@@ -3185,6 +3185,35 @@ var Autotest = (function () {
       a.animar(res.tramas);
       a.dibujarEn(0, 0.5);
       if (!q("line.estela-anim")) { prob.push("al volver a marcar «Animar» no se anima"); }
+      // Desactivarla a mitad de una prueba deja el cuadro final, con su ✗, y las tramas se siguen pudiendo elegir.
+      a.animar(tcp.tramas, { falla: true });
+      a.dibujarEn(0, 0.5);
+      marcar(false);
+      function hayCruz() { return Array.prototype.some.call(document.querySelectorAll("svg.lienzo text"), function (t) { return t.textContent === "\u2717"; }); }
+      if (!todos(".paquete-anim") || !hayCruz()) { prob.push("al desmarcar durante una prueba fallida se borran el punto y la ✗"); }
+      if (todos(".estela-anim, .rotulo-anim, .destello-falla") || seVe()) { prob.push("al desmarcar durante una prueba sigue la animación"); }
+      a.irATrama(0);
+      if (!todos(".paquete-anim")) { prob.push("desmarcada, elegir una trama no la muestra"); }
+      marcar(true);
+      // Una respuesta DNS no se rotula como consulta, aunque el nombre diga «consulta».
+      var dns = Motor.consultarDns(Motor.crearEstado(topo), "pc1", "consultas.oficina.local", "A");
+      var vuelta = -1;
+      dns.tramas.forEach(function (t, i) { if (t.sentido === "vuelta" && vuelta < 0) { vuelta = i; } });
+      var conRegistro = clonar(topo);
+      conRegistro.dispositivos.filter(function (d) { return d.id === "srv-dns"; })[0].servicios.dns.registros.push({ nombre: "consultas.oficina.local", tipo: "A", valor: "192.168.10.10" });
+      UI.cargarTopologia(conRegistro);
+      var resuelta = Motor.consultarDns(Motor.crearEstado(conRegistro), "pc1", "consultas.oficina.local", "A");
+      a.animar(resuelta.tramas);
+      var posicion = a.timeline.length - 1;
+      a.dibujarEn(posicion, 0.5);
+      var etiqueta = q(".rotulo-anim text");
+      if (!etiqueta || etiqueta.textContent !== "DNS respuesta") { prob.push("la respuesta DNS se rotula «" + (etiqueta ? etiqueta.textContent : "ninguno") + "»"); }
+      // Lo que se dibuja encima no tapa los clics.
+      a.dibujarEn(posicion, 0.5);
+      [".paquete-anim", ".estela-anim", ".rotulo-anim rect"].forEach(function (s) {
+        var n = q(s);
+        if (n && getComputedStyle(n).pointerEvents !== "none") { prob.push(s + " tapa los clics"); }
+      });
       marcar(estabaMarcada);
       if (prob.length === 0) { return fila(51, nombre, true, "Rótulos «echo request» y «SYN», estela, leyenda y destello, también si el sistema pide reducir movimiento; «Animar» lo desactiva y se recuerda."); }
       return fila(51, nombre, false, "Falla: " + prob.join("; ") + ".");
@@ -3192,6 +3221,7 @@ var Autotest = (function () {
       return fila(51, nombre, false, "Excepción: " + e.message);
     } finally {
       window.matchMedia = mediaOriginal;
+      try { if (estabaMarcada !== null) { marcar(estabaMarcada); } } catch (e4) { /* se sigue igual */ }
       try { if (a) { a.detener(); } } catch (e0) { /* se sigue igual */ }
       try {
         if (conAlmacen) { if (guardada === null) { localStorage.removeItem(CLAVE); } else { localStorage.setItem(CLAVE, guardada); } }

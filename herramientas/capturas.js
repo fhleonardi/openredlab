@@ -81,8 +81,9 @@ var CAPTURAS = [
   }
   try {
     await pag.cmd('Emulation.setDeviceMetricsOverride', { width: ANCHO, height: ALTO, deviceScaleFactor: 1, mobile: false });
-    // Sin animaciones: la captura sale igual cada vez.
-    await pag.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    // Sin animaciones: la captura sale igual cada vez. El simulador anima siempre, así que se desmarca su
+    // casilla «Animar» (queda guardada en el perfil y vale desde la primera recarga).
+    await pag.cmd('Runtime.evaluate', { expression: "localStorage.setItem('simuladorRedes.animacion', 'no')" });
     for (var c of CAPTURAS) {
       // Cada captura parte de la página recién abierta: nada queda de la anterior.
       await pag.cmd('Page.reload', {});
@@ -96,6 +97,8 @@ var CAPTURAS = [
       await enPagina(c.archivo, `(function () { ${AYUDAS} ${c.preparar} return 'ok'; })()`);
       // El cartel de aviso dura unos segundos: no es parte de lo que se quiere mostrar.
       await esperar(10000);
+      // La casilla se muestra como viene de fábrica, marcada (sólo se pinta: no vuelve a animar).
+      await enPagina(c.archivo, `(function () { var a = document.querySelector("input[data-foco='animar']"); if (a) { a.checked = true; } return 'ok'; })()`);
       var zona = c.recorte ? await enPagina(c.archivo, `(function () { var e = document.querySelector('${c.recorte}');
         if (!e) { throw new Error('No está «${c.recorte}»'); }
         var b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })()`)
