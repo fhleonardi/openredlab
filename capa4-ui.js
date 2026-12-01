@@ -90,8 +90,24 @@ var UI = (function () {
     anuncio: null,
     hoja: null,
     moviendoExtremo: null,
-    lineaTemporal: null
+    lineaTemporal: null,
+    // Rótulos de los puertos en el lienzo: "" (sin rótulos), "nombre" o "vecino".
+    rotulosPuertos: leerPreferencia("simuladorRedes.rotulosPuertos", ["", "nombre", "vecino"]),
+    // Vista «Redes IP»: la red resaltada desde la leyenda y si la leyenda está plegada.
+    redResaltada: null,
+    leyendaRedesPlegada: false
   };
+
+  // Una preferencia de vista guardada en el navegador; sin almacenamiento, o con un valor raro, la primera opción.
+  function leerPreferencia(clave, validos) {
+    var v = null;
+    try { v = localStorage.getItem(clave); } catch (e) { v = null; }
+    return validos.indexOf(v) >= 0 ? v : validos[0];
+  }
+
+  function guardarPreferencia(clave, valor) {
+    try { localStorage.setItem(clave, valor); } catch (e) { /* sin almacenamiento: vale para esta sesión */ }
+  }
 
   var TIPOS = [
     { tipo: "pc", etiqueta: "PC" },
@@ -475,7 +491,19 @@ var UI = (function () {
     ".simtools .cuentadom:empty{display:none;}",
     ".simtools{position:absolute;top:8px;left:8px;display:flex;gap:4px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:4px;}",
     ".simtools button{padding:2px 8px;}",
-    ".leyenda-lienzo{display:none;position:absolute;right:12px;bottom:12px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.6;}",
+    ".leyendas-der{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100% - 24px);max-height:calc(100% - 64px);pointer-events:none;}",
+    ".leyendas-der>*{pointer-events:auto;}",
+    ".leyenda-redes{background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.4;max-width:340px;min-height:0;overflow:auto;}",
+    ".leyenda-redes[hidden]{display:none;}",
+    ".leyenda-redes .cab{display:flex;align-items:center;gap:6px;font-weight:600;background:none;border:0;padding:2px 0;color:var(--sim-texto);cursor:pointer;font-size:13px;}",
+    ".leyenda-redes ul{list-style:none;margin:4px 0 0;padding:0;}",
+    ".leyenda-redes li{display:grid;grid-template-columns:12px 1fr;column-gap:8px;padding:3px 4px;border-radius:4px;}",
+    ".leyenda-redes li:hover,.leyenda-redes li:focus-visible{background:var(--sim-fondo);}",
+    ".leyenda-redes .muestra{width:12px;height:12px;border-radius:3px;margin-top:3px;}",
+    ".leyenda-redes .miembros{grid-column:2;color:var(--sim-tenue);font-size:12px;}",
+    ".leyenda-redes .aviso{grid-column:2;color:var(--sim-mal);font-size:12px;font-weight:600;}",
+    ".leyenda-redes .vacia{color:var(--sim-tenue);font-size:12px;margin:4px 0 0;}",
+    ".leyenda-lienzo{display:none;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.6;}",
     ".leyenda-lienzo .tenue{color:var(--sim-tenue);font-size:12px;}",
     ".simprop{width:295px;max-width:100%;flex:0 0 295px;background:var(--sim-panel);border-left:1px solid var(--sim-borde);overflow:auto;padding:10px;box-sizing:border-box;}",
     ".simprop.colapsado{display:none;}",
@@ -722,7 +750,7 @@ var UI = (function () {
     "svg .puerto{cursor:pointer;stroke:var(--sim-tenue);stroke-width:1;}",
     "svg .puerto.enbridge{stroke:var(--sim-ok);}",
     "svg text{font-family:system-ui,Arial,sans-serif;}",
-    "svg .etiqueta text.mono{font-family:ui-monospace,Consolas,monospace;}",
+    "svg .etiqueta text.mono,svg text.rotpuerto,.leyenda-redes .mono{font-family:ui-monospace,Consolas,monospace;}",
     "svg .fondoetq{fill:var(--sim-fondo);fill-opacity:.9;}",
     ".simraiz.presentacion .simpaleta,.simraiz.presentacion .simprop,.simraiz.presentacion .simbarra .modos,.simraiz.presentacion .simbarra select,.simraiz.presentacion .simbarra .enedicion{display:none;}",
     ".simraiz.presentacion .simbarra .enpres{display:inline;}",
@@ -1256,16 +1284,34 @@ var UI = (function () {
     // Dominios de colisión y de broadcast pintados sobre los cables.
     var selDom = document.createElement("select");
     selDom.setAttribute("aria-label", "Mostrar dominios");
-    [["", "Dominios: no mostrar"], ["colision", "Dominios de colisión"], ["broadcast", "Dominios de broadcast"]].forEach(function (o) {
+    [["", "Dominios: no mostrar"], ["colision", "Dominios de colisión"], ["broadcast", "Dominios de broadcast"], ["redes", "Redes IP"]].forEach(function (o) {
       var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; selDom.appendChild(op);
     });
-    selDom.title = "Colisión: lo cortan los switches (cada puerto es uno); un hub y una celda inalámbrica lo comparten. Broadcast: lo cortan los routers.";
+    selDom.title = "Colisión: lo cortan los switches (cada puerto es uno); un hub y una celda inalámbrica lo comparten. Broadcast: lo cortan los routers. Redes IP: la red de cada segmento, según las IP configuradas.";
     selDom.addEventListener("change", function () {
       S.verDominios = selDom.value || null;
-      registrar("dominios", S.verDominios ? "Se muestran los dominios de " + (S.verDominios === "colision" ? "colisión." : "broadcast.") : "Se ocultan los dominios.");
+      S.redResaltada = null;
+      // En el celular la leyenda arranca plegada: no tapa la red.
+      if (S.verDominios === "redes") { S.leyendaRedesPlegada = esCelular(); }
+      registrar("dominios", !S.verDominios ? "Se ocultan los dominios." : S.verDominios === "redes" ? "Se muestran las redes IP de cada segmento." :
+        "Se muestran los dominios de " + (S.verDominios === "colision" ? "colisión." : "broadcast."));
       renderLienzo();
     });
     tools.appendChild(selDom);
+    // Rótulos de los puertos: el nombre de cada interfaz y a qué equipo lleva.
+    var selPuertos = document.createElement("select");
+    selPuertos.setAttribute("aria-label", "Rótulos de puertos");
+    [["", "Puertos: sin rótulos"], ["nombre", "Puertos: nombre"], ["vecino", "Puertos: nombre y vecino"]].forEach(function (o) {
+      var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; selPuertos.appendChild(op);
+    });
+    selPuertos.value = S.rotulosPuertos;
+    selPuertos.title = "Muestra el nombre de cada puerto y, si se elige, el equipo del otro lado del cable. El equipo elegido los muestra siempre.";
+    selPuertos.addEventListener("change", function () {
+      S.rotulosPuertos = selPuertos.value;
+      guardarPreferencia("simuladorRedes.rotulosPuertos", S.rotulosPuertos);
+      renderLienzo();
+    });
+    tools.appendChild(selPuertos);
     var bOrdenar = boton("Ordenar", "ordenar");
     bOrdenar.title = "Acomoda la red por niveles, desde internet hacia los equipos (se puede deshacer)";
     bOrdenar.addEventListener("click", ordenarRed);
@@ -1279,7 +1325,13 @@ var UI = (function () {
     tools.appendChild(cuentaDom);
     S.cuentaDominios = cuentaDom;
     zona.appendChild(tools);
-    zona.appendChild(el("div", "leyenda-lienzo",
+    // Abajo a la derecha se apilan la leyenda de redes IP y la de cables (ésta, sólo al proyectar).
+    var leyendas = el("div", "leyendas-der");
+    zona.appendChild(leyendas);
+    S.leyendaRedes = el("div", "leyenda-redes");
+    S.leyendaRedes.hidden = true;
+    leyendas.appendChild(S.leyendaRedes);
+    leyendas.appendChild(el("div", "leyenda-lienzo",
       "<div><svg width='26' height='8' aria-hidden='true'><line x1='1' y1='4' x2='25' y2='4' style='stroke:var(--sim-ok)' stroke-width='3'/></svg> cobre</div>" +
       "<div><svg width='26' height='10' aria-hidden='true'><line x1='1' y1='5' x2='25' y2='5' style='stroke:var(--sim-ok)' stroke-width='7' opacity='.3'/><line x1='1' y1='5' x2='25' y2='5' style='stroke:var(--sim-ok)' stroke-width='4'/></svg> fibra</div>" +
       "<div><svg width='26' height='8' aria-hidden='true'><line x1='1' y1='4' x2='25' y2='4' style='stroke:var(--sim-ok)' stroke-width='3' stroke-dasharray='1 6' stroke-linecap='round'/></svg> wireless</div>" +
@@ -1506,17 +1558,289 @@ var UI = (function () {
   // ancho de cada fila. El router de 8 puertos imita a un MikroTik: ether1
   // (la WAN) arriba y el resto en una tira abajo, más ancha que el ícono.
   function disposicionPuertos(disp, total) {
+    var paso = pasoPuertos();
     if (disp && disp.tipo === "router" && disp.modelo === "8-puertos" && total > 1) {
-      return { arriba: 1, anchoArriba: 12, anchoAbajo: 12 * (total - 1) };
+      return { arriba: 1, anchoArriba: paso, anchoAbajo: paso * (total - 1) };
     }
     // El splitter: la entrada arriba y las salidas en una tira abajo.
     if (disp && disp.tipo === "splitter" && total > 1) {
-      return { arriba: 1, anchoArriba: 12, anchoAbajo: Math.max(56, 12 * (total - 1)) };
+      return { arriba: 1, anchoArriba: paso, anchoAbajo: Math.max(56, paso * (total - 1)) };
     }
     // Mitad arriba y mitad abajo; con muchos puertos (un switch de 48) cada
     // fila se ensancha para que no se encimen.
     var arriba = Math.ceil(total / 2);
-    return { arriba: arriba, anchoArriba: Math.max(56, arriba * 12), anchoAbajo: Math.max(56, (total - arriba) * 12) };
+    return { arriba: arriba, anchoArriba: Math.max(56, arriba * paso), anchoAbajo: Math.max(56, (total - arriba) * paso) };
+  }
+
+  /* ---------------- Rótulos de puertos ---------------- */
+
+  // Qué rótulo lleva cada puerto de un equipo: el elegido en la barra, y el
+  // equipo seleccionado siempre con nombre y vecino.
+  function modoRotulos(disp) {
+    if (disp && disp.id && disp.id === S.seleccionado) { return "vecino"; }
+    return S.rotulosPuertos || "";
+  }
+
+  // Los puertos van cada 12 px: un rótulo vertical de 9 px entra sin mover
+  // los cables. Al proyectar con los rótulos prendidos, rótulos y filas crecen
+  // juntos. Elegir un equipo nunca mueve sus puertos: sus rótulos, si el
+  // selector está apagado, quedan del tamaño que entra en esos 12 px.
+  function escalaPuertos() { return S.rotulosPuertos ? escalaRotulos() : 1; }
+  function pasoPuertos() { return 12 * escalaPuertos(); }
+
+  // Texto del rótulo: el id del puerto y, con «vecino», a quién lleva el cable.
+  // «largo» va al título del puerto, sin abreviar.
+  function textoRotuloPuerto(d, iface, modo) {
+    var id = iface.id;
+    if (modo !== "vecino") { return { corto: id, largo: id }; }
+    var ens = enlacesEnPuerto(d.id, id);
+    if (!ens.length) { return { corto: id, largo: id }; }
+    var vecinos = ens.map(function (e) {
+      var otro = (e.a.dispositivo === d.id && e.a.interfaz === id) ? e.b : e.a;
+      return { nombre: nombreDe(otro.dispositivo), interfaz: otro.interfaz };
+    });
+    var largo = id + " → " + vecinos.map(function (v) { return v.nombre + " (" + v.interfaz + ")"; }).join(", ");
+    if (vecinos.length > 1) { return { corto: id + " → " + vecinos.length + " equipos", largo: largo }; }
+    var nom = vecinos[0].nombre;
+    return { corto: id + " → " + (nom.length > 10 ? nom.slice(0, 9) + "…" : nom), largo: largo };
+  }
+
+  // El rótulo va en el grupo de rótulos del equipo, que se mueve con él al
+  // arrastrarlo y entra en la imagen exportada. Fila de arriba: vertical hacia arriba; fila de abajo:
+  // hacia abajo; un equipo de un solo puerto, horizontal a su derecha.
+  function crearRotuloPuerto(g, d, iface, p, modo) {
+    var svgNS = "http://www.w3.org/2000/svg";
+    var esc = escalaPuertos();
+    var tam = 9 * esc, sep = 7 * esc;
+    var t = document.createElementNS(svgNS, "text");
+    t.setAttribute("class", "rotpuerto mono");
+    t.setAttribute("font-size", tam);
+    t.setAttribute("aria-hidden", "true");
+    t.setAttribute("dominant-baseline", "central");
+    t.setAttribute("pointer-events", "none");
+    pintarSvg(t, "fill", "var(--sim-texto)");
+    pintarSvg(t, "stroke", "var(--sim-fondo)");
+    t.setAttribute("stroke-width", 2.5 * esc);
+    t.setAttribute("stroke-linejoin", "round");
+    t.setAttribute("paint-order", "stroke");
+    if (!iface.habilitada) { t.setAttribute("opacity", "0.5"); }
+    t.textContent = textoRotuloPuerto(d, iface, modo).corto;
+    var lado;
+    if ((d.interfaces || []).length === 1) {
+      lado = "derecha";
+      t.setAttribute("x", p.x + sep + 1); t.setAttribute("y", p.y);
+    } else {
+      lado = p.y < 0 ? "arriba" : "abajo";
+      var y0 = lado === "arriba" ? p.y - sep : p.y + sep;
+      t.setAttribute("x", p.x); t.setAttribute("y", y0);
+      t.setAttribute("transform", "rotate(" + (lado === "arriba" ? -90 : 90) + " " + p.x + " " + y0 + ")");
+    }
+    g.appendChild(t);
+    return { texto: t, lado: lado, p: p, tam: tam, sep: sep };
+  }
+
+  // Caja de un rótulo de puerto en coordenadas del equipo, ya medido.
+  function cajaRotuloPuerto(r) {
+    var largo = 0;
+    try { largo = r.texto.getComputedTextLength(); } catch (err) { largo = 0; }
+    largo = largo || r.texto.textContent.length * r.tam * 0.6;
+    var m = r.tam / 2 + 1;
+    if (r.lado === "derecha") {
+      return { x1: r.p.x + r.sep, x2: r.p.x + r.sep + largo + 2, y1: r.p.y - m, y2: r.p.y + m };
+    }
+    if (r.lado === "arriba") {
+      return { x1: r.p.x - m, x2: r.p.x + m, y1: r.p.y - r.sep - largo - 1, y2: r.p.y - r.sep };
+    }
+    return { x1: r.p.x - m, x2: r.p.x + m, y1: r.p.y + r.sep, y2: r.p.y + r.sep + largo + 1 };
+  }
+
+  /* ---------------- Redes IP ----------------
+   * Qué red hay en cada segmento (dominio de broadcast), según las IP
+   * configuradas. Sirve para ver de un vistazo el direccionamiento y para
+   * encontrar la IP o la máscara que no encaja. */
+
+  var COLORES_DOM = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4", "#f032e6", "#9a6324"];
+  var AVISO_SEGMENTO = "otra red en el mismo segmento";
+  var AVISO_REPETIDA = "la misma red en dos segmentos";
+  var AVISO_APIPA = "APIPA: no obtuvo IP por DHCP";
+  var AVISO_ENLACE_LOCAL = "169.254 es un rango de autoconfiguración";
+
+  function calcularRedesIp() {
+    var vista = { lista: [], porMiembro: {}, dominioDe: {}, mayoritaria: {} };
+    if (!S.topologia) { return vista; }
+    var doms = [];
+    try { doms = (S.estado && Motor.dominios) ? (Motor.dominios(S.estado).broadcast || []) : []; } catch (e) { doms = []; }
+    doms.forEach(function (dom, k) { dom.enlaces.forEach(function (id) { vista.dominioDe[id] = k; }); });
+    var porClave = {}, miembros = {};
+    (S.topologia.enlaces || []).forEach(function (en) {
+      var k = vista.dominioDe[en.id];
+      [en.a, en.b].forEach(function (ext) {
+        var d = buscarDisp(ext.dispositivo), f = buscarIface(d, ext.interfaz);
+        if (!d || !f) { return; }
+        // Los puertos del bridge no tienen IP propia: cuentan con la del bridge.
+        var ip = f.ip, crudo = f.prefijo, idIf = f.id;
+        if (f.enBridge && d.bridge) { ip = d.bridge.ip; crudo = d.bridge.prefijo; idIf = "bridge"; }
+        // Sin prefijo no hay red (Number(null) daría /0).
+        if (crudo === null || crudo === undefined || crudo === "") { return; }
+        var prefijo = Number(crudo);
+        if (!ip || !Red.esIpValida(String(ip)) || !(prefijo >= 0 && prefijo <= 32 && Math.floor(prefijo) === prefijo)) { return; }
+        var red = Red.direccionDeRed(String(ip), prefijo);
+        if (!red) { return; }
+        var clave = red + "/" + prefijo;
+        var r = porClave[clave] || (porClave[clave] = { clave: clave, red: red, prefijo: prefijo, miembros: [], dominios: [], avisos: [], aviso: null, cuenta: {} });
+        var idMiembro = d.id + "|" + idIf;
+        var m = miembros[idMiembro];
+        if (!m) {
+          m = miembros[idMiembro] = { dispositivo: d.id, interfaz: idIf, ip: String(ip), dhcp: f.modo === "dhcp", dominios: [], avisos: [] };
+          r.miembros.push(m);
+        }
+        vista.porMiembro[d.id + "|" + f.id] = { red: r, miembro: m };
+        if (k !== undefined && m.dominios.indexOf(k) < 0) {
+          m.dominios.push(k);
+          if (r.dominios.indexOf(k) < 0) { r.dominios.push(k); }
+          r.cuenta[k] = (r.cuenta[k] || 0) + 1;
+        }
+      });
+    });
+    var lista = Object.keys(porClave).map(function (c) { return porClave[c]; });
+    lista.sort(function (a, b) { return (Red.aNumero(a.red) - Red.aNumero(b.red)) || (a.prefijo - b.prefijo); });
+    lista.forEach(function (r, i) { r.color = COLORES_DOM[i % COLORES_DOM.length]; });
+    // Los avisos son de cada interfaz en su segmento: la misma red puede estar
+    // bien en un lado y mal en otro.
+    function marcar(r, texto, segmentos) {
+      r.miembros.forEach(function (m) {
+        if (m.dominios.some(function (k) { return segmentos.indexOf(k) >= 0; }) && m.avisos.indexOf(texto) < 0) { m.avisos.push(texto); }
+      });
+    }
+    // En cada segmento manda la red con más interfaces; las demás quedan
+    // marcadas. Si empatan, no hay a cuál darle la razón: se marcan todas.
+    doms.forEach(function (dom, k) {
+      var enEste = lista.filter(function (r) { return r.cuenta[k]; });
+      if (!enEste.length) { return; }
+      var max = Math.max.apply(null, enEste.map(function (r) { return r.cuenta[k]; }));
+      var lideres = enEste.filter(function (r) { return r.cuenta[k] === max; });
+      vista.mayoritaria[k] = lideres[0];
+      if (enEste.length > 1) {
+        enEste.forEach(function (r) { if (r.cuenta[k] < max || lideres.length > 1) { marcar(r, AVISO_SEGMENTO, [k]); } });
+      }
+    });
+    lista.forEach(function (r) {
+      // La misma red en dos segmentos es un error cuando un mismo equipo llega a
+      // los dos (un router con dos interfaces en la misma red). Detrás de routers
+      // distintos puede ser correcto: dos casas con 192.168.1.0/24 y NAT.
+      var porEquipo = {};
+      r.miembros.forEach(function (m) { porEquipo[m.dispositivo] = (porEquipo[m.dispositivo] || []).concat(m.dominios); });
+      Object.keys(porEquipo).forEach(function (id) {
+        var suyos = porEquipo[id];
+        if (suyos.some(function (k) { return k !== suyos[0]; })) { marcar(r, AVISO_REPETIDA, suyos); }
+      });
+      if (Red.clasificar(r.red) === "apipa") {
+        // Sin respuesta de DHCP, ése es el aviso que explica todo.
+        r.miembros.forEach(function (m) { if (m.dhcp) { m.avisos = [AVISO_APIPA]; } else { m.avisos.push(AVISO_ENLACE_LOCAL); } });
+      }
+      var todos = [];
+      r.miembros.forEach(function (m) { m.avisos.forEach(function (a) { if (todos.indexOf(a) < 0) { todos.push(a); } }); });
+      r.avisos = todos;
+      r.aviso = todos.length ? todos.join(" \u00B7 ") : null;
+    });
+    vista.lista = lista;
+    return vista;
+  }
+
+  // Las redes de un cable: la mayoritaria de su segmento primero, y la de
+  // cada punta que no coincida (la IP que quedó en otra red).
+  function redesDeEnlace(vista, en) {
+    var redes = [];
+    var k = vista.dominioDe[en.id];
+    if (k !== undefined && vista.mayoritaria[k]) { redes.push(vista.mayoritaria[k]); }
+    [en.a, en.b].forEach(function (ext) {
+      var punta = vista.porMiembro[ext.dispositivo + "|" + ext.interfaz];
+      if (punta && redes.indexOf(punta.red) < 0) { redes.push(punta.red); }
+    });
+    return redes;
+  }
+
+  // Resaltar una red desde la leyenda: sus cables se ven y los demás se
+  // atenúan. Sólo cambia la opacidad: no redibuja la leyenda bajo el puntero.
+  function resaltarRed(clave) {
+    S.redResaltada = clave || null;
+    (S.franjasRedes || []).forEach(function (f) {
+      f.nodo.setAttribute("opacity", !S.redResaltada ? "0.35" : (f.claves.indexOf(S.redResaltada) >= 0 ? "0.65" : "0.08"));
+    });
+  }
+
+  function miembroTexto(m) {
+    var d = buscarDisp(m.dispositivo);
+    var varias = d && (d.tipo === "router" || (d.interfaces || []).filter(function (f) { return f.ip; }).length > 1);
+    return nombreDe(m.dispositivo) + (varias || m.interfaz === "bridge" ? " " + m.interfaz : "");
+  }
+
+  function miembrosTexto(r) { return r.miembros.map(miembroTexto).join(", "); }
+
+  // Un renglón por aviso; si no le toca a toda la red, dice a quiénes.
+  function avisosTexto(r) {
+    return r.avisos.map(function (a) {
+      var suyos = r.miembros.filter(function (m) { return m.avisos.indexOf(a) >= 0; });
+      return a + (suyos.length < r.miembros.length ? " (" + suyos.map(miembroTexto).join(", ") + ")" : "");
+    });
+  }
+
+  function dibujarLeyendaRedes(vista) {
+    var cont = S.leyendaRedes;
+    if (!cont) { return; }
+    if (!vista) { cont.hidden = true; cont.innerHTML = ""; S.firmaLeyendaRedes = null; S.redResaltada = null; return; }
+    // Sólo se rehace si cambió lo que muestra: un arrastre redibuja el lienzo a cada paso.
+    var firma = JSON.stringify([S.leyendaRedesPlegada, vista.lista.map(function (r) { return [r.clave, r.color, avisosTexto(r), miembrosTexto(r)]; })]);
+    if (firma === S.firmaLeyendaRedes && !cont.hidden) { return; }
+    S.firmaLeyendaRedes = firma;
+    // Las filas se reemplazan sin avisar la salida del puntero: el resaltado se apaga acá.
+    resaltarRed(null);
+    cont.hidden = false;
+    cont.innerHTML = "";
+    var cab = document.createElement("button");
+    cab.type = "button";
+    cab.className = "cab";
+    cab.setAttribute("aria-expanded", String(!S.leyendaRedesPlegada));
+    cab.textContent = (S.leyendaRedesPlegada ? "▸ " : "▾ ") + "Redes IP";
+    cab.addEventListener("click", function () {
+      S.leyendaRedesPlegada = !S.leyendaRedesPlegada;
+      dibujarLeyendaRedes(calcularRedesIp());
+      var nuevo = S.leyendaRedes.querySelector(".cab");
+      if (nuevo) { nuevo.focus(); }
+    });
+    cont.appendChild(cab);
+    if (S.leyendaRedesPlegada) { return; }
+    if (!vista.lista.length) {
+      cont.appendChild(el("p", "vacia", "Ninguna interfaz conectada tiene IP."));
+      return;
+    }
+    var ul = document.createElement("ul");
+    vista.lista.forEach(function (r) {
+      var li = document.createElement("li");
+      li.tabIndex = 0;
+      li.setAttribute("data-red", r.clave);
+      var muestra = el("span", "muestra");
+      muestra.style.background = r.color;
+      muestra.setAttribute("aria-hidden", "true");
+      li.appendChild(muestra);
+      li.appendChild(el("span", "mono", escapar(r.clave)));
+      li.appendChild(el("span", "miembros", escapar(miembrosTexto(r))));
+      avisosTexto(r).forEach(function (a) { li.appendChild(el("span", "aviso", "\u26A0 " + escapar(a))); });
+      li.addEventListener("pointerenter", function () { resaltarRed(r.clave); });
+      li.addEventListener("pointerleave", function () { resaltarRed(null); });
+      li.addEventListener("focus", function () { resaltarRed(r.clave); });
+      li.addEventListener("blur", function () { resaltarRed(null); });
+      ul.appendChild(li);
+    });
+    cont.appendChild(ul);
+  }
+
+  // Lo que ve la leyenda, para las pruebas y para quien use la consola.
+  function redesIp() {
+    return calcularRedesIp().lista.map(function (r) {
+      return { red: r.red, prefijo: r.prefijo, color: r.color, miembros: r.miembros.map(function (m) { return { dispositivo: m.dispositivo, interfaz: m.interfaz, ip: m.ip, avisos: m.avisos.slice() }; }),
+        dominios: r.dominios.slice(), aviso: r.aviso };
+    });
   }
 
   function posicionPuerto(disp, indice, total) {
@@ -1571,8 +1895,31 @@ var UI = (function () {
     // Dominios: una franja ancha y translúcida debajo de cada cable, con el
     // color de su dominio.
     if (S.cuentaDominios) { S.cuentaDominios.textContent = ""; }
-    if (S.verDominios && S.estado && Motor.dominios) {
-      var COLORES_DOM = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4", "#f032e6", "#9a6324"];
+    // Redes IP: cada cable con la red mayoritaria de su segmento.
+    var redesVista = S.verDominios === "redes" ? calcularRedesIp() : null;
+    S.franjasRedes = [];
+    if (redesVista) {
+      (S.topologia.enlaces || []).forEach(function (en) {
+        var redes = redesDeEnlace(redesVista, en);
+        if (!redes.length) { return; }
+        var tr = tramoEnlace(en, en.a.dispositivo);
+        if (!tr) { return; }
+        var franja = document.createElementNS(svgNS, "line");
+        franja.setAttribute("x1", tr.de.x); franja.setAttribute("y1", tr.de.y);
+        franja.setAttribute("x2", tr.a.x); franja.setAttribute("y2", tr.a.y);
+        franja.setAttribute("stroke", redes[0].color);
+        franja.setAttribute("stroke-width", "14"); franja.setAttribute("stroke-linecap", "round");
+        var tt = document.createElementNS(svgNS, "title");
+        tt.textContent = "Red " + redes.map(function (r) { return r.red + "/" + r.prefijo; }).join(" y ");
+        franja.appendChild(tt);
+        S.capaEnlaces.appendChild(franja);
+        S.franjasRedes.push({ nodo: franja, claves: redes.map(function (r) { return r.clave; }) });
+      });
+      resaltarRed(S.redResaltada);
+      if (S.cuentaDominios) { S.cuentaDominios.textContent = redesVista.lista.length + (redesVista.lista.length === 1 ? " red" : " redes"); }
+    }
+    dibujarLeyendaRedes(redesVista);
+    if (S.verDominios && S.verDominios !== "redes" && S.estado && Motor.dominios) {
       var doms = [];
       try { doms = Motor.dominios(S.estado)[S.verDominios] || []; } catch (e) { doms = []; }
       var palabra = S.verDominios === "colision" ? "colisión" : "broadcast";
@@ -1721,8 +2068,20 @@ var UI = (function () {
         g.appendChild(rayo);
       }
 
+      // Los rótulos de puertos van en la capa de los cables, al final: por
+      // encima de los cables y por debajo de los equipos, así el fondo del
+      // rótulo de otro equipo los tapa si se cruzan.
+      var rotulosNodo = [], gRot = null;
+      if (modoRotulos(d) && (d.interfaces || []).length) {
+        gRot = document.createElementNS(svgNS, "g");
+        gRot.setAttribute("class", "rotulos");
+        gRot.setAttribute("data-id", d.id);
+        gRot.setAttribute("transform", "translate(" + d.x + " " + d.y + ")");
+        if (equipoApagado(d)) { gRot.setAttribute("opacity", "0.4"); }
+        S.capaEnlaces.appendChild(gRot);
+      }
       (d.interfaces || []).forEach(function (iface, idx) {
-        var p = posicionPuerto({ x: 0, y: 0, tipo: d.tipo, modelo: d.modelo }, idx, d.interfaces.length);
+        var p = posicionPuerto({ id: d.id, x: 0, y: 0, tipo: d.tipo, modelo: d.modelo }, idx, d.interfaces.length);
         var c = document.createElementNS(svgNS, "rect");
         c.setAttribute("x", p.x - 5); c.setAttribute("y", p.y - 5);
         c.setAttribute("width", 10); c.setAttribute("height", 10);
@@ -1739,6 +2098,20 @@ var UI = (function () {
         tit.textContent = iface.id + " (" + iface.medio + ")" + (!iface.habilitada ? " deshabilitada" : (ocupado ? (comparte ? " AP activo" : " ocupada") : " libre")) +
           (enBridge ? ", en el bridge" : "");
         c.appendChild(tit);
+        // A quién lleva el cable, completo: el rótulo puede venir abreviado.
+        if (ocupado) {
+          var haciaQuien = textoRotuloPuerto(d, iface, "vecino").largo;
+          tit.textContent += ". " + haciaQuien;
+          c.setAttribute("aria-label", c.getAttribute("aria-label") + ", " + haciaQuien.replace(/^.*?→ /, "conectado a "));
+        }
+        var modoR = modoRotulos(d);
+        if (gRot) { rotulosNodo.push(crearRotuloPuerto(gRot, d, iface, p, modoR)); }
+        // Redes IP: el puerto de una interfaz con aviso lleva el color de su propia red.
+        var redPuerto = redesVista && redesVista.porMiembro[d.id + "|" + iface.id];
+        if (redPuerto && redPuerto.miembro.avisos.length) {
+          c.style.stroke = redPuerto.red.color;
+          c.style.strokeWidth = "3";
+        }
         if (S.herramientaCable || S.cableOrigen) {
           // Sin origen todavía, sirve cualquier puerto habilitado y libre (el
           // tipo de cable se ajusta a él); con origen, además, el mismo medio.
@@ -1802,6 +2175,7 @@ var UI = (function () {
       // de dibujado y arranca debajo del borde inferior de los marcadores.
       var etq = crearEtiqueta(g, d);
       etq.halo = halo;
+      etq.rotulos = rotulosNodo;
       etiquetas.push(etq);
 
       g.addEventListener("pointerenter", function (ev) { mostrarTipNodo(ev, d); });
@@ -1902,7 +2276,7 @@ var UI = (function () {
   }
 
   function ubicarEtiqueta(e) {
-    var y = ETIQUETA_TOP + e.dy, ancho = 0, pad = 3;
+    var y = ETIQUETA_TOP + (e.base || 0) + e.dy, ancho = 0, pad = 3;
     e.lineas.forEach(function (l) {
       var w = l.ancho;
       l.texto.setAttribute("y", Math.round(y + l.tam * 0.85));
@@ -1913,7 +2287,7 @@ var UI = (function () {
       ancho = Math.max(ancho, w + pad * 2);
       y += l.tam * 1.2;
     });
-    e.caja = { x1: -ancho / 2, x2: ancho / 2, y1: ETIQUETA_TOP + e.dy - pad, y2: y + pad };
+    e.caja = { x1: -ancho / 2, x2: ancho / 2, y1: ETIQUETA_TOP + (e.base || 0) + e.dy - pad, y2: y + pad };
     return e.caja;
   }
 
@@ -1935,6 +2309,15 @@ var UI = (function () {
   // ubicada baja un escalón de tipografía (sin pasar del mínimo) y, si
   // todavía choca, se desplaza hacia abajo lo justo para despejarla.
   function resolverSolapes(etiquetas) {
+    // Rótulos de puertos: el del equipo arranca debajo de los que cuelgan
+    // hacia abajo. Los de otros equipos no lo corren: son tiras finas, y un
+    // rótulo lejos de su equipo se lee peor que un cruce chico.
+    etiquetas.forEach(function (e) {
+      e.base = 0;
+      (e.rotulos || []).forEach(function (r) {
+        if (r.lado !== "arriba") { e.base = Math.max(e.base, cajaRotuloPuerto(r).y2 + 3 - ETIQUETA_TOP); }
+      });
+    });
     etiquetas.forEach(fijarTamanos);
     etiquetas.forEach(medirEtiqueta);
     etiquetas.forEach(ubicarEtiqueta);
@@ -2099,6 +2482,8 @@ var UI = (function () {
         o.d.x = Math.round((o.x + dx) / 10) * 10; o.d.y = Math.round((o.y + dy) / 10) * 10;
         var g = o.d === d ? gNodo : S.capaNodos.querySelector("g.nodo[data-id='" + o.d.id + "']");
         if (g) { g.setAttribute("transform", "translate(" + o.d.x + " " + o.d.y + ")"); }
+        var gRot = S.capaEnlaces.querySelector("g.rotulos[data-id='" + o.d.id + "']");
+        if (gRot) { gRot.setAttribute("transform", "translate(" + o.d.x + " " + o.d.y + ")"); }
       });
       if (grupo.length > 1 && S.nodoArrastrado) { S.arrastreGrupo = true; }
     }
@@ -6857,7 +7242,8 @@ var UI = (function () {
       "<li>La puerta de enlace va <b>en la misma red</b> que el equipo.</li>" +
       "<li>El switch no enruta: entre subredes hace falta un router.</li>" +
       "<li>El ping va y vuelve: la <b>respuesta</b> también necesita ruta.</li>" +
-      "<li>/24 es 255.255.255.0: prefijo y máscara dicen lo mismo.</li></ul>"));
+      "<li>/24 es 255.255.255.0: prefijo y máscara dicen lo mismo.</li>" +
+      "<li>Arriba del lienzo, <i>Puertos</i> rotula cada puerto y su vecino, y <i>Redes IP</i> (en <i>Dominios</i>) pinta la red de cada segmento y avisa la que no encaja.</li></ul>"));
     caja.appendChild(el("section", "",
       "<h3>Topologías y alcance</h3><ul>" +
       "<li><b>Estrella:</b> todo pasa por un switch central.</li>" +
@@ -7723,10 +8109,10 @@ var UI = (function () {
     // que se mueve, el tamaño de los rótulos del modo presentación) no va a la imagen: se dibuja sin eso,
     // se copia, y se vuelve a dibujar como estaba.
     var guardado = { seleccionado: S.seleccionado, seleccion: S.seleccion, enlaceSel: S.enlaceSel, herramientaCable: S.herramientaCable,
-      cableOrigen: S.cableOrigen, moviendoExtremo: S.moviendoExtremo, presentacion: S.presentacion,
+      cableOrigen: S.cableOrigen, moviendoExtremo: S.moviendoExtremo, presentacion: S.presentacion, redResaltada: S.redResaltada,
       vista: { x: S.vista.x, y: S.vista.y, k: S.vista.k } };
     S.seleccionado = null; S.seleccion = []; S.enlaceSel = null; S.herramientaCable = null; S.cableOrigen = null;
-    S.moviendoExtremo = null; S.presentacion = false;
+    S.moviendoExtremo = null; S.presentacion = false; S.redResaltada = null;
     // Los rótulos se miden con el zoom de la pantalla: se dibujan al 100 % para que midan lo mismo siempre.
     S.vista = { x: 0, y: 0, k: 1 };
     aplicarVista();
@@ -7742,11 +8128,15 @@ var UI = (function () {
       if (!caja) { return null; }
       var margen = 24, titulo = 44;
       var nombre = String(S.topologia.nombre || "Red");
-      var ancho = Math.ceil(Math.max(caja.x2 - caja.x1 + 2 * margen, anchoTexto(nombre) + 2 * margen));
-      var alto = Math.ceil(caja.y2 - caja.y1 + 2 * margen + titulo);
       var estiloRaiz = getComputedStyle(S.raiz);
       var fondo = estiloRaiz.getPropertyValue("--sim-fondo").trim() || "#ffffff";
       var texto = estiloRaiz.getPropertyValue("--sim-texto").trim() || "#000000";
+      // Con «Redes IP», la leyenda va a la derecha del dibujo, sin tapar equipos.
+      var leyenda = S.verDominios === "redes" ? leyendaSvg(calcularRedesIp().lista, texto,
+        estiloRaiz.getPropertyValue("--sim-tenue").trim() || texto, estiloRaiz.getPropertyValue("--sim-mal").trim() || "#c00") : null;
+      var anchoDibujo = caja.x2 - caja.x1 + 2 * margen;
+      var ancho = Math.ceil(Math.max(anchoDibujo + (leyenda ? leyenda.ancho + margen : 0), anchoTexto(nombre) + 2 * margen));
+      var alto = Math.ceil(Math.max(caja.y2 - caja.y1, leyenda ? leyenda.alto : 0) + 2 * margen + titulo);
       var out = document.createElementNS(svgNS, "svg");
       out.setAttribute("xmlns", svgNS);
       out.setAttribute("width", ancho); out.setAttribute("height", alto);
@@ -7761,13 +8151,17 @@ var UI = (function () {
       tit.textContent = nombre;
       out.appendChild(tit);
       var dibujo = document.createElementNS(svgNS, "g");
-      var dx = (ancho - (caja.x2 - caja.x1)) / 2 - caja.x1;
+      var dx = ((leyenda ? anchoDibujo : ancho) - (caja.x2 - caja.x1)) / 2 - caja.x1;
       dibujo.setAttribute("transform", "translate(" + dx + " " + (margen + titulo - caja.y1) + ")");
       [S.capaEnlaces, S.capaNodos].forEach(function (capa) { dibujo.appendChild(copiarConEstilo(capa)); });
       out.appendChild(dibujo);
+      if (leyenda) {
+        leyenda.nodo.setAttribute("transform", "translate(" + Math.round(anchoDibujo) + " " + (margen + titulo) + ")");
+        out.appendChild(leyenda.nodo);
+      }
       Array.prototype.forEach.call(out.querySelectorAll(".seleccion,title"), function (n) { n.parentNode.removeChild(n); });
       Array.prototype.forEach.call(out.querySelectorAll("*"), function (n) {
-        ["class", "tabindex", "role", "aria-label", "data-id", "focusable"].forEach(function (a) { n.removeAttribute(a); });
+        ["class", "tabindex", "role", "aria-label", "aria-hidden", "data-id", "focusable", "pointer-events"].forEach(function (a) { n.removeAttribute(a); });
       });
       return new XMLSerializer().serializeToString(out);
     } finally {
@@ -7778,10 +8172,42 @@ var UI = (function () {
     }
   }
 
-  // Lo que mide el título de la imagen, con la misma letra.
-  function anchoTexto(texto) {
+  // La leyenda de redes IP para la imagen: desplegada y sin resaltado.
+  function leyendaSvg(lista, colorTexto, colorTenue, colorAviso) {
+    var svgNS = "http://www.w3.org/2000/svg";
+    var g = document.createElementNS(svgNS, "g");
+    var y = 0, ancho = 0;
+    function linea(txt, x, tam, color, peso) {
+      var t = document.createElementNS(svgNS, "text");
+      t.setAttribute("x", x); t.setAttribute("y", y + tam);
+      t.setAttribute("font-size", tam); t.setAttribute("fill", color);
+      if (peso) { t.setAttribute("font-weight", peso); }
+      t.textContent = txt;
+      g.appendChild(t);
+      ancho = Math.max(ancho, x + anchoTexto(txt, tam, peso || "400"));
+      y += tam + 5;
+    }
+    linea("Redes IP", 0, 14, colorTexto, "700");
+    y += 2;
+    if (!lista.length) { linea("Ninguna interfaz conectada tiene IP.", 0, 12, colorTenue); }
+    lista.forEach(function (r) {
+      var muestra = document.createElementNS(svgNS, "rect");
+      muestra.setAttribute("x", 0); muestra.setAttribute("y", y + 2);
+      muestra.setAttribute("width", 12); muestra.setAttribute("height", 12); muestra.setAttribute("rx", 3);
+      muestra.setAttribute("fill", r.color);
+      g.appendChild(muestra);
+      linea(r.clave, 20, 13, colorTexto, "600");
+      linea(miembrosTexto(r), 20, 12, colorTenue);
+      avisosTexto(r).forEach(function (a) { linea("\u26A0 " + a, 20, 12, colorAviso, "600"); });
+      y += 4;
+    });
+    return { nodo: g, ancho: Math.ceil(ancho), alto: Math.ceil(y) };
+  }
+
+  // Lo que mide un texto de la imagen (por defecto, el título), con la misma letra.
+  function anchoTexto(texto, tam, peso) {
     var t = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    t.setAttribute("font-size", "18"); t.setAttribute("font-weight", "700");
+    t.setAttribute("font-size", String(tam || 18)); t.setAttribute("font-weight", peso || "700");
     t.setAttribute("font-family", "system-ui,'Segoe UI',Roboto,Arial,sans-serif");
     t.textContent = texto;
     S.svg.appendChild(t);
@@ -8321,6 +8747,7 @@ var UI = (function () {
     cargarTopologia: cargarTopologia,
     topologiaActual: topologiaActual,
     imagenSvg: imagenSvg,
+    redesIp: redesIp,
     escalaPng: escalaPng,
     seleccionar: seleccionar,
     seleccionarEnlace: seleccionarEnlace,

@@ -2813,7 +2813,221 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48];
+  // Rótulos de puertos y redes IP en el lienzo.
+  function crit49() {
+    var nombre = "Los puertos se rotulan con su nombre y su vecino sin encimarse, y «Redes IP» muestra la red de cada segmento con sus avisos";
+    var previo = modoActualDom();
+    var selP = document.querySelector(".simtools select[aria-label='Rótulos de puertos']");
+    var selD = document.querySelector(".simtools select[aria-label='Mostrar dominios']");
+    var antesP = selP ? selP.value : "", antesD = selD ? selD.value : "";
+    function elegir(sel, valor) { sel.value = valor; sel.dispatchEvent(new Event("change")); }
+    function rotulos(id) {
+      return Array.prototype.map.call(document.querySelectorAll("svg.lienzo g.rotulos" + (id ? "[data-id='" + id + "']" : "") + " text.rotpuerto"), function (t) { return t.textContent; });
+    }
+    function seTocan(a, b) { return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5; }
+    // Dentro de cada equipo, ningún rótulo de puerto pisa a otro ni al rótulo del equipo. (Los de equipos
+    // distintos pueden cruzarse: van por debajo y el fondo del rótulo del otro equipo los tapa.)
+    function encimados() {
+      var malos = [];
+      document.querySelectorAll("svg.lienzo g.rotulos").forEach(function (g) {
+        var etiquetas = Array.prototype.map.call(document.querySelectorAll("svg.lienzo g.nodo[data-id='" + g.getAttribute("data-id") + "'] g.etiqueta rect.fondoetq"),
+          function (r) { return r.getBoundingClientRect(); });
+        var textos = g.querySelectorAll("text.rotpuerto");
+        // La caja de un texto incluye el interlineado (un 15 % del lado angosto): se descuenta, porque
+        // dos rótulos vecinos van justo a esa distancia sin que se toquen las letras.
+        var cajas = Array.prototype.map.call(textos, function (t) {
+          var b = t.getBoundingClientRect(), m = Math.min(b.width, b.height) * 0.15;
+          return { left: b.left + m, right: b.right - m, top: b.top + m, bottom: b.bottom - m };
+        });
+        for (var i = 0; i < cajas.length; i++) {
+          for (var j = i + 1; j < cajas.length; j++) {
+            if (seTocan(cajas[i], cajas[j])) { malos.push(g.getAttribute("data-id") + " (" + textos[i].textContent + " y " + textos[j].textContent + ")"); return; }
+          }
+          if (etiquetas.some(function (c) { return seTocan(cajas[i], c); })) { malos.push(g.getAttribute("data-id") + " (" + textos[i].textContent + " con un rótulo de equipo)"); return; }
+        }
+      });
+      return malos;
+    }
+    function red(lista, clave) { return lista.filter(function (r) { return r.red + "/" + r.prefijo === clave; })[0]; }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      if (!selP || !selD || typeof UI.redesIp !== "function") { return fila(49, nombre, false, "Falla: faltan los selectores o UI.redesIp."); }
+      // Nombre y vecino.
+      var dos = clonar(ejemploPorId("dos-subredes").topologia);
+      UI.cargarTopologia(dos);
+      UI.seleccionar(null);
+      var antesTopo = JSON.stringify(UI.topologiaActual());
+      elegir(selP, "nombre");
+      if (JSON.stringify(UI.topologiaActual()) !== antesTopo) { prob.push("elegir rótulos cambió la topología"); }
+      if (rotulos("sw1").join(",") !== "fa0/1,fa0/2,fa0/3,fa0/4,fa0/5,fa0/6,fa0/7,fa0/8,fib0") { prob.push("con «nombre», SW1 no muestra sus puertos: " + rotulos("sw1").join(",")); }
+      var guardada = null;
+      try { guardada = localStorage.getItem("simuladorRedes.rotulosPuertos"); } catch (e0) { guardada = "nombre"; }
+      if (guardada !== "nombre") { prob.push("la elección no queda guardada"); }
+      elegir(selP, "vecino");
+      if (rotulos("sw1").indexOf("fa0/2 → PC-2") < 0 || rotulos("pc1").indexOf("eth0 → SW1") < 0 || rotulos("sw1").indexOf("fa0/8") < 0) {
+        prob.push("con «nombre y vecino» no se ven «fa0/2 → PC-2», «eth0 → SW1» y el puerto libre fa0/8");
+      }
+      // El seleccionado, con los rótulos apagados.
+      elegir(selP, "");
+      if (rotulos().length) { prob.push("«sin rótulos» deja rótulos"); }
+      UI.seleccionar("r1");
+      var deR1 = rotulos("r1"), todos = rotulos();
+      if (!deR1.length || deR1.length !== todos.length || !deR1.some(function (t) { return /→ SW1/.test(t); })) { prob.push("el router elegido no muestra nombre y vecino, o los muestran otros"); }
+      UI.seleccionar(null);
+      if (rotulos().length) { prob.push("al deseleccionar quedan rótulos"); }
+      // Un AP con varios clientes y un nombre largo.
+      UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
+      elegir(selP, "vecino");
+      var cx = rotulos();
+      if (!cx.some(function (t) { return /→ \d+ equipos$/.test(t); })) { prob.push("el AP con varios clientes no dice «→ N equipos»"); }
+      if (!cx.some(function (t) { return /…$/.test(t); })) { prob.push("un vecino largo no se abrevia"); }
+      var enc = encimados();
+      if (enc.length) { prob.push("rótulos encimados en el ejemplo Complejo: " + enc.join(", ")); }
+      // Muchos puertos: switch de 48, router de 8 y splitter 1:32.
+      var grande = clonar(ejemploPorId("dos-subredes").topologia);
+      Escenarios.cambiarModelo(grande, "sw1", "48-puertos");
+      UI.cargarTopologia(grande);
+      elegir(selP, "nombre");
+      enc = encimados();
+      if (rotulos("sw1").length !== 49) { prob.push("el switch de 48 no rotula sus 49 puertos"); }
+      [["router-8", null], ["gpon", "1x32"]].forEach(function (par) {
+        var t = clonar(ejemploPorId(par[0]).topologia);
+        if (par[1]) { t.dispositivos.forEach(function (d) { if (d.tipo === "splitter") { Escenarios.cambiarModelo(t, d.id, par[1]); } }); }
+        UI.cargarTopologia(t);
+        enc = enc.concat(encimados().map(function (x) { return par[0] + ":" + x; }));
+      });
+      if (enc.length) { prob.push("rótulos encimados: " + enc.join(", ")); }
+      // En presentación con poco zoom, elegir un equipo no mueve sus puertos.
+      elegir(selP, "");
+      UI.cargarTopologia(clonar(dos));
+      var bPres = null;
+      document.querySelectorAll(".simbarra button").forEach(function (b) { if (/^Presentación/.test(b.textContent)) { bPres = b; } });
+      if (bPres) { bPres.click(); }
+      var menos = document.querySelector(".simtools button[data-h=menos]");
+      for (var z = 0; z < 6; z++) { menos.click(); }
+      function puertosDe(id) { return Array.prototype.map.call(document.querySelectorAll("svg.lienzo g.nodo[data-id='" + id + "'] rect.puerto"), function (r) { return r.getAttribute("x"); }).join(); }
+      var quietos = puertosDe("sw1");
+      UI.seleccionar("sw1");
+      var elegidos = puertosDe("sw1"), conRotulo = rotulos("sw1").length;
+      UI.seleccionar(null);
+      var encimaPres = [];
+      UI.seleccionar("sw1"); encimaPres = encimados(); UI.seleccionar(null);
+      if (bPres && document.querySelector(".simraiz.presentacion")) { bPres.click(); }
+      document.querySelector(".simtools button[data-h=porc]").click();
+      if (!bPres || quietos !== elegidos) { prob.push("en presentación, elegir un equipo le corre los puertos"); }
+      if (!conRotulo || encimaPres.length) { prob.push("en presentación los rótulos del elegido faltan o se enciman: " + encimaPres.join(", ")); }
+      // Redes IP: dos LAN y un router.
+      UI.cargarTopologia(clonar(dos));
+      elegir(selP, "");
+      elegir(selD, "redes");
+      var redes = UI.redesIp();
+      var izq = red(redes, "192.168.1.0/25"), der = red(redes, "192.168.1.128/25");
+      if (redes.length !== 2 || !izq || !der || izq.miembros.length !== 3 || der.miembros.length !== 3 || izq.aviso || der.aviso) {
+        prob.push("dos LAN: se esperaban 2 redes de 3 miembros sin aviso, y dio " + JSON.stringify(redes.map(function (r) { return [r.red + "/" + r.prefijo, r.miembros.length, r.aviso]; })));
+      }
+      var ley = document.querySelector(".leyenda-redes");
+      // En el celular la leyenda arranca plegada: se despliega para contar las filas.
+      if (ley && ley.querySelector(".cab[aria-expanded=false]")) { ley.querySelector(".cab").click(); }
+      var filas = ley ? ley.querySelectorAll("li") : [];
+      var claveRed = ley && ley.querySelector("li .mono");
+      if (!claveRed || !/mono/i.test(getComputedStyle(claveRed).fontFamily)) { prob.push("la red de la leyenda no va monoespaciada"); }
+      if (!ley || ley.hidden || filas.length !== 2 || !/2 redes/.test(document.querySelector(".cuentadom").textContent)) { prob.push("la leyenda o la cuenta de redes no se ven"); }
+      else {
+        filas[1].dispatchEvent(new Event("pointerenter"));
+        var op = Array.prototype.map.call(document.querySelectorAll("svg.lienzo line[stroke-width='14']"), function (l) { return l.getAttribute("opacity"); });
+        if (op.indexOf("0.65") < 0 || op.indexOf("0.08") < 0) { prob.push("pasar por una fila de la leyenda no resalta sus cables"); }
+        filas[1].dispatchEvent(new Event("pointerleave"));
+        ley.querySelector(".cab").click();
+        if (ley.querySelector("li")) { prob.push("la leyenda no se pliega"); }
+        ley.querySelector(".cab").click();
+        ley.querySelector("li").dispatchEvent(new Event("pointerenter"));
+        var otra = clonar(dos);
+        otra.dispositivos.forEach(function (d) { if (d.id === "pc4") { d.interfaces[0].ip = "192.168.1.151"; d.nombre = "PC-4b"; } });
+        UI.cargarTopologia(otra);
+        var pegado = Array.prototype.map.call(document.querySelectorAll("svg.lienzo line[stroke-width='14']"), function (l) { return l.getAttribute("opacity"); });
+        if (pegado.some(function (o) { return o !== "0.35"; })) { prob.push("al rehacerse la leyenda queda el resaltado pegado"); }
+      }
+      // Máscara incorrecta (falla de laboratorio).
+      var lab = clonar(dos);
+      lab.escenario = { fallas: [{ tipo: "mascara-incorrecta", dispositivo: "pc2", interfaz: "eth0", prefijo: 30 }], objetivos: [] };
+      UI.cargarTopologia(Escenarios.aplicarFallas(lab));
+      var mal = red(UI.redesIp(), "192.168.1.20/30");
+      if (!mal || mal.aviso !== "otra red en el mismo segmento" || mal.miembros[0].dispositivo !== "pc2") { prob.push("la máscara incorrecta de PC-2 no se marca como otra red en el mismo segmento"); }
+      if (red(UI.redesIp(), "192.168.1.0/25").aviso) { prob.push("con la máscara incorrecta, la red mayoritaria también quedó marcada"); }
+      function trazo(id, k) { return getComputedStyle(document.querySelectorAll("svg.lienzo g.nodo[data-id='" + id + "'] rect.puerto")[k || 0]).stroke; }
+      function comoCss(color) { var n = document.createElement("span"); n.style.color = color; return n.style.color; }
+      if (mal && trazo("pc2") !== comoCss(mal.color)) { prob.push("el puerto de PC-2 no toma el color de su red (" + trazo("pc2") + ")"); }
+      // 2: el aviso es de la interfaz que no encaja, no de toda su red.
+      var ajena = clonar(dos);
+      ajena.dispositivos.forEach(function (d) { if (d.id === "pc4") { d.interfaces[0].ip = "192.168.1.50"; d.interfaces[0].prefijo = 25; } });
+      UI.cargarTopologia(ajena);
+      var compartida = red(UI.redesIp(), "192.168.1.0/25");
+      var marcados = compartida ? compartida.miembros.filter(function (m) { return m.avisos && m.avisos.length; }).map(function (m) { return m.dispositivo; }) : [];
+      if (marcados.join() !== "pc4") { prob.push("con una IP de la otra LAN en PC-4, se marcan: " + (marcados.join() || "ninguno")); }
+      if (trazo("pc1") === comoCss(compartida.color)) { prob.push("PC-1, bien configurada, queda marcada"); }
+      var textoLey = document.querySelector(".leyenda-redes").textContent;
+      if (textoLey.indexOf("otra red en el mismo segmento (PC-4)") < 0) { prob.push("la leyenda no dice a quién le toca el aviso"); }
+      // 4: sin prefijo no hay red.
+      var sinPref = clonar(dos);
+      sinPref.dispositivos.forEach(function (d) { if (d.id === "pc1") { d.interfaces[0].prefijo = null; } if (d.id === "pc2") { d.interfaces[0].prefijo = ""; } });
+      UI.cargarTopologia(sinPref);
+      if (red(UI.redesIp(), "0.0.0.0/0")) { prob.push("una interfaz sin prefijo figura como 0.0.0.0/0"); }
+      // 7: una 169.254 cargada a mano no es un pedido DHCP sin respuesta.
+      var aMano = clonar(dos);
+      aMano.dispositivos.forEach(function (d) { if (d.id === "pc4") { d.interfaces[0].ip = "169.254.1.1"; d.interfaces[0].prefijo = 16; d.interfaces[0].modo = "estatico"; } });
+      UI.cargarTopologia(aMano);
+      var fija = red(UI.redesIp(), "169.254.0.0/16");
+      if (!fija || /DHCP/.test(fija.aviso || "") || !/autoconfiguración/.test(fija.aviso || "")) { prob.push("una 169.254 cargada a mano dice: " + (fija && fija.aviso)); }
+      // La misma red en dos segmentos, y una IP APIPA.
+      var rep = clonar(dos);
+      rep.dispositivos.forEach(function (d) {
+        if (d.id === "pc3") { d.interfaces[0].ip = "192.168.1.30"; d.gateway = "192.168.1.2"; }
+        if (d.id === "pc4") { d.interfaces[0].ip = "169.254.3.4"; d.interfaces[0].prefijo = 16; d.interfaces[0].modo = "dhcp"; d.gateway = null; }
+        if (d.id === "r1") { d.interfaces[1].ip = "192.168.1.2"; }
+      });
+      UI.cargarTopologia(rep);
+      var repetida = red(UI.redesIp(), "192.168.1.0/25"), apipa = red(UI.redesIp(), "169.254.0.0/16");
+      if (!repetida || repetida.aviso !== "la misma red en dos segmentos" || repetida.dominios.length !== 2) { prob.push("la red repetida en dos segmentos no se marca"); }
+      if (!apipa || apipa.aviso !== "APIPA: no obtuvo IP por DHCP") { prob.push("la IP APIPA no se marca"); }
+      // Bridge: los puertos del bridge cuentan como un solo miembro con la IP del bridge.
+      UI.cargarTopologia(clonar(ejemploPorId("mikrotik").topologia));
+      var conBridge = red(UI.redesIp(), "192.168.88.0/24");
+      var delBridge = conBridge ? conBridge.miembros.filter(function (m) { return m.interfaz === "bridge"; }) : [];
+      if (delBridge.length !== 1) { prob.push("el bridge del MikroTik no figura una vez como «bridge»"); }
+      // Los ejemplos sanos no dan avisos.
+      var conAviso = [];
+      Escenarios.EJEMPLOS.forEach(function (ej) {
+        if (/roto|desafio/.test(ej.id)) { return; }
+        UI.cargarTopologia(clonar(ej.topologia));
+        UI.redesIp().forEach(function (r) { if (r.aviso) { conAviso.push(ej.id + " (" + r.red + "/" + r.prefijo + ": " + r.aviso + ")"); } });
+      });
+      if (conAviso.length) { prob.push("ejemplos sanos con avisos: " + conAviso.join("; ")); }
+      // La imagen exportada.
+      UI.cargarTopologia(clonar(dos));
+      elegir(selP, "vecino");
+      var svg = UI.imagenSvg() || "";
+      if (svg.indexOf("fa0/2 → PC-2") < 0 || svg.indexOf(">Redes IP<") < 0 || svg.indexOf(">192.168.1.128/25<") < 0) { prob.push("la imagen no lleva los rótulos o la leyenda"); }
+      var docImg = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+      var anchoImg = Number(docImg.getAttribute("width"));
+      var trLey = /translate\(([-\d.]+) /.exec((Array.prototype.filter.call(docImg.children, function (n) { return n.nodeName === "g"; })[1] || { getAttribute: function () { return ""; } }).getAttribute("transform") || "");
+      if (!trLey || Number(trLey[1]) >= anchoImg) { prob.push("la leyenda queda afuera de la imagen"); }
+      elegir(selP, ""); elegir(selD, "");
+      UI.seleccionar("r1");
+      if ((UI.imagenSvg() || "").indexOf("→") >= 0) { prob.push("los rótulos del equipo elegido pasan a la imagen"); }
+      UI.seleccionar(null);
+      if (prob.length === 0) { return fila(49, nombre, true, "Rótulos con nombre y vecino (también en el elegido) sin encimarse en switch de 48, router de 8 y splitter 1:32; redes IP con avisos de máscara, red repetida, APIPA y bridge; leyenda e imagen."); }
+      return fila(49, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(49, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (selP) { elegir(selP, antesP); } if (selD) { elegir(selD, antesD); } } catch (e1) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
