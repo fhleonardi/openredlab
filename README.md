@@ -13,7 +13,7 @@
 
 No hace falta instalar nada: es un único archivo HTML, sin dependencias y sin conexión a internet. También podés descargar [`index.html`](index.html) y abrirlo con doble clic. Tu trabajo se guarda solo en el navegador: la próxima vez que lo abras, te ofrece recuperarlo.
 
-**Guías:** [para el alumno](docs/guia-rapida-alumno.md) · [para docentes](docs/guia-docente.md), que explica cómo usarlo en clase y cómo armar laboratorios y desafíos.
+**Guías:** [para el alumno](docs/guia-rapida-alumno.md) · [para docentes](docs/guia-docente.md), que explica cómo usarlo en clase y cómo armar laboratorios y desafíos · [para armar una red con una IA](docs/guia-ia.md).
 
 ## Qué podés hacer
 
@@ -28,6 +28,7 @@ No hace falta instalar nada: es un único archivo HTML, sin dependencias y sin c
 - **Medir la calidad del enlace (QoS):** cada cable tiene latencia, jitter y pérdida; el ping manda 1, 4, 10 o 50 paquetes y, como el ping real, informa los perdidos y el tiempo mínimo, medio y máximo. Si no vuelve ninguno, el diagnóstico lo explica (D32).
 - **Armar un bridge en el router, como un MikroTik:** en la pestaña Interfaces, marcás qué puertos van «en el bridge»: conmutan entre sí como un switch y comparten una sola IP, y el resto sigue ruteado. El ejemplo *MikroTik de fábrica* viene armado así.
 - **Ver las colisiones (CSMA/CD):** con *Transmitir a la vez*, dos equipos mandan una trama en el mismo instante. En un hub se ven la colisión, la señal de atasco, la espera al azar y el reintento; con un switch no hay choque. En Wi-Fi se explica CSMA/CA.
+- **Leer los puertos:** al pasar sobre un puerto, un cartel dice si está libre u ocupado y a qué equipo y puerto lleva; el selector *Puertos* además escribe el nombre de cada uno sobre el dibujo.
 - **Ver los dominios de colisión y de broadcast:** la cuenta está siempre abajo a la izquierda del lienzo, y un clic en ella (o el selector *Dominios*) pinta cada dominio con un color. El hub repite cada trama por todos sus puertos; el switch separa un dominio de colisión por puerto; el router corta el broadcast.
 - **Con una IA:** la guía [Armar una red con una IA](docs/guia-ia.md) y el [esquema JSON](schema/openredlab.schema.json) del formato permiten pedirle a un asistente el archivo de una red o de un laboratorio.
 - **Edición ágil:** elegir varios equipos, moverlos juntos, copiar, pegar y duplicar (las copias salen sin IP), **Ordenar** la red por niveles y la tecla **?** con todos los atajos.
@@ -93,9 +94,10 @@ Para probar, abrí `index.html` en el navegador. El botón **Autotest** muestra 
 | Carpeta | Contenido |
 |---|---|
 | raíz | `index.html` y las cinco capas |
-| [`docs/`](docs/) | Las guías para alumnos y docentes, con sus capturas en `docs/img/` (se rehacen con `node herramientas/capturas.js`) |
+| [`docs/`](docs/) | Las guías para alumnos, docentes e IA (los `.html` se generan desde los `.md` con el ensamblador), con sus capturas en `docs/img/` (se rehacen con `node herramientas/capturas.js`) |
 | [`escenarios/`](escenarios/) | Laboratorios y desafíos para importar |
-| [`herramientas/`](herramientas/) | El ensamblador de `index.html` y las pruebas del simulador (`pruebas/`) |
+| [`schema/`](schema/) | El esquema JSON del formato de red (se genera con `node herramientas/esquema.js`) |
+| [`herramientas/`](herramientas/) | El ensamblador de `index.html`, los generadores de capturas y del esquema, y las pruebas del simulador (`pruebas/`) |
 | [`img/`](img/) | Logo (color y blanco), marca y favicons |
 
 ## Versiones

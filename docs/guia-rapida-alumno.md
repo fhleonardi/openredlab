@@ -47,7 +47,7 @@ Las pestañas del panel derecho dependen del equipo:
 
 | Equipo | Pestañas |
 |---|---|
-| **PC, cámara, IoT, switch, OLT, punto de acceso e Internet** | **Configuración** (IP y máscara; puerta de enlace y DNS en los que las usan), **Interfaces** (habilitar cada puerto y, en las inalámbricas, el modo de radio) y **Estado**. |
+| **PC, cámara, IoT, switch, OLT, punto de acceso e Internet** | **Configuración** (IP y máscara; puerta de enlace y DNS en los que las usan), **Interfaces** (habilitar cada puerto, ver a qué equipo y puerto está conectado y, en las inalámbricas, elegir el modo de radio) y **Estado**. |
 | **Servidor** | Las mismas, más **Servicios** (los puertos en los que escucha) y **DNS** (su zona y sus registros). |
 | **Router, firewall y ONT** | Las mismas, más **Rutas**, **Filtrado** (las reglas), **NAT** (NAT de origen y redirecciones de puertos) y **DHCP**. |
 | **Splitter** | Sólo **Configuración**: no tiene direcciones. |
@@ -275,7 +275,7 @@ Pasá el mouse por una fila de la leyenda para resaltar sus cables. El triángul
 
 ### Los puertos con nombre
 
-El selector **Puertos**, en **nombre**, escribe junto a cada puerto su nombre (por ejemplo «fa0/2»). Sirve para leer la tabla MAC de un switch o la tabla de ruteo de un router con el dibujo al lado. Para saber a qué lleva un puerto, pasá el mouse por encima (o llegá con **Tab**): el cartel dice si está libre u ocupado y a qué equipo y puerto va.
+El selector **Puertos**, en **nombre**, escribe junto a cada puerto su nombre (por ejemplo «fa0/2»). Sirve para leer la tabla MAC de un switch o la tabla de ruteo de un router con el dibujo al lado. Para saber a qué lleva un puerto, pasá el mouse por encima (o llegá con **Tab**): el cartel dice si está libre u ocupado y a qué equipo y puerto va. En el celular, donde no se puede pasar por encima, lo mismo está en la pestaña **Interfaces** del equipo.
 
 ### Transmitir a la vez: ¿qué pasa si dos hablan juntos?
 
