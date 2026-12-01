@@ -254,6 +254,7 @@ function generar() {
         type: "object", required: ["id", "a", "b", "tipo", "estado"], additionalProperties: false,
         properties: {
           id: { type: "string", minLength: 1 },
+          nombre: { type: ["string", "null"], maxLength: 40, description: "Rótulo del cable; si falta, se ve su id." },
           a: REF("punta"), b: REF("punta"),
           tipo: { enum: F.MEDIOS, description: "Tiene que coincidir con el medio de los dos puertos." },
           estado: { enum: ["up", "down"] },
@@ -318,6 +319,7 @@ function validar(raiz, esquema, valor, ruta, errores) {
   if (esquema.enum && !esquema.enum.some(function (x) { return JSON.stringify(x) === JSON.stringify(valor); })) { mal(JSON.stringify(valor) + " no está en " + JSON.stringify(esquema.enum)); }
   if (typeof valor === "string") {
     if (esquema.minLength && valor.length < esquema.minLength) { mal("texto vacío"); }
+    if (esquema.maxLength && valor.length > esquema.maxLength) { mal("texto de más de " + esquema.maxLength + " caracteres"); }
     if (esquema.pattern && !new RegExp(esquema.pattern).test(valor)) { mal(JSON.stringify(valor) + " no cumple el formato"); }
   }
   if (typeof valor === "number") {
@@ -472,7 +474,7 @@ var erroresMedias = [];
 if (!validar(esquema, esquema, aMedias, "red", erroresMedias)) { problemas.push("El esquema rechaza un sector recién creado (0 hosts): " + erroresMedias.slice(0, 2).join("; ")); }
 // Sólo palabras estándar de JSON Schema: un validador en modo estricto (como Ajv) rechaza las demás.
 var PALABRAS = ["$schema", "$id", "$ref", "$defs", "title", "description", "type", "required", "additionalProperties", "properties",
-  "items", "minItems", "maxItems", "contains", "const", "enum", "minimum", "maximum", "minLength", "pattern", "anyOf", "oneOf", "allOf",
+  "items", "minItems", "maxItems", "contains", "const", "enum", "minimum", "maximum", "minLength", "maxLength", "pattern", "anyOf", "oneOf", "allOf",
   "not", "if", "then", "else", "dependentRequired"];
 (function revisar(nodo, ruta) {
   if (!nodo || typeof nodo !== "object" || Array.isArray(nodo)) { if (Array.isArray(nodo)) { nodo.forEach(function (x, i) { revisar(x, ruta + "[" + i + "]"); }); } return; }

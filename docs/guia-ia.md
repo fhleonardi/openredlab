@@ -34,7 +34,7 @@ Preguntá lo que falte, de a pocas preguntas, y no inventes datos que cambien el
 | La red | `version`, `dispositivos`, `enlaces` | `nombre`, `enunciado`, `escenario` |
 | Cada equipo | `id`, `tipo`, `x`, `y`, `encendido`, `interfaces` | `nombre`, `gateway`, `dns`, `rutas`, `dhcp` |
 | Cada puerto | `id`, `medio`, `habilitada`, `prefijo` | `nombre`, `modo`, `ip`, `mac` |
-| Cada cable | `id`, `a`, `b`, `tipo`, `estado` | `velocidadMbps`, `retardoMs` |
+| Cada cable | `id`, `a`, `b`, `tipo`, `estado` | `velocidadMbps`, `retardoMs`, `nombre` |
 
 **Valores vacíos:** una IP, una puerta de enlace o un DNS sin configurar van en `null` (se acepta `""`); `rutas` en `[]`; `dhcp` y `escenario` en `null`. En un registro DNS no puede quedar nada vacío.
 
