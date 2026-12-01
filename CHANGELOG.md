@@ -10,6 +10,12 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.23.1 — 2026-12-01
+
+- **Rótulos de puertos más cortos.** El selector **Puertos** queda en **sin rótulos** o **nombre**, y elegir un equipo ya no agrega textos sobre el dibujo. Quien tenía **nombre y vecino** pasa a **nombre**.
+- **Un solo cartel por puerto.** Al pasar el mouse dice si está libre u ocupado y a qué equipo y puerto lleva; ya no aparece además el cartel del navegador, y no se sale del lienzo.
+- En la pestaña **Interfaces**, cada puerto conectado dice también a qué puerto del otro equipo va, útil en el celular.
+
 ## 1.23.0 — 2026-12-01
 
 - **Los dominios, siempre a la vista.** Abajo a la izquierda del lienzo se ve cuántos dominios de **colisión** y de **broadcast** tiene la red, y se actualiza al cambiarla. Un clic en cada número los pinta. La caja se pliega con **Dominios**, por ejemplo para preguntar antes de mostrar la respuesta, y queda recordado.

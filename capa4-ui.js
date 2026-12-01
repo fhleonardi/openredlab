@@ -92,8 +92,9 @@ var UI = (function () {
     hoja: null,
     moviendoExtremo: null,
     lineaTemporal: null,
-    // Rótulos de los puertos en el lienzo: "" (sin rótulos), "nombre" o "vecino".
-    rotulosPuertos: leerPreferencia("simuladorRedes.rotulosPuertos", ["", "nombre", "vecino"]),
+    // Rótulos de los puertos en el lienzo: "" (sin rótulos) o "nombre".
+    // «vecino» es la opción «nombre y vecino» de versiones anteriores: queda en «nombre».
+    rotulosPuertos: leerPreferencia("simuladorRedes.rotulosPuertos", ["", "nombre", "vecino"]) ? "nombre" : "",
     // Vista «Redes IP»: la red resaltada desde la leyenda y si la leyenda está plegada.
     redResaltada: null,
     leyendaRedesPlegada: false
@@ -1440,14 +1441,14 @@ var UI = (function () {
       renderLienzo();
     });
     tools.appendChild(selDom);
-    // Rótulos de los puertos: el nombre de cada interfaz y a qué equipo lleva.
+    // Rótulos de los puertos: el nombre de cada interfaz. A qué lleva se ve en el cartel del puerto.
     var selPuertos = document.createElement("select");
     selPuertos.setAttribute("aria-label", "Rótulos de puertos");
-    [["", "Puertos: sin rótulos"], ["nombre", "Puertos: nombre"], ["vecino", "Puertos: nombre y vecino"]].forEach(function (o) {
+    [["", "Puertos: sin rótulos"], ["nombre", "Puertos: nombre"]].forEach(function (o) {
       var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1]; selPuertos.appendChild(op);
     });
     selPuertos.value = S.rotulosPuertos;
-    selPuertos.title = "Muestra el nombre de cada puerto y, si se elige, el equipo del otro lado del cable. El equipo elegido los muestra siempre.";
+    selPuertos.title = "Muestra el nombre de cada puerto. A qué equipo lleva se ve al pasar sobre el puerto.";
     selPuertos.addEventListener("change", function () {
       S.rotulosPuertos = selPuertos.value;
       guardarPreferencia("simuladorRedes.rotulosPuertos", S.rotulosPuertos);
@@ -1813,41 +1814,36 @@ var UI = (function () {
 
   /* ---------------- Rótulos de puertos ---------------- */
 
-  // Qué rótulo lleva cada puerto de un equipo: el elegido en la barra, y el
-  // equipo seleccionado siempre con nombre y vecino.
-  function modoRotulos(disp) {
-    if (disp && disp.id && disp.id === S.seleccionado) { return "vecino"; }
-    return S.rotulosPuertos || "";
-  }
-
   // Los puertos van cada 12 px: un rótulo vertical de 9 px entra sin mover
   // los cables. Al proyectar con los rótulos prendidos, rótulos y filas crecen
-  // juntos. Elegir un equipo nunca mueve sus puertos: sus rótulos, si el
-  // selector está apagado, quedan del tamaño que entra en esos 12 px.
+  // juntos. Elegir un equipo no cambia sus rótulos ni mueve sus puertos.
   function escalaPuertos() { return S.rotulosPuertos ? escalaRotulos() : 1; }
   function pasoPuertos() { return 12 * escalaPuertos(); }
 
-  // Texto del rótulo: el id del puerto y, con «vecino», a quién lleva el cable.
-  // «largo» va al título del puerto, sin abreviar.
-  function textoRotuloPuerto(d, iface, modo) {
-    var id = iface.id;
-    if (modo !== "vecino") { return { corto: id, largo: id }; }
-    var ens = enlacesEnPuerto(d.id, id);
-    if (!ens.length) { return { corto: id, largo: id }; }
-    var vecinos = ens.map(function (e) {
-      var otro = (e.a.dispositivo === d.id && e.a.interfaz === id) ? e.b : e.a;
-      return { nombre: nombreDe(otro.dispositivo), interfaz: otro.interfaz };
+  // A qué lleva un puerto, para su cartel y su descripción accesible:
+  // «Internet, puerto eth0» por cada cable. Vacío si está libre.
+  function vecinosDePuerto(d, iface) {
+    return enlacesEnPuerto(d.id, iface.id).map(function (e) {
+      var otro = (e.a.dispositivo === d.id && e.a.interfaz === iface.id) ? e.b : e.a;
+      return nombreDe(otro.dispositivo) + ", puerto " + otro.interfaz;
     });
-    var largo = id + " → " + vecinos.map(function (v) { return v.nombre + " (" + v.interfaz + ")"; }).join(", ");
-    if (vecinos.length > 1) { return { corto: id + " → " + vecinos.length + " equipos", largo: largo }; }
-    var nom = vecinos[0].nombre;
-    return { corto: id + " → " + (nom.length > 10 ? nom.slice(0, 9) + "…" : nom), largo: largo };
+  }
+
+  function textoVecinos(vecinos) {
+    return (vecinos.length > 1 ? "conectado a " + vecinos.length + " equipos: " : "conectado a ") + vecinos.join("; ");
+  }
+
+  // Medio, estado y bridge de un puerto, para su cartel y su descripción accesible.
+  function descripcionPuerto(d, iface) {
+    var estado = !iface.habilitada ? "deshabilitado"
+      : (!enlaceEnPuerto(d.id, iface.id) ? "libre" : (puertoAdmiteMultiplesEnlaces(d, iface) ? "AP activo" : "ocupado"));
+    return "puerto " + palabraCable(iface.medio) + ", " + estado + (enElBridge(d, iface) ? ", en el bridge" : "");
   }
 
   // El rótulo va en el grupo de rótulos del equipo, que se mueve con él al
   // arrastrarlo y entra en la imagen exportada. Fila de arriba: vertical hacia arriba; fila de abajo:
   // hacia abajo; un equipo de un solo puerto, horizontal a su derecha.
-  function crearRotuloPuerto(g, d, iface, p, modo) {
+  function crearRotuloPuerto(g, d, iface, p) {
     var svgNS = "http://www.w3.org/2000/svg";
     var esc = escalaPuertos();
     var tam = 9 * esc, sep = 7 * esc;
@@ -1863,7 +1859,7 @@ var UI = (function () {
     t.setAttribute("stroke-linejoin", "round");
     t.setAttribute("paint-order", "stroke");
     if (!iface.habilitada) { t.setAttribute("opacity", "0.5"); }
-    t.textContent = textoRotuloPuerto(d, iface, modo).corto;
+    t.textContent = iface.id;
     var lado;
     if ((d.interfaces || []).length === 1) {
       lado = "derecha";
@@ -2314,7 +2310,7 @@ var UI = (function () {
       // encima de los cables y por debajo de los equipos, así el fondo del
       // rótulo de otro equipo los tapa si se cruzan.
       var rotulosNodo = [], gRot = null;
-      if (modoRotulos(d) && (d.interfaces || []).length) {
+      if (S.rotulosPuertos && (d.interfaces || []).length) {
         gRot = document.createElementNS(svgNS, "g");
         gRot.setAttribute("class", "rotulos");
         gRot.setAttribute("data-id", d.id);
@@ -2332,22 +2328,13 @@ var UI = (function () {
         c.setAttribute("role", "button");
         var enBridge = enElBridge(d, iface);
         if (enBridge) { c.setAttribute("class", "puerto enbridge"); c.style.strokeWidth = "2.5"; }
-        c.setAttribute("aria-label", d.id + ":" + iface.id + (iface.habilitada ? "" : ", deshabilitada") + (enBridge ? ", en el bridge" : ""));
+        var vecinos = vecinosDePuerto(d, iface);
+        c.setAttribute("aria-label", d.id + ":" + iface.id + ", " + descripcionPuerto(d, iface) + (vecinos.length ? ", " + textoVecinos(vecinos) : ""));
         var ocupado = !!enlaceEnPuerto(d.id, iface.id);
         var comparte = puertoAdmiteMultiplesEnlaces(d, iface);
         pintarSvg(c, "fill", !iface.habilitada ? "var(--sim-apagado)" : (ocupado ? "var(--sim-acento)" : "var(--sim-panel)"));
-        var tit = document.createElementNS(svgNS, "title");
-        tit.textContent = iface.id + " (" + iface.medio + ")" + (!iface.habilitada ? " deshabilitada" : (ocupado ? (comparte ? " AP activo" : " ocupada") : " libre")) +
-          (enBridge ? ", en el bridge" : "");
-        c.appendChild(tit);
-        // A quién lleva el cable, completo: el rótulo puede venir abreviado.
-        if (ocupado) {
-          var haciaQuien = textoRotuloPuerto(d, iface, "vecino").largo;
-          tit.textContent += ". " + haciaQuien;
-          c.setAttribute("aria-label", c.getAttribute("aria-label") + ", " + haciaQuien.replace(/^.*?→ /, "conectado a "));
-        }
-        var modoR = modoRotulos(d);
-        if (gRot) { rotulosNodo.push(crearRotuloPuerto(gRot, d, iface, p, modoR)); }
+        // Sin <title>: el navegador abriría su propio cartel encima del cartel del puerto.
+        if (gRot) { rotulosNodo.push(crearRotuloPuerto(gRot, d, iface, p)); }
         // Redes IP: el puerto de una interfaz con aviso lleva el color de su propia red.
         var redPuerto = redesVista && redesVista.porMiembro[d.id + "|" + iface.id];
         if (redPuerto && redPuerto.miembro.avisos.length) {
@@ -2620,10 +2607,10 @@ var UI = (function () {
   }
 
   function mostrarTipPuerto(ev, d, iface) {
-    var enl = enlaceEnPuerto(d.id, iface.id);
-    S.tooltip.innerHTML = "<b>" + escapar((d.nombre || d.id) + " · " + iface.id) + "</b><br>puerto " +
-      escapar(palabraCable(iface.medio)) + (enElBridge(d, iface) ? ", en el bridge" : "") + "<br>" +
-      (enl ? escapar("conectado a " + nombreDe(enl.a.dispositivo === d.id && enl.a.interfaz === iface.id ? enl.b.dispositivo : enl.a.dispositivo)) : "libre");
+    var vecinos = vecinosDePuerto(d, iface);
+    S.tooltip.innerHTML = "<b>" + escapar((d.nombre || d.id) + " · " + iface.id) + "</b><br>" + escapar(descripcionPuerto(d, iface)) +
+      (vecinos.length === 1 ? "<br>" + escapar(textoVecinos(vecinos)) : "") +
+      (vecinos.length > 1 ? "<br>conectado a " + vecinos.length + " equipos:<br>" + vecinos.map(escapar).join("<br>") : "");
     S.tooltip.style.display = "block";
     posicionarTip(ev);
   }
@@ -2649,8 +2636,14 @@ var UI = (function () {
 
   function posicionarTip(ev) {
     var rect = S.tooltip.parentElement.getBoundingClientRect();
-    S.tooltip.style.left = Math.max(4, ev.clientX - rect.left + 12) + "px";
-    S.tooltip.style.top = Math.max(4, ev.clientY - rect.top + 12) + "px";
+    var x = ev.clientX - rect.left, y = ev.clientY - rect.top;
+    // Se mide en la esquina, para que el borde no lo angoste.
+    S.tooltip.style.left = "0px"; S.tooltip.style.top = "0px";
+    var ancho = S.tooltip.offsetWidth, alto = S.tooltip.offsetHeight;
+    // Va abajo a la derecha del puntero; si no entra (un AP con muchos clientes), se corre adentro o va arriba.
+    var arriba = y + 12 + alto > rect.height - 4 ? y - 12 - alto : y + 12;
+    S.tooltip.style.left = Math.max(4, Math.min(x + 12, rect.width - ancho - 4)) + "px";
+    S.tooltip.style.top = Math.max(4, arriba) + "px";
   }
 
   function ocultarTip() { S.tooltip.style.display = "none"; }
@@ -4313,9 +4306,10 @@ var UI = (function () {
     (d.interfaces || []).forEach(function (f) {
       var fila = el("div", "filaif");
       var enl = enlaceEnPuerto(d.id, f.id);
-      var vecinoIf = enl ? (enl.a.dispositivo === d.id && enl.a.interfaz === f.id ? enl.b.dispositivo : enl.a.dispositivo) : null;
+      // Con el puerto de destino: en el celular no hay cartel al pasar por encima.
+      var vecinos = vecinosDePuerto(d, f);
       fila.appendChild(el("span", "datos", "<b>" + escapar(f.id) + "</b> · " + escapar(palabraCable(f.medio)) +
-        "<br>" + (f.ip ? escapar(f.ip + "/" + f.prefijo) + " · " : "") + (enl ? "conectado a " + escapar(nombreDe(vecinoIf)) : "sin cable")));
+        "<br>" + (f.ip ? escapar(f.ip + "/" + f.prefijo) + " · " : "") + (vecinos.length ? escapar(textoVecinos(vecinos)) : "sin cable")));
       if (f.medio === "wireless") {
         // Modo de radio (Parche 1): ap sostiene la celda, cliente se asocia a
         // un ap, bridge une dos puntos.
@@ -7543,7 +7537,7 @@ var UI = (function () {
       "<li>El ping va y vuelve: la <b>respuesta</b> también necesita ruta.</li>" +
       "<li>/24 es 255.255.255.0 (<i>Probar prefijo</i> compara otros).</li>" +
       "<li>La cuenta de dominios no cambia con un cable caído.</li>" +
-      "<li>Arriba del lienzo, <i>Puertos</i> rotula cada puerto y su vecino, y <i>Redes IP</i> (en <i>Dominios</i>) pinta la red de cada segmento y avisa la que no encaja.</li></ul>"));
+      "<li>Arriba del lienzo, <i>Puertos</i> rotula cada puerto con su nombre (a qué equipo lleva se ve al pasar sobre el puerto), y <i>Redes IP</i> (en <i>Dominios</i>) pinta la red de cada segmento y avisa la que no encaja.</li></ul>"));
     caja.appendChild(el("section", "",
       "<h3>Topologías y alcance</h3><ul>" +
       "<li><b>Estrella:</b> todo pasa por un switch central.</li>" +
