@@ -184,7 +184,7 @@ La nube **Internet** representa todas las direcciones públicas. Una IP privada 
 
 ### Qué direcciones sirven para internet
 
-Para internet sirven las direcciones de **1.0.0.0 a 223.255.255.255**, salvo las de estos rangos:
+Estos son los **principales** rangos que **no** sirven para internet:
 
 | Rango | Para qué está reservado |
 |---|---|
@@ -203,11 +203,11 @@ Para internet sirven las direcciones de **1.0.0.0 a 223.255.255.255**, salvo las
 
 Además, en cada subred la **dirección de red** y la de **broadcast** no se asignan a ningún equipo.
 
-**En el simulador**, las de documentación, 192.0.0.0/24 y 198.18.0.0/15 funcionan como públicas: varios ejemplos usan 203.0.113.x. En una red real no se usan en internet. En la pestaña **Cálculo de subred** ves de qué tipo es la IP del equipo elegido.
+**En el simulador**, las de documentación, 192.0.0.0/24 y 198.18.0.0/15 funcionan como públicas: varios ejemplos usan 203.0.113.x. En una red real no se usan en internet. En la pestaña **Cálculo de subred** ves de qué tipo es la **primera IP** del equipo elegido (en un router, la de su primer puerto configurado).
 
 ### Cambiar las direcciones de un enlace
 
-Si cambiás la red del enlace entre un router y su vecino, cambiá también las **rutas** que apuntan a ese vecino: una ruta estática no se corrige sola. Por ejemplo, en **Dos sitios por internet**, para pasar el enlace de la casa de 200.45.7.x a 200.45.8.x son tres cambios:
+Si cambiás la red del enlace entre un router y su vecino, cambiá también, en los dos routers, las **rutas** cuyo siguiente salto sea una de las direcciones que cambiaste: una ruta estática no se corrige sola. Por ejemplo, en **Dos sitios por internet**, para pasar el enlace de la casa de 200.45.7.x a 200.45.8.x son tres cambios:
 
 | Dónde | Antes | Después |
 |---|---|---|
@@ -215,7 +215,7 @@ Si cambiás la red del enlace entre un router y su vecino, cambiá también las 
 | **R-Casa**, puerto g0/1 | 200.45.7.2 | 200.45.8.2 |
 | **R-Casa**, pestaña **Rutas**: siguiente salto de 0.0.0.0/0 | 200.45.7.1 | 200.45.8.1 |
 
-Si falta el último, el ping da **D22**. Ese enlace es **/30**: en 200.45.8.0/30 sólo se pueden asignar la .1 y la .2.
+Si falta el último, el ping de **PC-Casa** a **8.8.8.8** da **D22**. Ese enlace es **/30**: en 200.45.8.0/30 sólo se pueden asignar la .1 y la .2.
 
 ## Puertos y conexiones (TCP y UDP)
 
