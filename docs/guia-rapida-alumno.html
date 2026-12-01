@@ -80,7 +80,7 @@ footer{color:var(--tenue)}
 <div class="tabla"><table>
 <thead><tr><th>Equipo</th><th>Pestañas</th></tr></thead>
 <tbody>
-<tr><td><strong>PC, cámara, IoT, switch, OLT, punto de acceso e Internet</strong></td><td><strong>Configuración</strong> (IP y máscara; puerta de enlace y DNS en los que las usan), <strong>Interfaces</strong> (habilitar cada puerto y, en las inalámbricas, el modo de radio) y <strong>Estado</strong>.</td></tr>
+<tr><td><strong>PC, cámara, IoT, switch, OLT, punto de acceso e Internet</strong></td><td><strong>Configuración</strong> (IP y máscara; puerta de enlace y DNS en los que las usan), <strong>Interfaces</strong> (habilitar cada puerto, ver a qué equipo y puerto está conectado y, en las inalámbricas, elegir el modo de radio) y <strong>Estado</strong>.</td></tr>
 <tr><td><strong>Servidor</strong></td><td>Las mismas, más <strong>Servicios</strong> (los puertos en los que escucha) y <strong>DNS</strong> (su zona y sus registros).</td></tr>
 <tr><td><strong>Router, firewall y ONT</strong></td><td>Las mismas, más <strong>Rutas</strong>, <strong>Filtrado</strong> (las reglas), <strong>NAT</strong> (NAT de origen y redirecciones de puertos) y <strong>DHCP</strong>.</td></tr>
 <tr><td><strong>Splitter</strong></td><td>Sólo <strong>Configuración</strong>: no tiene direcciones.</td></tr>
@@ -263,7 +263,7 @@ footer{color:var(--tenue)}
 </ul>
 <p>Pasá el mouse por una fila de la leyenda para resaltar sus cables. El triángulo de arriba la pliega.</p>
 <h3 id="los-puertos-con-nombre">Los puertos con nombre</h3>
-<p>El selector <strong>Puertos</strong>, en <strong>nombre</strong>, escribe junto a cada puerto su nombre (por ejemplo «fa0/2»). Sirve para leer la tabla MAC de un switch o la tabla de ruteo de un router con el dibujo al lado. Para saber a qué lleva un puerto, pasá el mouse por encima (o llegá con <strong>Tab</strong>): el cartel dice si está libre u ocupado y a qué equipo y puerto va.</p>
+<p>El selector <strong>Puertos</strong>, en <strong>nombre</strong>, escribe junto a cada puerto su nombre (por ejemplo «fa0/2»). Sirve para leer la tabla MAC de un switch o la tabla de ruteo de un router con el dibujo al lado. Para saber a qué lleva un puerto, pasá el mouse por encima (o llegá con <strong>Tab</strong>): el cartel dice si está libre u ocupado y a qué equipo y puerto va. En el celular, donde no se puede pasar por encima, lo mismo está en la pestaña <strong>Interfaces</strong> del equipo.</p>
 <h3 id="transmitir-a-la-vez-qué-pasa-si-dos-hablan-juntos">Transmitir a la vez: ¿qué pasa si dos hablan juntos?</h3>
 <p>En la franja de Simulación elegí <strong>Transmitir a la vez</strong>, un <strong>Equipo A</strong> y un <strong>Equipo B</strong>, y apretá <strong>Transmitir</strong>. Los dos mandan una trama en el mismo instante. Probalo primero con el ejemplo <em>Bus (medio compartido con un hub)</em> y después con <em>Topología en estrella</em>.</p>
 <ul>
