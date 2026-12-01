@@ -13,8 +13,8 @@ Los archivos de red llevan el número de su formato (`version`) y la versión de
 ## 1.19.1 — 2026-11-30
 
 - **Importar avisa antes de que algo se rompa.** Ya no se abren archivos con el `escenario` mal formado (por ejemplo, `fallas` que no es una lista), que dejaban sin funcionar el panel **Laboratorio**; ni cables sin `estado` o sin `tipo`, que se abrían con la red cortada o con un mensaje confuso; ni registros DNS CNAME, MX, NS o PTR con una IP donde va un nombre. Cuando un archivo no se puede abrir, el motivo ahora aparece en pantalla y dice qué elemento está mal (antes quedaba sólo en el registro). Los ejercicios a medio armar se abren como antes.
-- **Recuperar el trabajo anterior** ya no pierde la red cuando quedó un registro DNS a medio escribir.
-- **Verificar** no se interrumpe porque un objetivo esté a medio completar.
+- **Recuperar el trabajo anterior** ya no pierde la red cuando quedó a medio escribir un registro DNS, una regla de filtrado, una redirección o el servidor DHCP. Si una versión anterior guardó algo que hoy no se acepta, se recupera la red: los cables sin estado quedan caídos, como se comportaban, y de un escenario mal formado se descarta sólo lo roto.
+- **Verificar** no se interrumpe porque un objetivo esté a medio completar: lo marca como «sin probar» y dice por qué. Antes, un objetivo de falla con un dato mal cargado podía darse por cumplido.
 - **Guía para IA corregida:** puertos del router, campos obligatorios y recomendados, modo de radio `bridge`, bridge de un router, `reenviaDns` y conexión de la red GPON. El esquema JSON revisa también el valor de cada registro DNS.
 
 ## 1.19.0 — 2026-11-30

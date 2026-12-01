@@ -6249,14 +6249,15 @@ var UI = (function () {
           : "se espera que llegue";
         // Cada tipo de objetivo se describe a su manera.
         var que = o.tipo === "conectar"
-          ? nombreDe(o.origen) + " → " + o.destino + " " + String(o.protocolo || "tcp").toUpperCase() + " " + o.puerto
+          ? nombreDe(o.origen) + " → " + (o.destino || "?") + " " + String(o.protocolo || "tcp").toUpperCase() + " " + (o.puerto || "?")
           : (o.tipo === "resolver"
-            ? nombreDe(o.origen) + " resuelve " + o.nombre + (o.valor ? " (" + o.valor + ")" : "")
-            : nombreDe(o.origen) + " → " + o.destino);
+            ? nombreDe(o.origen) + " resuelve " + (o.nombre || "?") + (o.valor ? " (" + o.valor + ")" : "")
+            : nombreDe(o.origen) + " → " + (o.destino || "?"));
         if (o.tipo === "conectar") { espera = espera.replace("que llegue", "que se conecte").replace("que no llegue", "que no se conecte"); }
         if (o.tipo === "resolver") { espera = espera.replace("que llegue", "que se resuelva").replace("que no llegue", "que no se resuelva"); }
         var hecho = o.tipo === "conectar" ? "se conectó" : (o.tipo === "resolver" ? "se resolvió" : "el ping llegó");
         var obtenido = r.cumple ? " — cumple"
+          : r.sinProbar ? " — no se pudo probar: " + r.titulo
           : (r.codigo ? " — no cumple: " + r.titulo + (r.codigo !== "VALOR" ? " (" + r.codigo + ")" : "")
             : (o.esperado === "falla" ? " — no cumple: " + hecho : " — no cumple"));
         lista.appendChild(el("div", r.cumple ? "linpaso" : "pasofallo",
@@ -6530,8 +6531,8 @@ var UI = (function () {
         S.ultimaVerif.res.forEach(function (r) {
           var o = r.objetivo;
           if (!o || o.tipo !== "ping") { return; }
-          consolaAgregar((r.cumple ? "✓ " : "✗ ") + "ping " + nombreDe(o.origen) + " → " + o.destino + ": " +
-            (r.codigo ? "no llegó — " + r.titulo + " (" + r.codigo + ")" : "llegó"), !r.cumple);
+          consolaAgregar((r.cumple ? "✓ " : "✗ ") + "ping " + nombreDe(o.origen) + " → " + (o.destino || "?") + ": " +
+            (r.sinProbar ? "no se pudo probar — " + r.titulo : r.codigo ? "no llegó — " + r.titulo + " (" + r.codigo + ")" : "llegó"), !r.cumple);
         });
       }
     }
@@ -6934,7 +6935,7 @@ var UI = (function () {
   function celdaResultado(r) {
     if (!r) { return "<td>—</td>"; }
     return "<td class='" + (r.cumple ? "ok" : "mal") + "'" + (r.titulo ? " title=\"" + escapar(r.titulo) + "\"" : "") + ">" +
-      (r.cumple ? "✓ cumple" : "✗ " + escapar(r.codigo && r.codigo !== "VALOR" ? r.codigo : (r.codigo === "VALOR" ? "otro valor" : "no cumple"))) + "</td>";
+      (r.cumple ? "✓ cumple" : "✗ " + escapar(r.sinProbar ? "sin probar" : r.codigo && r.codigo !== "VALOR" ? r.codigo : (r.codigo === "VALOR" ? "otro valor" : "no cumple"))) + "</td>";
   }
 
   function verificarLaboratorio(cuerpo, rev) {
@@ -8594,7 +8595,11 @@ var UI = (function () {
     lector.onload = function () {
       var res;
       try { res = Escenarios.importar(String(lector.result)); }
-      catch (e) { registrar("importar", "Archivo inválido: " + e.message); avisar("No se pudo abrir el archivo: " + e.message); return; }
+      catch (e) {
+        registrar("importar", "Archivo inválido: " + e.message);
+        avisar("No se pudo abrir el archivo: tiene datos que el simulador no puede leer.");
+        return;
+      }
       if (!res.ok) {
         registrar("importar", "El archivo no pasó la validación: " + res.errores.map(function (x) { return x.mensaje; }).join(" | "));
         // En pantalla, el primer problema y cuántos más hay: el resto queda en el registro.

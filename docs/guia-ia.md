@@ -88,7 +88,7 @@ En todos los equipos **menos el router** van exactamente esos puertos, ni más n
 
 Un **laboratorio** lleva `"escenario": { "modo": "docente", "fallas": [...], "objetivos": [...] }`. El archivo con las fallas es la **versión docente**: la red sana y la lista de lo que se rompe. El docente lo abre, lo revisa en la pestaña Laboratorio del modo Docente y genera la versión del alumno con **Exportar para el alumno**. Nunca le pases al alumno el archivo con la lista de fallas.
 
-- Las listas (`fallas`, `objetivos`, `requerimientos` y los `dispositivos` de cada sector) pueden estar vacías o no figurar, pero si figuran tienen que ser **listas**, y cada falla, objetivo y sector un **objeto**.
+- `fallas`, `objetivos`, `requerimientos` y los `dispositivos` de cada sector son **listas**, y cada falla, objetivo y sector es un **objeto**. Pueden estar vacías. En cada sector escribí siempre `sector`, `hosts` y `dispositivos`: el simulador abre uno incompleto, pero el esquema pide los tres.
 - Cada **falla** tiene un `tipo` y sus campos, que nombran equipos, puertos y cables por su `id`: por ejemplo `{ "tipo": "gateway-incorrecto", "dispositivo": "pc-admin", "gateway": "10.45.7.200" }`. La lista completa de tipos y campos está en la [guía para docentes](guia-docente.md#5-formato-de-los-archivos) y en el esquema.
 - Cada **objetivo** dice qué tiene que pasar: `{ "tipo": "ping", "origen": "pc-admin", "destino": "10.45.7.122", "esperado": "exito" }`. También hay `"conectar"` (con `protocolo` y `puerto`) y `"resolver"` (con `nombre`). Con `"esperado": "falla"` se puede exigir la causa con `codigo`, por ejemplo `"D27"`.
 - Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS) y que cada una rompa al menos un objetivo.
