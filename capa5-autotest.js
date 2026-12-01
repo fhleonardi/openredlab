@@ -3455,7 +3455,288 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53];
+  // La ficha del equipo: qué dice, cuándo aparece, cuándo se oculta y dónde queda.
+  function crit54() {
+    var nombre = "Al pasar el puntero sobre un equipo, o al llegar con Tab, aparece su ficha con las direcciones y los puertos, sin taparlo, y se oculta cuando estorba";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    var vistaPrevia = UI.vista();
+    var selD = document.querySelector(".simtools select[aria-label='Mostrar dominios']");
+    var antesD = selD ? selD.value : "";
+    function elegir(valor) { selD.value = valor; selD.dispatchEvent(new Event("change")); }
+    // Probar el cableado cambia el tipo de cable elegido: se repone al final.
+    var selC = document.querySelector(".simpaleta select");
+    var antesC = selC ? selC.value : "";
+    function ficha() { return document.querySelector(".simraiz .fichaequipo"); }
+    function globo() { return document.querySelector(".simraiz .tooltip"); }
+    function visible(n) { return !!n && n.style.display !== "none"; }
+    function nodo(id) { return document.querySelector("svg.lienzo g.nodo[data-id='" + id + "']"); }
+    function puerto(id, k) { return nodo(id).querySelectorAll("rect.puerto")[k || 0]; }
+    function contenido(id) { var n = document.createElement("div"); n.innerHTML = UI.htmlFicha(id); return n; }
+    function boca(caja, puertoId) {
+      return Array.prototype.filter.call(caja.querySelectorAll(".boca"), function (b) { return b.querySelector(".nombre").textContent === puertoId; })[0];
+    }
+    function vecino(caja, puertoId) { var b = boca(caja, puertoId); return b ? b.querySelector(".vecino").textContent : "(sin boca)"; }
+    function evento(n, tipo, datos) {
+      var ev = new Event(tipo, { bubbles: tipo !== "pointerenter" && tipo !== "pointerleave", cancelable: true });
+      Object.keys(datos || {}).forEach(function (k) { Object.defineProperty(ev, k, { value: datos[k] }); });
+      n.dispatchEvent(ev);
+    }
+    function tecla(key) { document.dispatchEvent(new KeyboardEvent("keydown", { key: key, bubbles: true, cancelable: true })); }
+    // El puntero en otro lado: borra el descarte.
+    function fuera() { evento(document.body, "pointermove"); }
+    function apretar(n) {
+      n.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+      window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+    }
+    try {
+      var prob = [], notas = [];
+      UI.setModo("topologia");
+      if (!selD || !ficha() || typeof UI.mostrarFicha !== "function") { return fila(54, nombre, false, "Falla: no está la ficha."); }
+      elegir("");
+      UI.seleccionar(null);
+      // --- Contenido (con cualquier ventana).
+      var oficina = clonar(ejemploPorId("oficina-dns").topologia);
+      var equipos = oficina.dispositivos;
+      var pc = equipos.filter(function (d) { return d.tipo === "pc"; })[0];
+      pc.gateway = null; pc.dns = null; pc.nombre = "<img src=x>";
+      UI.cargarTopologia(oficina);
+      var c = contenido(pc.id);
+      if (c.querySelector("img") || c.querySelector(".pestana").textContent.indexOf("<img src=x>") < 0) { prob.push("la ficha interpreta el nombre como HTML"); }
+      var eth = pc.interfaces[0];
+      if (c.textContent.indexOf(eth.ip + "/" + eth.prefijo) < 0 || !/encendido/.test(c.textContent)) { prob.push("la ficha de una PC no dice su dirección y su estado"); }
+      if (c.textContent.indexOf("puerta de enlace—") < 0 || c.textContent.indexOf("DNS—") < 0) { prob.push("a una PC sin puerta de enlace ni DNS no le marca que faltan"); }
+      if (c.querySelectorAll(".boca").length !== pc.interfaces.length) { prob.push("la PC no muestra una boca por puerto"); }
+      var cable = oficina.enlaces.filter(function (e) { return e.a.dispositivo === pc.id || e.b.dispositivo === pc.id; })[0];
+      var otra = cable.a.dispositivo === pc.id ? cable.b : cable.a;
+      var nombreOtro = equipos.filter(function (d) { return d.id === otra.dispositivo; })[0].nombre;
+      if (vecino(c, eth.id) !== nombreOtro) { prob.push("la boca no dice el vecino: " + vecino(c, eth.id)); }
+      var sw = equipos.filter(function (d) { return d.tipo === "switch-l2"; })[0];
+      if (/puerta de enlace|sin IP/.test(contenido(sw.id).textContent)) { prob.push("la ficha de un switch habla de IP o puerta de enlace"); }
+      // El cable caído se dice igual en la ficha, en el cartel del puerto y en su descripción.
+      UI.alternarFalla("enlace", cable.id);
+      if (vecino(contenido(pc.id), eth.id) !== "cortado") { prob.push("con el cable cortado, la boca no dice «cortado»"); }
+      evento(puerto(pc.id), "pointerenter");
+      if (!/cortado/.test(globo().textContent) || !/cortado/.test(puerto(pc.id).getAttribute("aria-label"))) { prob.push("con el cable cortado, el cartel o la descripción del puerto no lo dicen"); }
+      evento(puerto(pc.id), "pointerleave");
+      UI.seleccionar(pc.id);
+      var pestana = Array.prototype.filter.call(document.querySelectorAll(".simprop .tabs button"), function (b) { return b.textContent === "Interfaces"; })[0];
+      if (pestana) { pestana.click(); }
+      if (!/cortado/.test((document.querySelector(".simprop .filaif .datos") || { textContent: "" }).textContent)) { prob.push("la pestaña Interfaces no dice que el cable está cortado"); }
+      UI.seleccionar(null);
+      UI.alternarFalla("enlace", cable.id);
+      // Las luces: sólo con energía en las dos puntas.
+      function conLuz(equipoId, puertoId) { var b = boca(contenido(equipoId), puertoId); return !!b && b.classList.contains("conluz"); }
+      if (!conLuz(pc.id, eth.id) || !conLuz(otra.dispositivo, otra.interfaz)) { prob.push("un enlace sano no prende las luces"); }
+      UI.alternarFalla("equipo", pc.id);
+      if (conLuz(pc.id, eth.id) || conLuz(otra.dispositivo, otra.interfaz)) { prob.push("con la PC apagada siguen las luces en ella o en su vecino"); }
+      UI.alternarFalla("equipo", pc.id);
+      // El color de la red, sólo con «Redes IP».
+      if (contenido(pc.id).querySelector(".franja")) { prob.push("sin «Redes IP», la ficha colorea las bocas por red"); }
+      elegir("redes");
+      if (!contenido(pc.id).querySelector(".franja") || /otra red|APIPA/.test(contenido(pc.id).textContent)) { prob.push("con «Redes IP», la boca no toma el color de su red o la ficha avisa"); }
+      elegir("");
+      // Switch de 48: sólo los puertos en uso; el resto se cuenta.
+      var grande = clonar(ejemploPorId("dos-subredes").topologia);
+      Escenarios.cambiarModelo(grande, "sw1", "48-puertos");
+      var sw1 = grande.dispositivos.filter(function (d) { return d.id === "sw1"; })[0];
+      var enUso = {};
+      grande.enlaces.forEach(function (e) { [e.a, e.b].forEach(function (x) { if (x.dispositivo === "sw1") { enUso[x.interfaz] = true; } }); });
+      sw1.interfaces.filter(function (f) { return !enUso[f.id]; })[0].habilitada = false;
+      UI.cargarTopologia(grande);
+      c = contenido("sw1");
+      var usados = Object.keys(enUso).length, libres = sw1.interfaces.length - usados - 1;
+      var resto = c.querySelector(".resto");
+      if (c.querySelectorAll(".boca").length !== usados || !resto || resto.textContent !== "y " + libres + " libres, 1 deshabilitado") {
+        prob.push("el switch de 48 muestra " + c.querySelectorAll(".boca").length + " bocas y dice «" + (resto ? resto.textContent : "") + "»");
+      }
+      var gpon = clonar(ejemploPorId("gpon").topologia);
+      var divisor = gpon.dispositivos.filter(function (d) { return d.tipo === "splitter"; })[0];
+      UI.cargarTopologia(gpon);
+      c = contenido(divisor.id);
+      if (c.querySelector(".led") || c.querySelector(".boca.conluz")) { prob.push("el splitter, que es pasivo, tiene luces"); }
+      if (!/pasivo: sin IP ni energía/.test(c.textContent) || /puerta de enlace/.test(c.textContent)) { prob.push("la ficha del splitter no dice que es pasivo"); }
+      UI.cargarTopologia(clonar(ejemploPorId("mikrotik").topologia));
+      var mk = UI.topologiaActual().dispositivos.filter(function (d) { return !!d.bridge; })[0];
+      c = contenido(mk.id);
+      if (c.textContent.indexOf("bridge" + mk.bridge.ip + "/" + mk.bridge.prefijo) < 0 || !c.querySelector(".boca.enbridge")) { prob.push("la ficha no muestra el bridge"); }
+      UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
+      // El router del complejo tiene Wi-Fi con más de un cliente.
+      var conClientes = UI.topologiaActual().dispositivos.filter(function (d) { return /\d+ equipos/.test(contenido(d.id).textContent); })[0];
+      if (!conClientes) { prob.push("un punto de acceso con varios clientes no dice cuántos"); }
+      else {
+        var celda = UI.topologiaActual().enlaces.filter(function (e) { return e.tipo === "wireless" && (e.a.dispositivo === conClientes.id || e.b.dispositivo === conClientes.id); });
+        UI.alternarFalla("enlace", celda[0].id);
+        var aparte = contenido(conClientes.id).querySelector(".cortados");
+        if (!aparte || aparte.textContent !== "y 1 cortado") { prob.push("un punto de acceso con un cliente cortado lo cuenta como sano"); }
+        UI.alternarFalla("enlace", celda[0].id);
+      }
+
+      // --- Dónde queda (sólo se exige con lugar de sobra).
+      UI.cargarTopologia(clonar(ejemploPorId("oficina-dns").topologia));
+      document.querySelector(".simtools button[data-h=ajustar]").click();
+      var ids = UI.topologiaActual().dispositivos.map(function (d) { return d.id; });
+      if (window.innerWidth >= 1400 && window.innerHeight >= 800) {
+        var malos = [];
+        ids.forEach(function (id) {
+          if (!UI.mostrarFicha(id)) { malos.push(id + " no muestra la ficha"); return; }
+          var f = ficha().getBoundingClientRect(), e = nodo(id).getBoundingClientRect();
+          var z = ficha().parentElement.getBoundingClientRect(), barra = document.querySelector(".simtools").getBoundingClientRect();
+          if (f.left < e.right - 0.5 && e.left < f.right - 0.5 && f.top < e.bottom - 0.5 && e.top < f.bottom - 0.5) { malos.push(id + ": la ficha lo tapa"); }
+          if (f.left < z.left - 0.5 || f.right > z.right + 0.5 || f.bottom > z.bottom + 0.5 || f.top < barra.bottom - 0.5) { malos.push(id + ": la ficha se sale del lienzo o tapa la barra"); }
+          UI.ocultarFicha();
+        });
+        prob = prob.concat(malos);
+        notas.push("ubicación comprobada en los " + ids.length + " equipos de la oficina");
+      } else {
+        notas.push("ubicación NO comprobada: la ventana es menor que 1400 × 800");
+      }
+
+      // --- Cuándo aparece y cuándo se va.
+      var id = ids.filter(function (x) { return UI.mostrarFicha(x); })[0];
+      UI.ocultarFicha();
+      if (!id) {
+        notas.push("aparición y ocultado NO probados: en esta ventana la ficha no entra");
+      } else {
+        fuera();
+        evento(nodo(id), "pointerenter");
+        if (!visible(globo()) || visible(ficha()) || UI.fichaPendiente() !== id) { prob.push("al entrar no sale el cartel corto con la ficha en espera"); }
+        evento(nodo(id), "pointerleave");
+        if (visible(globo()) || UI.fichaPendiente()) { prob.push("al salir queda el cartel o la ficha en espera"); }
+        evento(nodo(id), "pointerenter", { buttons: 1 });
+        if (UI.fichaPendiente()) { prob.push("arrastrando programa la ficha"); }
+        evento(nodo(id), "pointerenter", { pointerType: "touch" });
+        if (UI.fichaPendiente()) { prob.push("con un dedo programa la ficha"); }
+        evento(nodo(id), "pointerenter");
+        evento(puerto(id), "pointerenter");
+        if (UI.fichaPendiente()) { prob.push("sobre un puerto sigue la ficha en espera"); }
+        evento(puerto(id), "pointerleave", { relatedTarget: nodo(id) });
+        if (UI.fichaPendiente() !== id) { prob.push("al volver del puerto al equipo no la programa"); }
+        evento(nodo(id), "pointerleave");
+        // Cada motivo de ocultado.
+        [["la rueda", function () { document.querySelector("svg.lienzo").dispatchEvent(new WheelEvent("wheel", { deltaY: 1, bubbles: true, cancelable: true })); }],
+          ["un botón de zoom", function () { document.querySelector(".simtools button[data-h=mas]").click(); }],
+          ["Esc", function () { tecla("Escape"); }],
+          ["el botón del mouse", function () { apretar(document.querySelector("svg.lienzo")); }],
+          ["un redibujado", function () { UI.seleccionar(id); }],
+          ["el cartel de un puerto", function () { evento(puerto(id), "pointerenter"); }],
+          ["el cartel de un cable", function () { evento(document.querySelector("svg.lienzo g.enlace"), "pointerenter"); }],
+          ["la salida del puntero", function () { evento(nodo(id), "pointerleave"); }],
+          ["la pérdida del foco", function () { evento(nodo(id), "blur"); }]].forEach(function (caso) {
+          UI.seleccionar(null);
+          document.querySelector(".simtools button[data-h=ajustar]").click();
+          if (!UI.mostrarFicha(id)) { prob.push("no se pudo mostrar para probar " + caso[0]); return; }
+          if (visible(globo())) { prob.push("la ficha y el cartel quedan encimados"); }
+          caso[1]();
+          if (visible(ficha())) { prob.push("no se oculta con " + caso[0]); }
+        });
+        UI.seleccionar(null);
+        document.querySelector(".simtools button[data-h=ajustar]").click();
+        // Descartada con Esc o con un clic, no vuelve hasta que el puntero salga.
+        [["Esc", function () { tecla("Escape"); }], ["un clic", function () { apretar(nodo(id)); }]].forEach(function (caso) {
+          fuera();
+          evento(nodo(id), "pointerenter");
+          caso[1]();
+          evento(nodo(id), "pointerenter");
+          if (UI.fichaPendiente()) { prob.push("después de " + caso[0] + " la ficha vuelve sin mover el puntero"); }
+          fuera();
+          evento(nodo(id), "pointerenter");
+          if (UI.fichaPendiente() !== id) { prob.push("después de " + caso[0] + ", al salir y volver no aparece"); }
+          evento(nodo(id), "pointerleave");
+        });
+        // Con el teclado: sólo si se llegó navegando.
+        tecla("Tab");
+        evento(nodo(id), "focus");
+        if (!visible(ficha()) || visible(globo())) { prob.push("al llegar con Tab no aparece la ficha"); }
+        evento(nodo(id), "blur");
+        tecla("ArrowRight");
+        evento(nodo(id), "focus");
+        if (visible(ficha()) || !visible(globo())) { prob.push("el foco repuesto al mover con las flechas abre la ficha"); }
+        evento(nodo(id), "blur");
+        tecla("Tab");
+        apretar(document.querySelector("svg.lienzo"));
+        evento(nodo(id), "focus");
+        if (visible(ficha())) { prob.push("el foco que deja un clic abre la ficha"); }
+        evento(nodo(id), "blur");
+        // Una ventana que se abre la cierra, y con ella abierta no aparece.
+        UI.seleccionar(null);
+        if (UI.mostrarFicha(id)) {
+          tecla("?");
+          if (visible(ficha()) || UI.mostrarFicha(id)) { prob.push("con la ventana de atajos abierta se ve la ficha"); }
+          var cerrar = document.querySelector("dialog[open] button.cancelar");
+          if (!cerrar) { prob.push("no se pudo cerrar la ventana de atajos"); } else { cerrar.click(); }
+        }
+        // Un nombre muy largo se recorta y no deja al equipo sin ficha.
+        var larga = UI.topologiaActual();
+        var nombrePrevio = larga.dispositivos.filter(function (d) { return d.id === id; })[0].nombre;
+        larga.dispositivos.filter(function (d) { return d.id === id; })[0].nombre = "Servidor de archivos de la administración central, planta baja, sector de depósito y archivo histórico";
+        UI.cargarTopologia(clonar(larga));
+        document.querySelector(".simtools button[data-h=ajustar]").click();
+        if (window.innerWidth >= 1400 && !UI.mostrarFicha(id)) { prob.push("con un nombre muy largo no muestra la ficha"); }
+        larga.dispositivos.filter(function (d) { return d.id === id; })[0].nombre = nombrePrevio;
+        UI.cargarTopologia(clonar(larga));
+        document.querySelector(".simtools button[data-h=ajustar]").click();
+        // Esc con la ficha a la vista la cierra y deja el foco donde estaba.
+        var conFoco = nodo(id);
+        tecla("Tab");
+        conFoco.focus();
+        // Sin el foco de la ventana, el navegador mueve el foco sin avisar.
+        if (!visible(ficha())) { evento(conFoco, "focus"); }
+        evento(conFoco, "keydown", { key: "Escape" });
+        if (visible(ficha()) || !conFoco.isConnected || document.activeElement !== conFoco) { prob.push("Esc sobre la ficha le saca el foco al equipo"); }
+        conFoco.blur();
+        // Un equipo que quedó fuera de la vista no la muestra.
+        var enPantalla = UI.vista();
+        UI.vista({ x: -20000, y: enPantalla.y, k: enPantalla.k });
+        if (UI.mostrarFicha(id)) { prob.push("muestra la ficha de un equipo fuera de la vista"); }
+        UI.vista(enPantalla);
+        // Cableando, moviendo una punta o con una herramienta de falla, queda el cartel corto.
+        function sinFicha(que) {
+          fuera();
+          evento(nodo(id), "pointerenter");
+          if (UI.fichaPendiente() || UI.mostrarFicha(id)) { prob.push(que + " aparece la ficha"); }
+          evento(nodo(id), "pointerleave");
+        }
+        UI.seleccionar(null);
+        var libre = Array.prototype.filter.call(document.querySelectorAll("svg.lienzo rect.puerto"), function (p) { return /, libre/.test(p.getAttribute("aria-label")); })[0];
+        if (!libre) { prob.push("no hay un puerto libre para cablear"); }
+        else {
+          libre.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+          sinFicha("cableando,");
+          tecla("Escape");
+        }
+        UI.seleccionarEnlace(UI.topologiaActual().enlaces[0].id);
+        var asa = document.querySelector("svg.lienzo .asa");
+        if (!asa) { prob.push("no hay asa para mover un cable"); }
+        else {
+          asa.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+          sinFicha("moviendo una punta");
+          tecla("Escape");
+        }
+        var falla = document.querySelector(".simpaleta .filafallas button");
+        if (!falla) { prob.push("no hay herramientas de falla"); }
+        else {
+          falla.click();
+          sinFicha("con la herramienta de falla");
+          tecla("Escape");
+        }
+        fuera();
+      }
+      var detalle = notas.join("; ") + ".";
+      if (prob.length === 0) { return fila(54, nombre, true, "Contenido de PC, switch, switch de 48, splitter, bridge, AP y cable cortado; " + detalle); }
+      return fila(54, nombre, false, "Falla: " + prob.join("; ") + " (" + detalle + ")");
+    } catch (e) {
+      return fila(54, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { UI.ocultarFicha(); if (selC) { selC.value = antesC; selC.dispatchEvent(new Event("change")); } tecla("Escape"); fuera(); } catch (e0) { /* se sigue igual */ }
+      try { if (selD) { elegir(antesD); } } catch (e1) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+      try { UI.vista(vistaPrevia); } catch (e4) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

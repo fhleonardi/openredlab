@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.25.0 — 2026-12-01
+
+- **Ficha del equipo.** Con el puntero quieto sobre un equipo, o al llegar con **Tab**, aparece a su costado una ficha que imita al aparato: una carpeta del color de su tipo con nombre, estado, direcciones, puerta de enlace y DNS, y un frente con las bocas (RJ45, fibra, PON o antena), sus luces y el equipo al que lleva cada una. Con **Redes IP** elegido, cada boca lleva el color de su red. **Esc** o un clic la cierran; en el celular, o si no entra al lado del equipo, queda el cartel de siempre.
+- **Puerto cortado.** Con el cable caído o cortado en vivo, el cartel y la descripción del puerto dicen «cortado» (antes, «ocupado»).
+
 ## 1.24.0 — 2026-12-01
 
 - **Enunciados.** Los 16 ejemplos, los laboratorios y los desafíos traen su consigna: la situación, qué hacer y cómo comprobarlo. Se lee en el panel de la derecha al abrir la red (en el celular, en **Configurar**); con un equipo elegido, **Ver el enunciado** la trae de vuelta.
