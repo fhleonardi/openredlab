@@ -10,6 +10,14 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.22.0 — 2026-12-01
+
+- **El paquete se sigue mejor.** En el ping, Consultar DNS y Conectar viaja con estela y brillo, y lleva un rótulo que dice qué mensaje es: *echo request*, *SYN*, *DNS consulta*…
+- **Leyenda de colores sobre el lienzo** mientras el paquete se mueve.
+- **Destello donde falla**, además de la ✗.
+- **Se anima siempre**, también cuando el sistema pide reducir el movimiento (antes, en esas computadoras no se movía nada y parecía roto). La casilla **Animar**, en la franja de abajo, lo desactiva y se recuerda; las transiciones de la interfaz siguen respetando la preferencia del sistema.
+- Nada se mueve si no se lanza una prueba.
+
 ## 1.21.0 — 2026-12-01
 
 - **El tema oscuro, renovado.** Colores nuevos con más contraste, la paleta, las propiedades y la franja inferior en tarjetas, una grilla de puntos en el lienzo y un brillo en el equipo elegido.

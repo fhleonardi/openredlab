@@ -7706,7 +7706,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.21.0";
+  var VERSION_APP = "1.22.0";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -12736,6 +12736,7 @@ var UI = (function () {
   // Se arranca en oscuro, sin mirar el sistema; si ya se eligió un tema con el botón, en ése.
   var TEMA_INICIAL = "oscuro";
   var CLAVE_TEMA = "simuladorRedes.tema";
+  var CLAVE_ANIMACION = "simuladorRedes.animacion";
 
   var TEMAS = {
     claro: { meta: "#13355e", fondo: "#f7f9fb", esquema: "light" },
@@ -13036,6 +13037,16 @@ var UI = (function () {
     ".intentos caption{text-align:left;color:var(--sim-tenue);padding-bottom:2px;}",
     ".intentos th,.intentos td{border:1px solid var(--sim-borde);padding:2px 8px;text-align:center;font-variant-numeric:tabular-nums;}",
     ".intentos tr.choca td{color:var(--sim-mal);font-weight:700;}",
+    "svg .paquete-anim{filter:drop-shadow(0 0 5px currentColor);}",
+    "svg .estela-anim{stroke-width:5;stroke-linecap:round;fill:none;}",
+    "svg .rotulo-anim rect{fill:var(--sim-panel);stroke-width:1;}",
+    "svg .rotulo-anim text{fill:var(--sim-texto);font-size:11px;font-weight:600;font-family:ui-monospace,Consolas,monospace;}",
+    "svg .destello-falla{fill:none;stroke:var(--sim-mal);stroke-width:3;}",
+    ".siminf label.animar{margin-right:10px;white-space:nowrap;}",
+    ".leyenda-anim{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 12px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:5px 10px;font-size:12px;}",
+    ".leyenda-anim[hidden]{display:none;}",
+    ".leyenda-anim span{display:inline-flex;align-items:center;gap:5px;}",
+    ".leyenda-anim i{width:9px;height:9px;border-radius:50%;display:inline-block;}",
     ".ctl-anim{display:inline-flex;align-items:center;gap:6px;font-style:normal;flex-wrap:wrap;}",
     ".ctl-anim select,.ctl-anim button{font-size:12px;padding:2px 6px;}",
     ".ctl-anim .ley{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--sim-tenue);}",
@@ -13427,12 +13438,30 @@ var UI = (function () {
     if (nombre) { input.name = nombre; }
   }
 
-  function movimientoReducido() {
-    try {
-      return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    } catch (e) {
-      return false;
-    }
+  /* Las animaciones de la red (el paquete, el DORA, las colisiones) son parte de la explicación: van
+   * siempre, aunque el sistema pida reducir el movimiento, salvo que se desmarque «Animar». Las
+   * transiciones de la interfaz sí respetan la preferencia del sistema (regla CSS). */
+  function sinAnimacion() { return S.animacion === false; }
+
+  function activarAnimacion(valor) {
+    S.animacion = valor;
+    guardarPreferencia(CLAVE_ANIMACION, valor ? "si" : "no");
+    // Al apagarla se corta lo que se esté moviendo; al prenderla, la próxima prueba ya anima.
+    if (!valor) { S.animToken++; limpiarAnim(); }
+    registrar("animacion", valor ? "Animación activada." : "Animación desactivada.");
+    renderInferior();
+  }
+
+  function interruptorAnimacion() {
+    var chk = document.createElement("input");
+    chk.type = "checkbox"; chk.checked = !sinAnimacion();
+    chk.setAttribute("data-foco", "animar");
+    chk.addEventListener("change", function () { activarAnimacion(chk.checked); });
+    var lab = el("label", "enlinea animar");
+    lab.appendChild(chk);
+    lab.appendChild(document.createTextNode(" Animar"));
+    lab.title = "Muestra en el lienzo el recorrido en movimiento. Desmarcada, queda sólo el punto final. Se recuerda en este navegador.";
+    return lab;
   }
 
   function anunciar(texto) {
@@ -13527,6 +13556,7 @@ var UI = (function () {
     bTema.addEventListener("click", alternarTema);
     S.botonTema = bTema;
     aplicarTema(S.tema || leerPreferencia(CLAVE_TEMA, [TEMA_INICIAL, "claro"]));
+    S.animacion = leerPreferencia(CLAVE_ANIMACION, ["si", "no"]) === "si";
     var bPres = boton("Presentación (F)");
     bPres.setAttribute("aria-pressed", "false");
     bPres.addEventListener("click", alternarPresentacion);
@@ -13703,6 +13733,10 @@ var UI = (function () {
     S.leyendaRedes = el("div", "leyenda-redes");
     S.leyendaRedes.hidden = true;
     leyendas.appendChild(S.leyendaRedes);
+    S.leyendaAnim = el("div", "leyenda-anim");
+    S.leyendaAnim.hidden = true;
+    S.leyendaAnim.setAttribute("aria-hidden", "true");
+    leyendas.appendChild(S.leyendaAnim);
     leyendas.appendChild(el("div", "leyenda-lienzo",
       "<div><svg width='26' height='8' aria-hidden='true'><line x1='1' y1='4' x2='25' y2='4' style='stroke:var(--sim-ok)' stroke-width='3'/></svg> cobre</div>" +
       "<div><svg width='26' height='10' aria-hidden='true'><line x1='1' y1='5' x2='25' y2='5' style='stroke:var(--sim-ok)' stroke-width='7' opacity='.3'/><line x1='1' y1='5' x2='25' y2='5' style='stroke:var(--sim-ok)' stroke-width='4'/></svg> fibra</div>" +
@@ -17077,6 +17111,7 @@ var UI = (function () {
     selV.innerHTML = "<option value='lenta'>lenta</option><option value='normal'>normal</option><option value='rapida'>rápida</option>";
     selV.value = S.velocidad;
     selV.addEventListener("change", function () { S.velocidad = selV.value; });
+    barra.appendChild(interruptorAnimacion());
     barra.appendChild(etiqueta("Velocidad", selV));
     barra.appendChild(selV);
     var colapsado = S.inf.classList.contains("colapsado");
@@ -18143,7 +18178,7 @@ var UI = (function () {
   function animarColision(res) {
     tomarLienzo(res);
     if (!res || !res.eventos || !res.eventos.length) { return; }
-    if (movimientoReducido()) {
+    if (sinAnimacion()) {
       // Sin animación: queda a la vista la primera colisión (o el envío, si no la hay).
       var i = 0;
       res.eventos.some(function (e, k) { if (e.tipo === "colision") { i = k; return true; } return false; });
@@ -18159,7 +18194,7 @@ var UI = (function () {
     if (!res || i < 0 || i >= res.eventos.length) { return; }
     tomarLienzo(res);
     colAnim.i = i;
-    if (movimientoReducido()) { dibujarFaseColision(i, res.eventos[i].tipo === "duplex" ? 0.5 : 1); return; }
+    if (sinAnimacion()) { dibujarFaseColision(i, res.eventos[i].tipo === "duplex" ? 0.5 : 1); return; }
     dibujarFaseColision(i, 0);
     arrancarColision();
     avisarEstadoColision();
@@ -18513,11 +18548,11 @@ var UI = (function () {
     });
     caja.appendChild(lista);
     var pie = el("div", "pie");
-    if (esColision && res.eventos.length && !movimientoReducido()) { pie.appendChild(controlesColision(res)); }
+    if (esColision && res.eventos.length && !sinAnimacion()) { pie.appendChild(controlesColision(res)); }
     if (!res.exito && fallo >= 0 && !S.verTodos && !enTramas) {
       pie.appendChild(el("span", "", "los pasos siguientes no se llegaron a verificar"));
     }
-    if (tramas.length && !movimientoReducido()) { pie.appendChild(controlesAnimacion(animador, "pausa", leyendaTramas(tramas))); }
+    if (tramas.length && !sinAnimacion()) { pie.appendChild(controlesAnimacion(animador, "pausa", leyendaTramas(tramas))); }
     if (tramas.length) {
       var bTramas = boton(enTramas ? "Ver los pasos" : "Cómo viaja el paquete (" + tramas.length + (tramas.length === 1 ? " trama)" : " tramas)"));
       bTramas.setAttribute("data-foco", "tramas");
@@ -19531,7 +19566,7 @@ var UI = (function () {
           if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); irAMensajeDhcp(u.res, k); }
         });
       });
-      if (!movimientoReducido() && filasDora.length) { out.insertBefore(controlesDhcp(u.res), out.firstChild); }
+      if (!sinAnimacion() && filasDora.length) { out.insertBefore(controlesDhcp(u.res), out.firstChild); }
       marcarMensajeDhcp(dhcpAnim.res === u.res ? dhcpAnim.dibujado : -1);
     }
     b.addEventListener("click", function () {
@@ -19763,9 +19798,10 @@ var UI = (function () {
     var puntos0 = puntosPing(resultado);
     if (!puntos0) { return; }
     var estado = pingRespaldo = { res: resultado, terminado: false, nodos: [] };
-    if (puntos0.length < 2 || movimientoReducido()) {
+    if (puntos0.length < 2 || sinAnimacion()) {
       estado.terminado = true;
       dibujarFinPing(resultado);
+      if (!resultado.exito) { destellar({ x: puntos0[puntos0.length - 1].x, y: puntos0[puntos0.length - 1].y - 30 }); }
       return;
     }
     var marca = nodoPing("circle", { r: 7, fill: resultado.exito ? "var(--sim-ok)" : "var(--sim-mal)", stroke: "var(--sim-fondo)", "stroke-width": 2,
@@ -19785,6 +19821,7 @@ var UI = (function () {
         if (tramo >= puntos.length - 1) {
           estado.terminado = true;
           dibujarFinPing(resultado);
+          if (!resultado.exito) { destellar({ x: puntos[puntos.length - 1].x, y: puntos[puntos.length - 1].y - 30 }); }
           return;
         }
         avance = 0;
@@ -19986,7 +20023,7 @@ var UI = (function () {
     dhcpAnim.dibujado = -1;
     marcarMensajeDhcp(-1);
     if (!msgs.length) { return; }
-    if (movimientoReducido()) {
+    if (sinAnimacion()) {
       // Sin animación: queda dibujado el último mensaje con su recorrido.
       dhcpAnim.i = msgs.length - 1;
       dibujarMensajeDhcp(dhcpAnim.i);
@@ -20008,8 +20045,8 @@ var UI = (function () {
     dhcpAnim.i = k;
     dhcpAnim.tMsg = 0;
     dibujarMensajeDhcp(k);
-    // Con movimiento reducido sólo se muestra el cuadro de ese mensaje.
-    if (!movimientoReducido()) {
+    // Sin animación sólo se muestra el cuadro de ese mensaje.
+    if (!sinAnimacion()) {
       dhcpAnim.pausado = false;
       if (!dhcpAnim.activo) { arrancarDhcp(); }
       avisarEstadoDhcp();
@@ -20072,6 +20109,46 @@ var UI = (function () {
       if (!vistos[k]) { vistos[k] = true; orden.push(k); }
     });
     return orden;
+  }
+
+  // Lo que dice la etiqueta del paquete: qué mensaje es, en pocas letras.
+  function rotuloTrama(t) {
+    var mensaje = String(t.mensaje || ""), vuelta = t.sentido === "vuelta";
+    if (t.protocolo === "ICMP") { return mensaje.replace(/^ICMP /, "").slice(0, 24) || "ICMP"; }
+    if (t.protocolo === "TCP" && t.flags) { return String(t.flags); }
+    if (t.protocolo === "DNS") {
+      if (/no existe/i.test(mensaje)) { return "DNS no existe"; }
+      if (/sin datos/i.test(mensaje)) { return "DNS sin datos"; }
+      return /consulta/i.test(mensaje) ? "DNS consulta" : "DNS respuesta";
+    }
+    return (t.protocolo || "datos") + (vuelta ? " respuesta" : " pedido");
+  }
+
+  function mostrarLeyendaAnim(claves) {
+    var caja = S.leyendaAnim;
+    if (!caja) { return; }
+    caja.hidden = !claves || !claves.length;
+    caja.innerHTML = (claves || []).map(function (k) {
+      return "<span><i style='background:" + ROTULO_TRAMA[k][0] + "'></i>" + ROTULO_TRAMA[k][1] + "</span>";
+    }).join("");
+    ajustarAltoLeyendas();
+  }
+
+  // Un anillo que se abre donde la prueba falló. Sin animación alcanza con la ✗.
+  function destellar(p) {
+    if (sinAnimacion() || !S.capaAnim) { return; }
+    var anillo = nodoAnim("circle", { cx: p.x, cy: p.y, r: 8, "class": "destello-falla" });
+    var t0 = null;
+    function cuadro(t) {
+      if (anillo.parentNode !== S.capaAnim) { return; }
+      if (t0 === null) { t0 = t; }
+      var k = (t - t0) / 900;
+      if (k >= 1) { S.capaAnim.removeChild(anillo); return; }
+      anillo.setAttribute("r", 8 + 30 * k);
+      anillo.setAttribute("opacity", 1 - k);
+      requestAnimationFrame(cuadro);
+    }
+    requestAnimationFrame(cuadro);
   }
 
   function AnimadorPaquetes() {
@@ -20185,7 +20262,7 @@ var UI = (function () {
       });
       if (puntos.length < 2) { return; }
       var dur = seg * (puntos.length - 1);
-      var item = { idx: idx, color: ROTULO_TRAMA[clave][0], negativa: clave === "rechazo", ids: ids, puntos: puntos, tiempoInicio: t, tiempoFin: t + dur };
+      var item = { idx: idx, color: ROTULO_TRAMA[clave][0], negativa: clave === "rechazo", rotulo: rotuloTrama(tr), ids: ids, puntos: puntos, tiempoInicio: t, tiempoFin: t + dur };
       var bajada = copiasDeBajada(ids);
       if (bajada) { item.desdeCopias = bajada.desde; item.hastaCopias = bajada.hasta; item.copias = bajada.copias; }
       self.timeline.push(item);
@@ -20213,8 +20290,72 @@ var UI = (function () {
     var a = item.puntos[i], b = item.puntos[i + 1];
     this.dibujarCopias(item, avance);
     pintarSvg(this.marca, "fill", item.color);
-    this.marca.setAttribute("cx", a.x + (b.x - a.x) * f);
-    this.marca.setAttribute("cy", a.y + (b.y - a.y) * f - 30);
+    this.marca.style.color = item.color;
+    var x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f - 30;
+    this.marca.setAttribute("cx", x);
+    this.marca.setAttribute("cy", y);
+    if (!this.activo || sinAnimacion()) { this.quitarAdornos(); return; }
+    // La estela no dobla en las esquinas: arranca, como mucho, en el equipo del que sale este tramo.
+    var cola = Math.max(0, f - 0.35);
+    this.dibujarEstela(item.color, { x: a.x + (b.x - a.x) * cola, y: a.y + (b.y - a.y) * cola - 30 }, { x: x, y: y });
+    this.dibujarRotulo(item, x, y);
+    // El paquete queda encima de su estela.
+    S.capaAnim.appendChild(this.marca);
+  };
+
+  AnimadorPaquetes.prototype.dibujarEstela = function (color, de, a) {
+    if (!this.estela || this.estela.parentNode !== S.capaAnim) {
+      this.degrade = nodoAnim("linearGradient", { id: "sim-estela", gradientUnits: "userSpaceOnUse" });
+      [0, 1].forEach(function (i) {
+        var parada = document.createElementNS("http://www.w3.org/2000/svg", "stop");
+        parada.setAttribute("offset", i); parada.setAttribute("stop-opacity", i ? 0.85 : 0);
+        this.degrade.appendChild(parada);
+      }, this);
+      this.estela = nodoAnim("line", { "class": "estela-anim", stroke: "url(#sim-estela)" });
+    }
+    Array.prototype.forEach.call(this.degrade.childNodes, function (parada) { parada.style.stopColor = color; });
+    [this.degrade, this.estela].forEach(function (n) {
+      n.setAttribute("x1", de.x); n.setAttribute("y1", de.y); n.setAttribute("x2", a.x); n.setAttribute("y2", a.y);
+    });
+  };
+
+  AnimadorPaquetes.prototype.dibujarRotulo = function (item, x, y) {
+    if (!this.rotulo || this.rotulo.parentNode !== S.capaAnim) {
+      this.rotulo = nodoAnim("g", { "class": "rotulo-anim" });
+      var fondo = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      var texto = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      texto.setAttribute("text-anchor", "middle");
+      this.rotulo.appendChild(fondo); this.rotulo.appendChild(texto);
+      this.rotulo.textoDe = null;
+    }
+    var caja = this.rotulo.firstChild, letras = this.rotulo.lastChild;
+    if (this.rotulo.textoDe !== item) {
+      this.rotulo.textoDe = item;
+      letras.textContent = item.rotulo;
+      var ancho = Math.ceil(letras.getComputedTextLength()) + 14;
+      pintarSvg(caja, "stroke", item.color);
+      caja.setAttribute("x", -ancho / 2); caja.setAttribute("y", -13); caja.setAttribute("width", ancho);
+      caja.setAttribute("height", 18); caja.setAttribute("rx", 6);
+    }
+    this.rotulo.setAttribute("transform", "translate(" + x + " " + (y - 19) + ")");
+  };
+
+  AnimadorPaquetes.prototype.quitarAdornos = function () {
+    [this.estela, this.degrade, this.rotulo].forEach(function (n) { if (n && n.parentNode) { n.parentNode.removeChild(n); } });
+    this.estela = this.degrade = this.rotulo = null;
+  };
+
+  // El paquete llegó al final del recorrido (o a donde se cortó).
+  AnimadorPaquetes.prototype.terminar = function () {
+    this.activo = false;
+    this.pausado = false;
+    if (this.timeline.length) {
+      this.idxActual = this.timeline.length - 1;
+      this.dibujarEn(this.idxActual, 1);
+    }
+    mostrarLeyendaAnim(null);
+    var donde = this.marcarFalla();
+    if (donde) { destellar(donde); }
   };
 
   // Devuelve true si tomó a su cargo la animación del ping. Con `opciones.falla`
@@ -20229,7 +20370,7 @@ var UI = (function () {
     this.tActual = 0;
     this.idxActual = 0;
     this.avisado = -1;
-    if (movimientoReducido()) {
+    if (sinAnimacion()) {
       this.idxActual = this.timeline.length - 1;
       this.dibujarEn(this.idxActual, 1);
       this.marcarFalla();
@@ -20245,6 +20386,7 @@ var UI = (function () {
     var self = this;
     var miToken = ++this.miToken;
     this.activo = true;
+    mostrarLeyendaAnim(leyendaTramas(this.tramas));
     var total = this.timeline[this.timeline.length - 1].tiempoFin;
     var ultimo = null;
     function cuadro(t) {
@@ -20264,8 +20406,7 @@ var UI = (function () {
         self.dibujarEn(idx, (tt - it.tiempoInicio) / (it.tiempoFin - it.tiempoInicio));
         self.avisar(idx);
         if (self.tActual >= total) {
-          self.activo = false;
-          self.marcarFalla();
+          self.terminar();
           return;
         }
       } catch (e) {
@@ -20292,7 +20433,7 @@ var UI = (function () {
     this.timeline.forEach(function (it) { if (it.negativa) { neg = it; } });
     var d = neg ? neg.puntos[0] : ult.puntos[ult.puntos.length - 1];
     var svgNS = "http://www.w3.org/2000/svg";
-    if (this.marca) { pintarSvg(this.marca, "fill", "var(--sim-mal)"); }
+    if (this.marca) { pintarSvg(this.marca, "fill", "var(--sim-mal)"); this.marca.style.color = "var(--sim-mal)"; }
     this.quitarCruz();
     var cruz = document.createElementNS(svgNS, "text");
     cruz.setAttribute("x", d.x + 10); cruz.setAttribute("y", d.y - 24);
@@ -20300,6 +20441,7 @@ var UI = (function () {
     cruz.textContent = "\u2717";
     S.capaAnim.appendChild(cruz);
     this.cruz = cruz;
+    return { x: d.x, y: d.y - 30 };
   };
 
   // Se movió algún equipo: los recorridos toman las posiciones nuevas. Si la animación
@@ -20348,8 +20490,8 @@ var UI = (function () {
       this.tActual = this.timeline[pos].tiempoInicio;
       this.dibujarEn(pos, 0);
       this.avisar(pos);
-      // Con movimiento reducido sólo se muestra el cuadro de esa trama.
-      if (!this.activo && !movimientoReducido()) {
+      // Sin animación sólo se muestra el cuadro de esa trama.
+      if (!this.activo && !sinAnimacion()) {
         this.pausado = false;
         this.arrancar();
       }
@@ -20373,6 +20515,8 @@ var UI = (function () {
     this.pausado = false;
     if (this.marca && this.marca.parentNode) { this.marca.parentNode.removeChild(this.marca); }
     this.marca = null;
+    this.quitarAdornos();
+    mostrarLeyendaAnim(null);
     this.quitarCopias();
     this.quitarCruz();
     this.timeline = [];
@@ -21147,6 +21291,7 @@ var UI = (function () {
     seleccionar: seleccionar,
     seleccionarEnlace: seleccionarEnlace,
     animarPing: animarPing,
+    animadorPaquetes: function () { return animador; },
     animarDhcp: animarDhcp,
     // Suma tramas a la captura activa, como cualquier ping o conexión; lo usa el Autotest.
     capturarTramas: capturarTramas,
@@ -24286,7 +24431,87 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50];
+  // El paquete de una prueba: estela, rótulo, leyenda sobre el lienzo y destello donde falla.
+  function crit51() {
+    var nombre = "El paquete de una prueba lleva estela y rótulo, la leyenda de colores se ve sobre el lienzo, la falla se marca con un destello y «Animar» lo desactiva";
+    var previo = modoActualDom();
+    var a = null;
+    // La animación no depende de la preferencia del sistema: se prueba pidiendo reducir el movimiento.
+    var mediaOriginal = window.matchMedia;
+    var CLAVE = "simuladorRedes.animacion", guardada = null, conAlmacen = true;
+    try { guardada = localStorage.getItem(CLAVE); } catch (eA) { conAlmacen = false; }
+    function casilla() { return document.querySelector(".siminf input[data-foco='animar']"); }
+    function marcar(valor) { var c = casilla(); if (c && c.checked !== valor) { c.click(); } }
+    try {
+      window.matchMedia = function (consulta) {
+        return /prefers-reduced-motion/.test(consulta) ? { matches: true, addEventListener: function () {} } : mediaOriginal.call(window, consulta);
+      };
+      var prob = [];
+      UI.setModo("topologia");
+      var topo = clonar(ejemploPorId("oficina-dns").topologia);
+      UI.cargarTopologia(topo);
+      if (typeof UI.animadorPaquetes !== "function") { return fila(51, nombre, false, "Falla: no está el animador."); }
+      a = UI.animadorPaquetes();
+      a.detener();
+      function q(s) { return document.querySelector("svg.lienzo " + s); }
+      function todos(s) { return document.querySelectorAll("svg.lienzo " + s).length; }
+      var leyenda = document.querySelector(".leyenda-anim");
+      function seVe() { return !!leyenda && !leyenda.hidden; }
+      if (todos(".paquete-anim, .estela-anim, .rotulo-anim, .destello-falla") || seVe()) { prob.push("hay animación sin haber lanzado una prueba"); }
+      document.getElementById("sim-tab-inf-simulacion").click();
+      if (!casilla()) { return fila(51, nombre, false, "Falla: no está la casilla «Animar»."); }
+      var estabaMarcada = casilla().checked;
+      if (guardada === null && !estabaMarcada) { prob.push("sin haber elegido nada, «Animar» arranca desmarcada"); }
+      marcar(true);
+      var res = Motor.ping(Motor.crearEstado(topo), "pc1", "192.168.10.53");
+      if (!a.animar(res.tramas)) { return fila(51, nombre, false, "Falla: el ping no se anima."); }
+      a.dibujarEn(0, 0.6);
+      var rotulo = q(".rotulo-anim text");
+      if (!rotulo || rotulo.textContent !== "echo request") { prob.push("el rótulo del primer paquete es «" + (rotulo ? rotulo.textContent : "ninguno") + "»"); }
+      var estela = q("line.estela-anim");
+      if (!estela || (estela.getAttribute("x1") === estela.getAttribute("x2") && estela.getAttribute("y1") === estela.getAttribute("y2"))) { prob.push("el paquete en movimiento no tiene estela"); }
+      if (!seVe() || !/pedido/.test(leyenda.textContent) || !/respuesta/.test(leyenda.textContent)) { prob.push("la leyenda del lienzo no muestra pedido y respuesta"); }
+      a.terminar();
+      if (todos(".estela-anim, .rotulo-anim") || seVe()) { prob.push("al terminar quedan la estela, el rótulo o la leyenda"); }
+      if (todos(".destello-falla")) { prob.push("un ping que llega tiene destello de falla"); }
+      var tcp = Motor.conectar(Motor.crearEstado(topo), "pc1", "192.168.10.53", "tcp", 22);
+      a.animar(tcp.tramas, { falla: true });
+      a.dibujarEn(0, 0.5);
+      if (!q(".rotulo-anim text") || q(".rotulo-anim text").textContent !== "SYN") { prob.push("una conexión TCP no rotula el SYN"); }
+      a.terminar();
+      if (!todos(".destello-falla")) { prob.push("la falla no se marca con un destello"); }
+      a.detener();
+      if (todos(".paquete-anim, .estela-anim, .rotulo-anim") || seVe()) { prob.push("al detener quedan restos"); }
+      var imagen = UI.imagenSvg() || "";
+      if (/estela|destello/.test(imagen)) { prob.push("la animación pasa a la imagen exportada"); }
+      // Desactivada: la elección se guarda y queda sólo el punto final.
+      marcar(false);
+      if (conAlmacen && localStorage.getItem(CLAVE) !== "no") { prob.push("desactivar la animación no queda guardado"); }
+      a.animar(tcp.tramas, { falla: true });
+      if (todos(".estela-anim, .rotulo-anim, .destello-falla") || seVe()) { prob.push("con «Animar» desmarcada igual se anima"); }
+      if (!todos(".paquete-anim")) { prob.push("con «Animar» desmarcada no queda el punto final"); }
+      marcar(true);
+      if (conAlmacen && localStorage.getItem(CLAVE) !== "si") { prob.push("volver a activarla no queda guardado"); }
+      a.animar(res.tramas);
+      a.dibujarEn(0, 0.5);
+      if (!q("line.estela-anim")) { prob.push("al volver a marcar «Animar» no se anima"); }
+      marcar(estabaMarcada);
+      if (prob.length === 0) { return fila(51, nombre, true, "Rótulos «echo request» y «SYN», estela, leyenda y destello, también si el sistema pide reducir movimiento; «Animar» lo desactiva y se recuerda."); }
+      return fila(51, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(51, nombre, false, "Excepción: " + e.message);
+    } finally {
+      window.matchMedia = mediaOriginal;
+      try { if (a) { a.detener(); } } catch (e0) { /* se sigue igual */ }
+      try {
+        if (conAlmacen) { if (guardada === null) { localStorage.removeItem(CLAVE); } else { localStorage.setItem(CLAVE, guardada); } }
+      } catch (e3) { /* sin almacenamiento */ }
+      try { UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

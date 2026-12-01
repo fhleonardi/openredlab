@@ -3121,7 +3121,87 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50];
+  // El paquete de una prueba: estela, rótulo, leyenda sobre el lienzo y destello donde falla.
+  function crit51() {
+    var nombre = "El paquete de una prueba lleva estela y rótulo, la leyenda de colores se ve sobre el lienzo, la falla se marca con un destello y «Animar» lo desactiva";
+    var previo = modoActualDom();
+    var a = null;
+    // La animación no depende de la preferencia del sistema: se prueba pidiendo reducir el movimiento.
+    var mediaOriginal = window.matchMedia;
+    var CLAVE = "simuladorRedes.animacion", guardada = null, conAlmacen = true;
+    try { guardada = localStorage.getItem(CLAVE); } catch (eA) { conAlmacen = false; }
+    function casilla() { return document.querySelector(".siminf input[data-foco='animar']"); }
+    function marcar(valor) { var c = casilla(); if (c && c.checked !== valor) { c.click(); } }
+    try {
+      window.matchMedia = function (consulta) {
+        return /prefers-reduced-motion/.test(consulta) ? { matches: true, addEventListener: function () {} } : mediaOriginal.call(window, consulta);
+      };
+      var prob = [];
+      UI.setModo("topologia");
+      var topo = clonar(ejemploPorId("oficina-dns").topologia);
+      UI.cargarTopologia(topo);
+      if (typeof UI.animadorPaquetes !== "function") { return fila(51, nombre, false, "Falla: no está el animador."); }
+      a = UI.animadorPaquetes();
+      a.detener();
+      function q(s) { return document.querySelector("svg.lienzo " + s); }
+      function todos(s) { return document.querySelectorAll("svg.lienzo " + s).length; }
+      var leyenda = document.querySelector(".leyenda-anim");
+      function seVe() { return !!leyenda && !leyenda.hidden; }
+      if (todos(".paquete-anim, .estela-anim, .rotulo-anim, .destello-falla") || seVe()) { prob.push("hay animación sin haber lanzado una prueba"); }
+      document.getElementById("sim-tab-inf-simulacion").click();
+      if (!casilla()) { return fila(51, nombre, false, "Falla: no está la casilla «Animar»."); }
+      var estabaMarcada = casilla().checked;
+      if (guardada === null && !estabaMarcada) { prob.push("sin haber elegido nada, «Animar» arranca desmarcada"); }
+      marcar(true);
+      var res = Motor.ping(Motor.crearEstado(topo), "pc1", "192.168.10.53");
+      if (!a.animar(res.tramas)) { return fila(51, nombre, false, "Falla: el ping no se anima."); }
+      a.dibujarEn(0, 0.6);
+      var rotulo = q(".rotulo-anim text");
+      if (!rotulo || rotulo.textContent !== "echo request") { prob.push("el rótulo del primer paquete es «" + (rotulo ? rotulo.textContent : "ninguno") + "»"); }
+      var estela = q("line.estela-anim");
+      if (!estela || (estela.getAttribute("x1") === estela.getAttribute("x2") && estela.getAttribute("y1") === estela.getAttribute("y2"))) { prob.push("el paquete en movimiento no tiene estela"); }
+      if (!seVe() || !/pedido/.test(leyenda.textContent) || !/respuesta/.test(leyenda.textContent)) { prob.push("la leyenda del lienzo no muestra pedido y respuesta"); }
+      a.terminar();
+      if (todos(".estela-anim, .rotulo-anim") || seVe()) { prob.push("al terminar quedan la estela, el rótulo o la leyenda"); }
+      if (todos(".destello-falla")) { prob.push("un ping que llega tiene destello de falla"); }
+      var tcp = Motor.conectar(Motor.crearEstado(topo), "pc1", "192.168.10.53", "tcp", 22);
+      a.animar(tcp.tramas, { falla: true });
+      a.dibujarEn(0, 0.5);
+      if (!q(".rotulo-anim text") || q(".rotulo-anim text").textContent !== "SYN") { prob.push("una conexión TCP no rotula el SYN"); }
+      a.terminar();
+      if (!todos(".destello-falla")) { prob.push("la falla no se marca con un destello"); }
+      a.detener();
+      if (todos(".paquete-anim, .estela-anim, .rotulo-anim") || seVe()) { prob.push("al detener quedan restos"); }
+      var imagen = UI.imagenSvg() || "";
+      if (/estela|destello/.test(imagen)) { prob.push("la animación pasa a la imagen exportada"); }
+      // Desactivada: la elección se guarda y queda sólo el punto final.
+      marcar(false);
+      if (conAlmacen && localStorage.getItem(CLAVE) !== "no") { prob.push("desactivar la animación no queda guardado"); }
+      a.animar(tcp.tramas, { falla: true });
+      if (todos(".estela-anim, .rotulo-anim, .destello-falla") || seVe()) { prob.push("con «Animar» desmarcada igual se anima"); }
+      if (!todos(".paquete-anim")) { prob.push("con «Animar» desmarcada no queda el punto final"); }
+      marcar(true);
+      if (conAlmacen && localStorage.getItem(CLAVE) !== "si") { prob.push("volver a activarla no queda guardado"); }
+      a.animar(res.tramas);
+      a.dibujarEn(0, 0.5);
+      if (!q("line.estela-anim")) { prob.push("al volver a marcar «Animar» no se anima"); }
+      marcar(estabaMarcada);
+      if (prob.length === 0) { return fila(51, nombre, true, "Rótulos «echo request» y «SYN», estela, leyenda y destello, también si el sistema pide reducir movimiento; «Animar» lo desactiva y se recuerda."); }
+      return fila(51, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(51, nombre, false, "Excepción: " + e.message);
+    } finally {
+      window.matchMedia = mediaOriginal;
+      try { if (a) { a.detener(); } } catch (e0) { /* se sigue igual */ }
+      try {
+        if (conAlmacen) { if (guardada === null) { localStorage.removeItem(CLAVE); } else { localStorage.setItem(CLAVE, guardada); } }
+      } catch (e3) { /* sin almacenamiento */ }
+      try { UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

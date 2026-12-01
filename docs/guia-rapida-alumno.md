@@ -146,7 +146,7 @@ Los switches y puntos de acceso aparecen como «pasa por… sin cambiar la trama
 
 ### El paquete en movimiento
 
-Cuando hacés un ping, una consulta DNS o una conexión, un punto recorre la topología siguiendo esas mismas tramas: **azul** es el pedido y **verde** es la respuesta que vuelve. Pasa por los switches y los routers del camino, igual que en la lista. Debajo de los botones hay una leyenda con los colores de esa operación.
+Cuando hacés un ping, una consulta DNS o una conexión, un punto recorre la topología siguiendo esas mismas tramas: **azul** es el pedido y **verde** es la respuesta que vuelve. Pasa por los switches y los routers del camino, igual que en la lista. Mientras se mueve lleva una etiqueta con el mensaje (por ejemplo *echo request* o *SYN*) y sobre el lienzo aparece la leyenda con los colores de esa operación, que también está debajo de los botones. Donde la prueba falla se abre un destello rojo.
 
 - **DNS:** ves el pedido a tu servidor DNS y, si el nombre es de internet, las consultas del servidor a la raíz, al servidor del TLD y al autoritativo, cada una con su respuesta.
 - **Conectar (TCP):** la **apertura** (SYN, SYN-ACK y ACK) va en **violeta**; después los datos (pedido azul, respuesta verde); y el **cierre** (FIN) va en **naranja**. UDP sólo tiene pedido y respuesta.
@@ -162,7 +162,7 @@ En la pestaña **DHCP**, el DORA (Discover, Offer, Request, Ack) se anima mensaj
 
 En *Cómo viaja el paquete*, hacé clic en una línea (o Enter con el teclado) y el punto salta a ese tramo; la línea que se está mostrando queda resaltada.
 
-Si la operación **no llega**, el punto avanza hasta donde pudo, se pone **rojo** y marca con una ✗ el último equipo que alcanzó: ahí está el problema. Si tu sistema tiene activada la opción de reducir movimiento, no se anima: se muestra el último punto y no aparecen los botones.
+Si la operación **no llega**, el punto avanza hasta donde pudo, se pone **rojo** y marca con una ✗ el último equipo que alcanzó: ahí está el problema. Si preferís no ver movimiento, desmarcá **Animar** en la franja de abajo: se muestra el último punto, sin botones de animación, y queda recordado.
 
 ## Guía de configuración
 
