@@ -427,6 +427,7 @@ var UI = (function () {
   var TEMA_INICIAL = "oscuro";
   var CLAVE_TEMA = "simuladorRedes.tema";
   var CLAVE_ANIMACION = "simuladorRedes.animacion";
+  var CLAVE_CONTADORES = "simuladorRedes.contadores";
 
   var TEMAS = {
     claro: { meta: "#13355e", fondo: "#f7f9fb", esquema: "light" },
@@ -536,6 +537,13 @@ var UI = (function () {
     ".simtools button{padding:2px 8px;}",
     ".leyendas-der{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100% - 24px);max-height:calc(100% - 64px);pointer-events:none;}",
     ".leyendas-der>*{pointer-events:auto;}",
+    // Abajo a la izquierda, cuántos dominios tiene la red.
+    ".contadores{position:absolute;left:10px;bottom:10px;display:flex;align-items:center;gap:6px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:10px;padding:4px 6px;max-width:calc(100% - 20px);box-sizing:border-box;}",
+    ".contadores[hidden]{display:none;}",
+    ".simraiz .contadores button{padding:2px 8px;font-size:12px;white-space:nowrap;}",
+    ".contadores button[hidden]{display:none;}",
+    ".contadores b{font-size:15px;margin-left:6px;font-variant-numeric:tabular-nums;}",
+    ".simraiz .contadores button[aria-pressed=true]{background:var(--sim-acento);border-color:var(--sim-acento);color:var(--sim-sobreacento);}",
     ".leyenda-redes{background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.4;max-width:340px;min-height:0;overflow:auto;}",
     ".leyenda-redes[hidden]{display:none;}",
     ".leyenda-redes .cab{display:flex;align-items:center;gap:6px;font-weight:600;background:none;border:0;padding:2px 0;color:var(--sim-texto);cursor:pointer;font-size:13px;}",
@@ -735,6 +743,7 @@ var UI = (function () {
     // Lo que se anima va por encima de la red y no le quita los clics.
     "svg .paquete-anim,svg .paquete-copia,svg .estela-anim,svg .rotulo-anim,svg .destello-falla{pointer-events:none;}",
     ".siminf label.animar{margin-right:10px;white-space:nowrap;}",
+    ".siminf .velocidad{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;}",
     ".leyenda-anim{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 12px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:5px 10px;font-size:12px;}",
     ".leyenda-anim[hidden]{display:none;}",
     ".leyenda-anim span{display:inline-flex;align-items:center;gap:5px;}",
@@ -800,6 +809,16 @@ var UI = (function () {
     ".calc h3{margin:0 0 3px;font-size:12.5px;color:var(--sim-acento);}",
     ".calc .bits{margin:4px 0 0;white-space:nowrap;overflow-x:auto;}",
     ".calc .veredicto{margin-top:3px;font-weight:600;}",
+    ".calc .deslizador{float:right;display:flex;align-items:center;gap:8px;margin:0 0 4px 12px;}",
+    ".calc .deslizador[hidden]{display:none;}",
+    // El deslizador comparte renglón con el título; las tarjetas usan todo el ancho.
+    ".calc .tarjetas{clear:right;}",
+    ".calc .deslizador input{width:min(260px,30vw);accent-color:var(--sim-acento);margin:0;}",
+    ".calc .deslizador output{font-family:ui-monospace,Consolas,monospace;font-weight:700;min-width:3.2em;}",
+    ".simraiz .calc .deslizador button{padding:1px 8px;font-size:12px;min-width:7.5em;}",
+    // «Volver» guarda su lugar aunque no se vea: si no, el deslizador se corre mientras se arrastra.
+    ".simraiz .calc .deslizador button[hidden]{display:inline-block;visibility:hidden;}",
+    ".calc .probando{color:var(--sim-aviso);}",
     "svg .nodo,svg .enlace,svg .asa{cursor:pointer;}",
     "svg .asa:focus-visible{outline:3px solid var(--sim-acento);outline-offset:2px;}",
     "svg .puerto{cursor:pointer;stroke:var(--sim-tenue);stroke-width:1;}",
@@ -862,6 +881,10 @@ var UI = (function () {
       ".simacciones{display:flex;}" +
       ".simhoja:not([hidden]){display:flex;}" +
       ".pista:not([hidden]){display:block;}" +
+      ".contadores{bottom:52px;}" +
+      ".calc .deslizador{float:none;margin:0 0 6px;flex-wrap:wrap;}" +
+      ".calc .deslizador .tenue{flex:1 0 100%;}" +
+      ".calc .deslizador input{flex:1;width:auto;}" +
       ".simhoja .simprop{display:block;width:auto;flex:none;border:0;padding:0;overflow:visible;}" +
       ".simhoja .siminf{display:flex;height:auto;min-height:0;flex:none;border:0;padding:0;overflow:visible;}" +
       ".simhoja .siminf .cuerpoinf,.simhoja .siminf .cuerpoinf.sim{overflow:visible;}" +
@@ -1276,6 +1299,7 @@ var UI = (function () {
     S.botonTema = bTema;
     aplicarTema(S.tema || leerPreferencia(CLAVE_TEMA, [TEMA_INICIAL, "claro"]));
     S.animacion = leerPreferencia(CLAVE_ANIMACION, ["si", "no"]) === "si";
+    S.verContadores = leerPreferencia(CLAVE_CONTADORES, ["si", "no"]) === "si";
     var bPres = boton("Presentación (F)");
     bPres.setAttribute("aria-pressed", "false");
     bPres.addEventListener("click", alternarPresentacion);
@@ -1444,6 +1468,7 @@ var UI = (function () {
     S.cuentaDominios = cuentaDom;
     zona.appendChild(tools);
     // Abajo a la derecha se apilan la leyenda de redes IP y la de cables (ésta, sólo al proyectar).
+    zona.appendChild(armarContadores(selDom));
     var leyendas = el("div", "leyendas-der");
     zona.appendChild(leyendas);
     S.leyendas = leyendas;
@@ -1681,7 +1706,8 @@ var UI = (function () {
     maxY += S.presentacion ? 210 : 130;
     var rect = S.svg.getBoundingClientRect();
     var arriba = margenVista();
-    var altoUtil = Math.max(100, rect.height - arriba);
+    var abajo = S.cuadroDominios && !S.cuadroDominios.caja.hidden ? S.cuadroDominios.caja.offsetHeight + 6 : 0;
+    var altoUtil = Math.max(100, rect.height - arriba - abajo);
     var w = Math.max(200, maxX - minX);
     var h = Math.max(200, maxY - minY);
     var k = Math.min(rect.width / w, altoUtil / h, 1.5);
@@ -1689,6 +1715,55 @@ var UI = (function () {
     S.vista.x = rect.width / 2 - ((minX + maxX) / 2) * S.vista.k;
     S.vista.y = arriba + altoUtil / 2 - ((minY + maxY) / 2) * S.vista.k;
     aplicarVista();
+  }
+
+  /* Los dominios de la red, siempre a la vista: sirven para predecir antes de cambiar un equipo. Cada
+   * número pinta sus dominios (el mismo selector de la barra) y la caja se puede plegar, por ejemplo
+   * para preguntar antes de mostrar la respuesta; la elección se recuerda. */
+  function armarContadores(selector) {
+    var caja = el("div", "contadores");
+    caja.setAttribute("role", "group");
+    caja.setAttribute("aria-label", "Dominios de la red");
+    caja.hidden = true;
+    var plegar = boton("", "plegar");
+    plegar.title = "Mostrar u ocultar cuántos dominios tiene la red";
+    caja.appendChild(plegar);
+    var botones = [["colision", "Colisión", "colisión"], ["broadcast", "Broadcast", "broadcast"]].map(function (par) {
+      var b = boton("");
+      b.setAttribute("data-dom", par[0]);
+      b.appendChild(document.createTextNode(par[1]));
+      var numero = el("b", "");
+      b.appendChild(numero);
+      b.title = "Pintar en el lienzo los dominios de " + par[2];
+      b.addEventListener("click", function () {
+        selector.value = S.verDominios === par[0] ? "" : par[0];
+        selector.dispatchEvent(new Event("change"));
+      });
+      caja.appendChild(b);
+      return { tipo: par[0], boton: b, numero: numero };
+    });
+    plegar.addEventListener("click", function () {
+      S.verContadores = !S.verContadores;
+      guardarPreferencia(CLAVE_CONTADORES, S.verContadores ? "si" : "no");
+      actualizarContadores();
+    });
+    S.cuadroDominios = { caja: caja, plegar: plegar, botones: botones };
+    return caja;
+  }
+
+  function actualizarContadores() {
+    var c = S.cuadroDominios;
+    if (!c) { return; }
+    var doms = null;
+    try { doms = S.estado && Motor.dominios ? Motor.dominios(S.estado) : null; } catch (e) { doms = null; }
+    c.caja.hidden = !doms || !(S.topologia.dispositivos || []).length;
+    c.plegar.textContent = "Dominios " + (S.verContadores ? "\u25BE" : "\u25B8");
+    c.plegar.setAttribute("aria-expanded", String(!!S.verContadores));
+    c.botones.forEach(function (x) {
+      x.boton.hidden = !S.verContadores;
+      x.numero.textContent = doms ? String((doms[x.tipo] || []).length) : "";
+      x.boton.setAttribute("aria-pressed", String(S.verDominios === x.tipo));
+    });
   }
 
   function aMundo(ev) {
@@ -2064,6 +2139,7 @@ var UI = (function () {
       if (S.cuentaDominios) { S.cuentaDominios.textContent = redesVista.lista.length + (redesVista.lista.length === 1 ? " red" : " redes"); }
     }
     dibujarLeyendaRedes(redesVista);
+    actualizarContadores();
     if (S.verDominios && S.verDominios !== "redes" && S.estado && Motor.dominios) {
       var doms = [];
       try { doms = Motor.dominios(S.estado)[S.verDominios] || []; } catch (e) { doms = []; }
@@ -4831,8 +4907,11 @@ var UI = (function () {
     selV.value = S.velocidad;
     selV.addEventListener("change", function () { S.velocidad = selV.value; });
     barra.appendChild(interruptorAnimacion());
-    barra.appendChild(etiqueta("Velocidad", selV));
-    barra.appendChild(selV);
+    // La etiqueta y su lista van juntas: en una ventana angosta bajan de renglón las dos.
+    var velocidad = el("span", "velocidad");
+    velocidad.appendChild(etiqueta("Velocidad", selV));
+    velocidad.appendChild(selV);
+    barra.appendChild(velocidad);
     var colapsado = S.inf.classList.contains("colapsado");
     var bCol = boton(S.presentacion ? "Volver a una línea" : (colapsado ? "Expandir" : "Colapsar"));
     bCol.setAttribute("aria-expanded", String(!colapsado));
@@ -7128,8 +7207,35 @@ var UI = (function () {
   function panelCalculo(c) {
     var caja = el("div", "calc");
     c.appendChild(caja);
-    S.cajaCalculo = caja;
+    caja.appendChild(armarDeslizador());
+    var contenido = el("div", "");
+    caja.appendChild(contenido);
+    S.cajaCalculo = contenido;
     refrescarCalculo();
+  }
+
+  // «¿Y si fuera /26?»: probar un prefijo corre la frontera entre red y host sin tocar el equipo.
+  function armarDeslizador() {
+    var caja = el("div", "deslizador");
+    caja.hidden = true;
+    var rango = document.createElement("input");
+    rango.type = "range"; rango.min = "0"; rango.max = "32"; rango.step = "1";
+    rango.setAttribute("aria-label", "Probar otro prefijo");
+    rango.setAttribute("data-foco", "prefijo-prueba");
+    var salida = document.createElement("output");
+    var volver = boton("", "volver");
+    volver.hidden = true;
+    rango.addEventListener("input", function () {
+      var d = S.deslizador;
+      var n = Number(rango.value);
+      S.prefijoPrueba = n === d.real ? null : { clave: d.clave, prefijo: n };
+      refrescarCalculo();
+    });
+    volver.addEventListener("click", function () { S.prefijoPrueba = null; refrescarCalculo(); rango.focus(); });
+    var rotulo = el("span", "tenue", "Probar prefijo");
+    [rotulo, rango, salida, volver].forEach(function (n) { caja.appendChild(n); });
+    S.deslizador = { caja: caja, rango: rango, salida: salida, volver: volver, real: null, clave: null };
+    return caja;
   }
 
   function binarioColoreado(binario, corte) {
@@ -7155,6 +7261,8 @@ var UI = (function () {
   function refrescarCalculo() {
     var caja = S.cajaCalculo;
     if (!caja) { return; }
+    // Sin nada que calcular, no hay prefijo para probar.
+    if (S.deslizador) { S.deslizador.caja.hidden = true; }
     var d = S.seleccionado ? buscarDisp(S.seleccionado) : null;
     if (!d) { caja.innerHTML = "<p>Seleccioná un dispositivo para ver su cálculo.</p>"; return; }
     var prim = primeraIp(d) || (d.interfaces || [])[0];
@@ -7162,6 +7270,11 @@ var UI = (function () {
     var ip = prim.ip || "";
     var pref = prim.prefijo;
     var gw = d.gateway || "";
+    // La prueba vale para ese puerto y ese prefijo: otro equipo, u otra configuración, la descartan.
+    var clave = [d.id, prim.id, ip, pref].join("|");
+    if (S.prefijoPrueba && S.prefijoPrueba.clave !== clave) { S.prefijoPrueba = null; }
+    var real = pref;
+    if (S.prefijoPrueba) { pref = S.prefijoPrueba.prefijo; }
     var det = null;
     try { det = (ip && Red.esIpValida(ip)) ? Red.desglose(ip, pref, gw) : null; } catch (e) { det = null; }
     if (!det) {
@@ -7169,11 +7282,23 @@ var UI = (function () {
       return;
     }
     S.corteBits = det.bitsRed;
+    var des = S.deslizador;
+    if (des) {
+      des.caja.hidden = false;
+      des.real = real; des.clave = clave;
+      des.rango.value = String(pref);
+      des.rango.setAttribute("aria-valuetext", "/" + pref + ", máscara " + det.mascaraDecimal);
+      des.salida.textContent = "/" + pref;
+      des.volver.hidden = !S.prefijoPrueba;
+      des.volver.textContent = "Volver a /" + real;
+    }
     // Tres tarjetas lado a lado, para que entre en la franja sin scroll:
     // el binario, el resultado y la comprobación de la puerta de enlace.
     var html = "<p class='cab'><b>Cálculo de subred — " + escapar(d.nombre || d.id) + "</b>" +
       (prim.id ? ", " + escapar(prim.id) : "") +
-      " <span class='tenue'>· atado al equipo seleccionado, se actualiza mientras escribís</span></p>";
+      (S.prefijoPrueba
+        ? " <span class='probando'>· probando /" + pref + ": el equipo sigue con /" + escapar(String(real)) + "</span></p>"
+        : " <span class='tenue'>· atado al equipo seleccionado, se actualiza mientras escribís</span></p>");
     html += "<div class='tarjetas'>";
     html += "<section><h3>IP y máscara en binario</h3><div class='grid'>";
     html += "<span>IP</span><span class='binario'>" + escapar(det.ip) + " &nbsp; Prefijo /" + det.prefijo + "</span>";
@@ -7375,7 +7500,7 @@ var UI = (function () {
       "<li>Arrastrá equipos desde la paleta, o abrí <i>Ejemplos…</i> o <i>Importar</i>.</li>" +
       "<li>Tocá un puerto y después otro para unirlos con un cable.</li>" +
       "<li>Seleccioná cada equipo y cargá IP, máscara y puerta de enlace: fuera de los ejercicios, al agregarlo una guía dice qué falta.</li>" +
-      "<li>Probá con <i>Ping</i>: si falla, el recorrido dice dónde y por qué.</li>" +
+      "<li>Probá con <i>Ping</i>: si falla, el recorrido dice dónde y por qué. <i>Animar</i> apaga el movimiento.</li>" +
       "<li><i>Verificar</i> revisa tu diseño y los objetivos del ejercicio. <i>Nueva red</i> empieza de cero.</li></ol>"));
     caja.appendChild(el("section", "",
       "<h3>Ideas clave</h3><ul>" +
@@ -7383,7 +7508,8 @@ var UI = (function () {
       "<li>La puerta de enlace va <b>en la misma red</b> que el equipo.</li>" +
       "<li>El switch no enruta: entre subredes hace falta un router.</li>" +
       "<li>El ping va y vuelve: la <b>respuesta</b> también necesita ruta.</li>" +
-      "<li>/24 es 255.255.255.0: prefijo y máscara dicen lo mismo.</li>" +
+      "<li>/24 es 255.255.255.0 (<i>Probar prefijo</i> compara otros).</li>" +
+      "<li>La cuenta de dominios no cambia con un cable caído.</li>" +
       "<li>Arriba del lienzo, <i>Puertos</i> rotula cada puerto y su vecino, y <i>Redes IP</i> (en <i>Dominios</i>) pinta la red de cada segmento y avisa la que no encaja.</li></ul>"));
     caja.appendChild(el("section", "",
       "<h3>Topologías y alcance</h3><ul>" +

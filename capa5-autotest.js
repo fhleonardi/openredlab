@@ -2561,6 +2561,9 @@ var Autotest = (function () {
       if (!/en los ejercicios no[^.]*|fuera de los ejercicios/.test(ayuda.textContent)) {
         prob.push("la Ayuda promete la guía de configuración también en un ejercicio");
       }
+      ["Animar", "Probar prefijo", "dominios", "cable caído"].forEach(function (palabra) {
+        if (ayuda.textContent.indexOf(palabra) < 0) { prob.push("la Ayuda no dice nada de «" + palabra + "»"); }
+      });
       if (ayuda.textContent.indexOf("Nueva red") < 0 || ayuda.textContent.indexOf("guía dice qué falta") < 0) {
         prob.push("la Ayuda no nombra «Nueva red» o la guía de configuración");
       }
@@ -3231,7 +3234,108 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51];
+  // Contadores de dominios sobre el lienzo y el prefijo de prueba de la calculadora.
+  function crit52() {
+    var nombre = "El lienzo cuenta siempre los dominios de colisión y de broadcast, y la calculadora deja probar otro prefijo sin cambiar el equipo";
+    var previo = modoActualDom();
+    var CLAVE = "simuladorRedes.contadores", guardada = null, conAlmacen = true, plegadaAntes = null;
+    try { guardada = localStorage.getItem(CLAVE); } catch (eA) { conAlmacen = false; }
+    var selD = document.querySelector(".simtools select[aria-label='Mostrar dominios']");
+    function caja() { return document.querySelector(".contadores"); }
+    function plegar() { return caja() && caja().querySelector("button.plegar"); }
+    function cuenta(tipo) { var b = caja() && caja().querySelector("button[data-dom=" + tipo + "] b"); return b && b.offsetParent ? Number(b.textContent) : null; }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      var topo = clonar(ejemploPorId("oficina-dns").topologia);
+      UI.cargarTopologia(topo);
+      if (!caja() || !selD) { return fila(52, nombre, false, "Falla: no están los contadores de dominios."); }
+      plegadaAntes = plegar().getAttribute("aria-expanded") !== "true";
+      if (plegadaAntes) { plegar().click(); }
+      function esperado(t) { var d = Motor.dominios(Motor.crearEstado(t)); return [d.colision.length, d.broadcast.length]; }
+      var conSwitch = [cuenta("colision"), cuenta("broadcast")];
+      if (conSwitch.join() !== esperado(topo).join()) { prob.push("cuentan " + conSwitch.join("/") + " y son " + esperado(topo).join("/")); }
+      var conHub = clonar(topo);
+      conHub.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0].modelo = "hub";
+      conHub.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0].interfaces = conHub.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0].interfaces.filter(function (f) { return f.medio !== "fibra"; });
+      UI.cargarTopologia(conHub);
+      if ([cuenta("colision"), cuenta("broadcast")].join() !== esperado(conHub).join() || cuenta("colision") === conSwitch[0]) { prob.push("no se actualizan al cambiar el switch por un hub"); }
+      // Un clic pinta esos dominios y otro los quita.
+      var bCol = caja().querySelector("button[data-dom=colision]");
+      bCol.click();
+      if (selD.value !== "colision" || bCol.getAttribute("aria-pressed") !== "true") { prob.push("el contador no pinta sus dominios"); }
+      bCol.click();
+      if (selD.value !== "" || bCol.getAttribute("aria-pressed") !== "false") { prob.push("un segundo clic no los quita"); }
+      // Se pueden ocultar (para preguntar antes de mostrar), y queda guardado.
+      plegar().click();
+      if (cuenta("colision") !== null || plegar().getAttribute("aria-expanded") !== "false") { prob.push("no se ocultan"); }
+      if (conAlmacen && localStorage.getItem(CLAVE) !== "no") { prob.push("ocultarlos no queda guardado"); }
+      plegar().click();
+      if (cuenta("colision") === null) { prob.push("no vuelven a mostrarse"); }
+      UI.cargarTopologia({ version: 1, nombre: "vacía", dispositivos: [], enlaces: [], escenario: null });
+      if (caja().offsetParent) { prob.push("se ven con el lienzo vacío"); }
+
+      // La etiqueta «Velocidad» no se separa de su lista.
+      var velocidad = Array.prototype.filter.call(document.querySelectorAll(".siminf label"), function (l) { return l.textContent === "Velocidad"; })[0];
+      if (velocidad) {
+        var suLista = document.getElementById(velocidad.htmlFor);
+        if (!suLista || velocidad.parentNode !== suLista.parentNode || !/velocidad/.test(velocidad.parentNode.className)) { prob.push("la etiqueta Velocidad puede separarse de su lista"); }
+      }
+      // El prefijo de prueba.
+      UI.cargarTopologia(topo);
+      document.getElementById("sim-tab-inf-calculo").click();
+      UI.seleccionar("pc1");
+      var calc = document.querySelector(".calc");
+      var rango = calc && calc.querySelector("input[type=range]");
+      if (!rango) { prob.push("la calculadora no tiene el deslizador"); }
+      else {
+        function mover(v) { rango.value = String(v); rango.dispatchEvent(new Event("input", { bubbles: true })); }
+        function prefijoDelEquipo() { return UI.topologiaActual().dispositivos.filter(function (d) { return d.id === "pc1"; })[0].interfaces[0].prefijo; }
+        if (rango.value !== "24") { prob.push("el deslizador no arranca en el prefijo del equipo"); }
+        var tarjetas = calc.querySelectorAll(".tarjetas section");
+        if (window.innerWidth >= 1200 && tarjetas.length === 3 && Math.abs(tarjetas[2].getBoundingClientRect().top - tarjetas[0].getBoundingClientRect().top) > 1) {
+          prob.push("el deslizador angosta las tarjetas y la tercera baja de renglón");
+        }
+        rango.focus();
+        var lugar = rango.getBoundingClientRect();
+        mover(26);
+        var despues = rango.getBoundingClientRect();
+        if (Math.abs(despues.left - lugar.left) > 0.5 || Math.abs(despues.top - lugar.top) > 0.5 || Math.abs(despues.width - lugar.width) > 0.5) {
+          prob.push("el deslizador se corre al moverlo, bajo el puntero");
+        }
+        var texto = calc.textContent;
+        if (texto.indexOf("255.255.255.192") < 0 || texto.indexOf("/26") < 0) { prob.push("probar /26 no cambia el cálculo"); }
+        if (document.activeElement !== rango || calc.querySelector("input[type=range]") !== rango) { prob.push("el deslizador pierde el foco al moverlo"); }
+        if (calc.querySelectorAll(".bits .binario .red, .bits .red").length === 0) { prob.push("no se pintan los bits de red"); }
+        var rojos = calc.querySelector(".bits").querySelectorAll("span.red").length;
+        if (rojos !== 52) { prob.push("con /26 hay " + rojos + " bits de red pintados entre IP y máscara, y son 52"); }
+        if (prefijoDelEquipo() !== 24) { prob.push("probar un prefijo cambió el equipo"); }
+        if (!/probando/i.test(texto)) { prob.push("no avisa que es una prueba"); }
+        var volver = calc.querySelector("button.volver");
+        if (!volver || volver.hidden) { prob.push("no hay cómo volver al prefijo del equipo"); }
+        else { volver.click(); }
+        if (rango.value !== "24" || calc.textContent.indexOf("255.255.255.0") < 0 || (volver && !volver.hidden)) { prob.push("volver no restaura el prefijo"); }
+        mover(28);
+        UI.seleccionar("pc2");
+        if (rango.value !== "24" || /probando/i.test(calc.textContent)) { prob.push("la prueba pasa a otro equipo"); }
+        if (!rango.getAttribute("aria-label")) { prob.push("el deslizador no tiene nombre"); }
+      }
+      if (prob.length === 0) { return fila(52, nombre, true, "Contadores " + conSwitch.join("/") + " con switch, actualizados con hub; /26 de prueba sin tocar el equipo."); }
+      return fila(52, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(52, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (plegadaAntes && plegar() && plegar().getAttribute("aria-expanded") === "true") { plegar().click(); } } catch (e0) { /* se sigue igual */ }
+      try {
+        if (conAlmacen) { if (guardada === null) { localStorage.removeItem(CLAVE); } else { localStorage.setItem(CLAVE, guardada); } }
+      } catch (e1) { /* sin almacenamiento */ }
+      try { document.getElementById("sim-tab-inf-simulacion").click(); } catch (e2) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e3) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e4) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

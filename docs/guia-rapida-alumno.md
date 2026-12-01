@@ -126,7 +126,7 @@ Cada paso lleva su **capa** (por ejemplo «Capa 2 · Enlace»): pasá el mouse p
 
 ## La pestaña Cálculo de subred
 
-Es la que más te conviene tener abierta mientras configurás. Seleccioná un equipo y vas a ver su dirección en binario, la **clase** de la IP (A, B o C, si es privada o pública, y qué máscara le daba el sistema de clases frente al prefijo CIDR que usás de verdad), con los bits de red en un color y los de host en otro, y la línea donde corta la máscara. Cambiás el prefijo y la línea se mueve: eso es exactamente lo que hace la máscara.
+Es la que más te conviene tener abierta mientras configurás. Seleccioná un equipo y vas a ver su dirección en binario, la **clase** de la IP (A, B o C, si es privada o pública, y qué máscara le daba el sistema de clases frente al prefijo CIDR que usás de verdad), con los bits de red en un color y los de host en otro, y la línea donde corta la máscara. Cambiás el prefijo y la línea se mueve: eso es exactamente lo que hace la máscara. Con el deslizador **Probar prefijo** podés ver qué pasaría con otra máscara (la dirección de red, el broadcast, la cantidad de hosts y si la puerta de enlace queda adentro) sin cambiar el equipo; **Volver** regresa al suyo.
 
 ![La pestaña Cálculo de subred de PC-1: la IP y la máscara en binario, la dirección de red, el broadcast y el rango de hosts, y la comprobación de la puerta de enlace](img/calculo-subred.png)
 
@@ -228,7 +228,7 @@ El **filtro** acepta palabras como `icmp`, `tcp`, `udp`, `dns` o `http`, y expre
 
 Un **hub** (en la Configuración del switch, modelo *Hub de 8 puertos*) repite cada trama por todos sus puertos: la reciben todos y sólo el destino la acepta. Un **switch** la manda sólo por el puerto del destino, gracias a su tabla MAC. Un **router** no deja pasar los broadcast de una red a otra.
 
-El selector **Dominios** de la barra del lienzo pinta y cuenta los **dominios de colisión** (los equipos que comparten el medio: todo lo que cuelga de un hub, o una celda inalámbrica; cada puerto de switch es uno) y los **dominios de broadcast** (hasta dónde llega un broadcast: los corta el router).
+Abajo a la izquierda del lienzo está siempre la cuenta de dominios (un clic en un número los pinta; con **Dominios** se pliega). La cuenta es la de la red dibujada: un cable caído o un equipo apagado no la cambian. El selector **Dominios** de la barra del lienzo pinta y cuenta los **dominios de colisión** (los equipos que comparten el medio: todo lo que cuelga de un hub, o una celda inalámbrica; cada puerto de switch es uno) y los **dominios de broadcast** (hasta dónde llega un broadcast: los corta el router).
 
 Su tercera opción, **Redes IP**, pinta cada segmento con el color de su red y abre una leyenda con cada red (dirección y prefijo) y sus equipos. La leyenda avisa tres errores típicos:
 
