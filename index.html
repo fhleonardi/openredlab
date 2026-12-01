@@ -7706,7 +7706,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.25.0";
+  var VERSION_APP = "1.25.1";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -7882,6 +7882,12 @@ var Escenarios = (function () {
       }
       vistos[clave] = true;
     });
+  }
+
+  // El nombre que se le puso a un cable, listo para anteponer: «Troncal: ».
+  var LARGO_NOMBRE_CABLE = 40;
+  function prefijoNombreCable(e) {
+    return e && typeof e.nombre === "string" && e.nombre.trim() ? e.nombre.trim() + ": " : "";
   }
 
   // Calidad del enlace: latencia, jitter y pérdida.
@@ -8647,6 +8653,11 @@ var Escenarios = (function () {
         anotar("enlaces." + idE, "El cable \"" + idE + "\" no tiene sus dos puntas.");
         continue;
       }
+      if (e.nombre !== undefined && e.nombre !== null && typeof e.nombre !== "string") {
+        anotar("enlaces." + idE + ".nombre", "El nombre del cable \"" + idE + "\" tiene que ser un texto entre comillas.");
+      } else if (typeof e.nombre === "string" && e.nombre.length > LARGO_NOMBRE_CABLE) {
+        anotar("enlaces." + idE + ".nombre", "El nombre del cable \"" + idE + "\" es muy largo: van hasta " + LARGO_NOMBRE_CABLE + " caracteres.");
+      }
       validarCalidad(e, anotar);
       var sinTipo = e.tipo === undefined || e.tipo === null;
       if (sinTipo) {
@@ -8845,6 +8856,7 @@ var Escenarios = (function () {
     if (topo.enunciado !== undefined && typeof topo.enunciado !== "string") { delete topo.enunciado; }
     (Array.isArray(topo.enlaces) ? topo.enlaces : []).forEach(function (e) {
       if (esObjeto(e) && e.estado !== "up") { e.estado = "down"; }
+      if (esObjeto(e) && e.nombre !== undefined && (typeof e.nombre !== "string" || e.nombre.length > LARGO_NOMBRE_CABLE)) { delete e.nombre; }
     });
     (Array.isArray(topo.dispositivos) ? topo.dispositivos : []).forEach(function (d) {
       if (!esObjeto(d)) { return; }
@@ -9735,7 +9747,8 @@ var Escenarios = (function () {
       if (deEntrada && interfazBridge(dev)) { simple("bridge", "bridge"); }
     } else if (c === "enlace") {
       (topologia.enlaces || []).forEach(function (e) {
-        simple(e.id, nombreDisp(topologia, e.a.dispositivo) + " (" + e.a.interfaz + ") — " +
+        simple(e.id, prefijoNombreCable(e) +
+          nombreDisp(topologia, e.a.dispositivo) + " (" + e.a.interfaz + ") — " +
           nombreDisp(topologia, e.b.dispositivo) + " (" + e.b.interfaz + ")");
       });
     } else if (c === "ruta") {
@@ -9870,7 +9883,7 @@ var Escenarios = (function () {
       "ip-duplicada": quien + " toma la IP de " + nombreDisp(topologia, f.copiarDe),
       "gateway-incorrecto": quien + " con puerta de enlace " + (f.gateway || "?"),
       "enlace-caido": (e = buscarEnlace(topologia, f.enlace))
-        ? nombreDisp(topologia, e.a.dispositivo) + " — " + nombreDisp(topologia, e.b.dispositivo) : String(f.enlace),
+        ? prefijoNombreCable(e) + nombreDisp(topologia, e.a.dispositivo) + " — " + nombreDisp(topologia, e.b.dispositivo) : String(f.enlace),
       "nat-faltante": quien + " " + (f.interfaz || "?"),
       "redireccion-faltante": quien + ": " + String(f.protocolo || "?").toUpperCase() + " " + f.puerto,
       "dns-incorrecto": quien + " con DNS " + (f.dns || "ninguno"),
@@ -12421,6 +12434,23 @@ var Escenarios = (function () {
         [true, undefined, roto.dispositivos.length]);
     })();
 
+    (function () {
+      var con = clonar(basica); con.enlaces[0].nombre = "Troncal del aula";
+      var vuelta = importar(exportar(con));
+      comparar("nombre de cable: viaja al exportar e importar y el id no cambia",
+        [vuelta.ok, vuelta.topologia && vuelta.topologia.enlaces[0].nombre, vuelta.topologia && vuelta.topologia.enlaces[0].id],
+        [true, "Troncal del aula", basica.enlaces[0].id]);
+      var malo = clonar(basica); malo.enlaces[0].nombre = 5;
+      comparar("nombre de cable: si no es un texto, el archivo se rechaza",
+        importar(JSON.stringify(malo)).errores.map(function (e) { return e.campo; }), ["enlaces." + basica.enlaces[0].id + ".nombre"]);
+      var largo = clonar(basica); largo.enlaces[0].nombre = new Array(42).join("x");
+      comparar("nombre de cable: uno de más de 40 caracteres se rechaza", importar(JSON.stringify(largo)).ok, false);
+      var rec = recuperar(JSON.stringify(malo));
+      comparar("nombre de cable: al recuperar el trabajo guardado se descarta sólo el que no sirve",
+        [rec.ok, rec.topologia && rec.topologia.enlaces[0].nombre, rec.topologia && rec.topologia.enlaces.length],
+        [true, undefined, basica.enlaces.length]);
+    })();
+
     return { total: total, pasadas: pasadas, fallos: fallos };
   }
 
@@ -14206,7 +14236,7 @@ var UI = (function () {
       empujarHistorial();
       e.distanciaKm = n;
       reconstruirEstado(); renderLienzo(); renderPropiedades();
-      registrar("gpon", "Longitud del cable " + e.id + ": " + textoDb(n) + " km.");
+      registrar("gpon", "Longitud del cable " + nombreCable(e) + ": " + textoDb(n) + " km.");
     });
     c.appendChild(etiqueta("Longitud de la fibra (km)", inp)); c.appendChild(inp);
     c.appendChild(el("p", "leyenda", "Presupuesto óptico: cada kilómetro resta 0,35 dB; un splitter 1:8, 10,5 dB y un 1:32, 17,5 dB. El máximo es " +
@@ -14765,7 +14795,7 @@ var UI = (function () {
       g.setAttribute("class", "enlace");
       g.setAttribute("tabindex", "0");
       g.setAttribute("role", "button");
-      g.setAttribute("aria-label", mayus(cableTexto(e)) + ", " + palabraCable(e.tipo) + ", " + (enlaceEnFalla(e) ? "cortado en vivo" : (e.estado === "up" ? "activo" : "caído")) +
+      g.setAttribute("aria-label", mayus(cableTexto(e)) + (nombreCable(e) !== e.id ? ", «" + nombreCable(e) + "»" : "") + ", " + palabraCable(e.tipo) + ", " + (enlaceEnFalla(e) ? "cortado en vivo" : (e.estado === "up" ? "activo" : "caído")) +
         ", del " + puertoTexto(e.a.dispositivo, e.a.interfaz).replace(/^el /, "") +
         " al " + puertoTexto(e.b.dispositivo, e.b.interfaz).replace(/^el /, ""));
       var pa = puntoPuerto(a, e.a.interfaz);
@@ -14815,7 +14845,7 @@ var UI = (function () {
       mid.setAttribute("x", (x1 + x2) / 2 + 6); mid.setAttribute("y", (y1 + y2) / 2 - 6);
       mid.setAttribute("font-size", S.presentacion ? String(Math.round(15 * escalaRotulos())) : "12");
       pintarSvg(mid, "fill", colorEnlace(e));
-      mid.textContent = e.id + (enlaceEnFalla(e) ? " \u26A1 cortado en vivo" : (e.estado === "down" ? " (caído)"
+      mid.textContent = nombreCable(e) + (enlaceEnFalla(e) ? " \u26A1 cortado en vivo" : (e.estado === "down" ? " (caído)"
         : ""));
       if (sinSenal) {
         mid.textContent = sinSenal.codigo === "D37" ? "faltan " + sinSenal.ctx.faltan + " dB" : "mal conectado";
@@ -15211,7 +15241,7 @@ var UI = (function () {
         d = "<br>distancia " + dist + " / máxima " + umbral;
       }
     }
-    S.tooltip.innerHTML = "<b>" + escapar(e.id) + "</b> " + escapar(e.tipo) + "<br>" +
+    S.tooltip.innerHTML = "<b>" + escapar(nombreCable(e)) + "</b> " + escapar(e.tipo) + "<br>" +
       "velocidad " + escapar(String(e.velocidadMbps)) + " Mbps, retardo " +
       escapar(String(e.retardoMs)) + " ms<br>estado " + (enlaceEnFalla(e) ? "cortado en vivo" : escapar(e.estado)) + d +
       (esCablePon(e) ? "<br>longitud " + textoDb(kmDeCable(e)) + " km" : "") +
@@ -16056,7 +16086,7 @@ var UI = (function () {
     S.moviendoExtremo = null;
     S.lineaTemporal = null;
     reconstruirEstado(); renderTodo();
-    registrar("cable", "Cable " + e.id + ": la punta pasó de " + antes + " a " + idDisp + ":" + idIf + ".");
+    registrar("cable", "Cable " + nombreCable(e) + ": la punta pasó de " + antes + " a " + idDisp + ":" + idIf + ".");
     avisar("Cable movido: ahora llega a " + nombreDe(idDisp) + " por " + idIf + ".");
   }
 
@@ -16445,8 +16475,9 @@ var UI = (function () {
   function borrarSeleccion() {
     if (S.enlaceSel) {
       empujarHistorial();
+      var borrado = buscarEnlace(S.enlaceSel);
       S.topologia.enlaces = (S.topologia.enlaces || []).filter(function (e) { return e.id !== S.enlaceSel; });
-      registrar("topologia", "Se borró el enlace " + S.enlaceSel + ".");
+      registrar("topologia", "Se borró el enlace " + (borrado ? nombreCable(borrado) : S.enlaceSel) + ".");
       S.enlaceSel = null;
     } else if (seleccionados().length > 1) {
       var borrar = seleccionados();
@@ -16643,6 +16674,27 @@ var UI = (function () {
         c.appendChild(el("h2", "", escapar(mayus(cableTexto(e)))));
         var avisoCable = avisoFallaEnVivo("enlace", e.id);
         if (avisoCable) { c.appendChild(avisoCable); }
+        // Otro cable no puede verse igual: ni con el mismo nombre ni con un identificador ajeno.
+        var nombreRepetido = function (v) {
+          var t = v.trim();
+          return !!t && (S.topologia.enlaces || []).some(function (o) { return o !== e && (o.id === t || nombreCable(o) === t); });
+        };
+        var inpNombre = campoTexto(c, "Nombre", e.nombre || "", function (v) {
+          empujarHistorialSuave();
+          if (v.trim()) { e.nombre = v.trim(); } else { delete e.nombre; }
+          reconstruirEstado(); renderLienzo();
+          // La pestaña Captura nombra los cables.
+          if (S.pestañaInf === "captura") { renderInferior(); }
+        }, function (v) { return !nombreRepetido(v); });
+        inpNombre.addEventListener("input", function () {
+          avisoNombre.hidden = !nombreRepetido(inpNombre.value);
+        });
+        inpNombre.maxLength = 40;
+        inpNombre.placeholder = e.id;
+        var avisoNombre = el("p", "advertencia", "Otro cable ya se ve con ese nombre: elegí uno distinto.");
+        avisoNombre.hidden = true;
+        c.appendChild(avisoNombre);
+        c.appendChild(el("p", "leyenda", "Se ve sobre el cable. Si lo dejás vacío, figura su identificador: " + escapar(e.id) + "."));
         var sel = document.createElement("select");
         sel.innerHTML = "<option value='up'>activo</option><option value='down'>caído</option>";
         sel.value = e.estado;
@@ -16696,7 +16748,7 @@ var UI = (function () {
             empujarHistorial();
             e[cfg[0]] = n;
             reconstruirEstado();
-            registrar("calidad", cfg[1] + " del cable " + e.id + ": " + n + ".");
+            registrar("calidad", cfg[1] + " del cable " + nombreCable(e) + ": " + n + ".");
           });
           c.appendChild(etiqueta(cfg[1], inp)); c.appendChild(inp);
         });
@@ -17756,7 +17808,7 @@ var UI = (function () {
       escapar((function () {
         if (!prim) { return "sin interfaz con IP"; }
         var e = enlaceEnPuerto(d.id, prim.id);
-        return e ? (e.id + " (" + (enlaceEnFalla(e) ? "cortado en vivo" : e.estado) + ")") : "sin cable";
+        return e ? (nombreCable(e) + " (" + (enlaceEnFalla(e) ? "cortado en vivo" : e.estado) + ")") : "sin cable";
       })())));
     if (S.estado) {
       var arp = [];
@@ -17951,6 +18003,9 @@ var UI = (function () {
     return (e.tipo === "wireless" ? "el enlace inalámbrico entre " : "el cable entre ") +
       nombreDe(e.a.dispositivo) + " y " + nombreDe(e.b.dispositivo);
   }
+
+  // Cómo se llama un cable a la vista: el nombre que se le puso o, si no tiene, su identificador.
+  function nombreCable(e) { return (e && typeof e.nombre === "string" && e.nombre.trim()) || (e ? e.id : ""); }
 
   function mayus(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 
@@ -18560,7 +18615,7 @@ var UI = (function () {
     var oT = document.createElement("option"); oT.value = ""; oT.textContent = "Todos los cables"; selE.appendChild(oT);
     (S.topologia.enlaces || []).forEach(function (e) {
       var o = document.createElement("option"); o.value = e.id;
-      o.textContent = nombreDe(e.a.dispositivo) + " ↔ " + nombreDe(e.b.dispositivo) + " (" + e.id + ")";
+      o.textContent = nombreDe(e.a.dispositivo) + " ↔ " + nombreDe(e.b.dispositivo) + " (" + nombreCable(e) + ")";
       selE.appendChild(o);
     });
     if (!cap.activa && !cap.paquetes.length && S.enlaceSel && buscarEnlace(S.enlaceSel)) { cap.enlace = S.enlaceSel; }
@@ -18571,7 +18626,7 @@ var UI = (function () {
     var bIni = boton(cap.activa ? "Detener" : "Iniciar captura", cap.activa ? "" : "primario");
     bIni.addEventListener("click", function () {
       cap.activa = !cap.activa;
-      registrar("captura", cap.activa ? "Captura iniciada en " + (cap.enlace || "todos los cables") + "." : "Captura detenida.");
+      registrar("captura", cap.activa ? "Captura iniciada en " + (cap.enlace ? nombreCable(buscarEnlace(cap.enlace)) : "todos los cables") + "." : "Captura detenida.");
       renderInferior();
     });
     ctrl.appendChild(bIni);
@@ -18595,7 +18650,7 @@ var UI = (function () {
 
     var cuerpo = el("div", "simres");
     var lista = el("div", "recorrido");
-    lista.appendChild(el("div", "cab", "<span>Paquetes" + (cap.enlace ? " en " + escapar(cap.enlace) : " en todos los cables") + "</span>"));
+    lista.appendChild(el("div", "cab", "<span>Paquetes" + (cap.enlace ? " en " + escapar(nombreCable(buscarEnlace(cap.enlace)) || cap.enlace) : " en todos los cables") + "</span>"));
     var cont = el("div", "pasos");
     if (!filtro) {
       cont.appendChild(el("p", "", "El filtro no se entiende. Usá palabras como icmp, tcp, udp, dns o http, y expresiones como ip.addr==10.45.7.66 o tcp.port==80, separadas por espacios."));
@@ -25905,7 +25960,54 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54];
+  // El nombre de un cable se carga en sus propiedades y es lo que se lee.
+  function crit55() {
+    var nombre = "Un cable tiene en sus propiedades un nombre que se puede editar, se ve sobre el cable y donde se lo menciona, sin cambiar su identificador ni interpretar HTML";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    function rotulos() { return Array.prototype.map.call(document.querySelectorAll("svg.lienzo g.enlace text"), function (t) { return t.textContent; }); }
+    function campo() {
+      var lab = Array.prototype.filter.call(document.querySelectorAll(".simprop label"), function (l) { return l.textContent === "Nombre"; })[0];
+      return lab ? document.getElementById(lab.htmlFor) : null;
+    }
+    function escribir(texto) { var i = campo(); i.value = texto; i.dispatchEvent(new Event("input", { bubbles: true })); }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      var t = clonar(ejemploPorId("dos-subredes").topologia);
+      var id = t.enlaces[0].id;
+      UI.seleccionar(null); UI.cargarTopologia(t);
+      UI.seleccionarEnlace(id);
+      if (!campo()) { return fila(55, nombre, false, "Falla: las propiedades del cable no tienen «Nombre»."); }
+      if (campo().value !== "" || campo().placeholder !== id || rotulos().indexOf(id) < 0) { prob.push("sin nombre no se ve el identificador"); }
+      escribir("<img src=x>");
+      var e = UI.topologiaActual().enlaces[0];
+      if (e.nombre !== "<img src=x>" || e.id !== id) { prob.push("lo escrito no queda en el cable o le cambia el identificador"); }
+      if (rotulos().indexOf("<img src=x>") < 0) { prob.push("el nombre no se ve sobre el cable"); }
+      var g = document.querySelector("svg.lienzo g.enlace");
+      g.dispatchEvent(new Event("pointerenter"));
+      var globo = document.querySelector(".simraiz .tooltip");
+      if (globo.textContent.indexOf("<img src=x>") < 0 || globo.querySelector("img") || document.querySelector(".simprop img")) { prob.push("el cartel no dice el nombre o interpreta su HTML"); }
+      g.dispatchEvent(new Event("pointerleave"));
+      var vuelta = Escenarios.importar(Escenarios.exportar(UI.topologiaActual()));
+      if (!vuelta.ok || vuelta.topologia.enlaces[0].nombre !== "<img src=x>") { prob.push("el nombre no viaja con el archivo"); }
+      escribir("  Troncal  ");
+      if (UI.topologiaActual().enlaces[0].nombre !== "Troncal") { prob.push("el nombre no se guarda sin los espacios de los costados"); }
+      escribir(UI.topologiaActual().enlaces[1].id);
+      if (UI.topologiaActual().enlaces[0].nombre !== "Troncal" || !campo().classList.contains("invalido")) { prob.push("acepta como nombre el identificador de otro cable"); }
+      escribir("   ");
+      if (UI.topologiaActual().enlaces[0].nombre !== undefined || rotulos().indexOf(id) < 0) { prob.push("vaciarlo no vuelve al identificador"); }
+      if (prob.length === 0) { return fila(55, nombre, true, "Se carga, se ve sobre el cable y en su cartel, viaja con el archivo y vacío vuelve a «" + id + "»."); }
+      return fila(55, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(55, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

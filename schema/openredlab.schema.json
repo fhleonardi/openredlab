@@ -3647,6 +3647,14 @@
           "type": "string",
           "minLength": 1
         },
+        "nombre": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "Rótulo del cable; si falta, se ve su id."
+        },
         "a": {
           "$ref": "#/$defs/punta"
         },
