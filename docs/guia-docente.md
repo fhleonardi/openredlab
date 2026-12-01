@@ -205,7 +205,7 @@ Un desafío puede llevar también objetivos (por ejemplo, «el huésped llega al
 
 ## 5. Formato de los archivos
 
-Un escenario es el mismo `.json` que produce *Exportar*: la red (`dispositivos` y `enlaces`) más un objeto `"escenario"` y, si lo tiene, el texto `"enunciado"` (fuera de `escenario`, con `\n` entre renglones). Las fallas, los objetivos y los sectores se refieren a los equipos por su **`id`** (no por el nombre que se ve en pantalla) y a los puertos por su nombre (`g0/0`, `eth0`, `ether2`…). Los `id` están en el mismo archivo exportado, en cada dispositivo y cada enlace.
+Un escenario es el mismo `.json` que produce *Exportar*: la red (`dispositivos` y `enlaces`) más un objeto `"escenario"` y, si lo tiene, el texto `"enunciado"` (fuera de `escenario`, con `\n` entre renglones). Las fallas, los objetivos y los sectores se refieren a los equipos por su **`id`** (no por el nombre que se ve en pantalla) y a los puertos por su nombre (`g0/0`, `eth0`, `ether2`…). Los `id` están en el mismo archivo exportado, en cada dispositivo y cada enlace. Un enlace puede llevar además un `"nombre"`, que es el que se ve sobre el cable; las fallas siguen nombrándolo por su `id`.
 
 ### Laboratorio
 

@@ -3845,7 +3845,54 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54];
+  // El nombre de un cable se carga en sus propiedades y es lo que se lee.
+  function crit55() {
+    var nombre = "Un cable tiene en sus propiedades un nombre que se puede editar, se ve sobre el cable y donde se lo menciona, sin cambiar su identificador ni interpretar HTML";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    function rotulos() { return Array.prototype.map.call(document.querySelectorAll("svg.lienzo g.enlace text"), function (t) { return t.textContent; }); }
+    function campo() {
+      var lab = Array.prototype.filter.call(document.querySelectorAll(".simprop label"), function (l) { return l.textContent === "Nombre"; })[0];
+      return lab ? document.getElementById(lab.htmlFor) : null;
+    }
+    function escribir(texto) { var i = campo(); i.value = texto; i.dispatchEvent(new Event("input", { bubbles: true })); }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      var t = clonar(ejemploPorId("dos-subredes").topologia);
+      var id = t.enlaces[0].id;
+      UI.seleccionar(null); UI.cargarTopologia(t);
+      UI.seleccionarEnlace(id);
+      if (!campo()) { return fila(55, nombre, false, "Falla: las propiedades del cable no tienen «Nombre»."); }
+      if (campo().value !== "" || campo().placeholder !== id || rotulos().indexOf(id) < 0) { prob.push("sin nombre no se ve el identificador"); }
+      escribir("<img src=x>");
+      var e = UI.topologiaActual().enlaces[0];
+      if (e.nombre !== "<img src=x>" || e.id !== id) { prob.push("lo escrito no queda en el cable o le cambia el identificador"); }
+      if (rotulos().indexOf("<img src=x>") < 0) { prob.push("el nombre no se ve sobre el cable"); }
+      var g = document.querySelector("svg.lienzo g.enlace");
+      g.dispatchEvent(new Event("pointerenter"));
+      var globo = document.querySelector(".simraiz .tooltip");
+      if (globo.textContent.indexOf("<img src=x>") < 0 || globo.querySelector("img") || document.querySelector(".simprop img")) { prob.push("el cartel no dice el nombre o interpreta su HTML"); }
+      g.dispatchEvent(new Event("pointerleave"));
+      var vuelta = Escenarios.importar(Escenarios.exportar(UI.topologiaActual()));
+      if (!vuelta.ok || vuelta.topologia.enlaces[0].nombre !== "<img src=x>") { prob.push("el nombre no viaja con el archivo"); }
+      escribir("  Troncal  ");
+      if (UI.topologiaActual().enlaces[0].nombre !== "Troncal") { prob.push("el nombre no se guarda sin los espacios de los costados"); }
+      escribir(UI.topologiaActual().enlaces[1].id);
+      if (UI.topologiaActual().enlaces[0].nombre !== "Troncal" || !campo().classList.contains("invalido")) { prob.push("acepta como nombre el identificador de otro cable"); }
+      escribir("   ");
+      if (UI.topologiaActual().enlaces[0].nombre !== undefined || rotulos().indexOf(id) < 0) { prob.push("vaciarlo no vuelve al identificador"); }
+      if (prob.length === 0) { return fila(55, nombre, true, "Se carga, se ve sobre el cable y en su cartel, viaja con el archivo y vacío vuelve a «" + id + "»."); }
+      return fila(55, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(55, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

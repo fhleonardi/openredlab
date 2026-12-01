@@ -15,6 +15,10 @@ Los archivos de red llevan el número de su formato (`version`) y la versión de
 - **La ficha se puede usar.** Al llevar el puntero del equipo a su ficha, la ficha queda abierta. Un clic en una boca libre empieza o termina un cable, como en los puertos del lienzo; en una ocupada, elige ese cable y abre sus propiedades.
 - **Cablear desde la ficha.** Mientras se arma un cable o se mueve una punta, la ficha también aparece, con las bocas que no sirven atenuadas.
 
+## 1.25.1 — 2026-12-01
+
+- **Nombre de los cables.** Las propiedades de un cable tienen el campo **Nombre**: lo que se escribe se ve sobre el cable, en su cartel, en la pestaña **Captura** y al elegirlo en una falla de laboratorio. Vacío, figura su identificador, como antes, que no cambia.
+
 ## 1.25.0 — 2026-12-01
 
 - **Ficha del equipo.** Con el puntero quieto sobre un equipo, o al llegar con **Tab**, aparece a su costado una ficha que imita al aparato: una carpeta del color de su tipo con nombre, estado, direcciones, puerta de enlace y DNS, y un frente con las bocas (RJ45, fibra, PON o antena), sus luces y el equipo al que lleva cada una. Con **Redes IP** elegido, cada boca lleva el color de su red. **Esc** o un clic la cierran; en el celular, o si no entra al lado del equipo, queda el cartel de siempre.

@@ -1749,7 +1749,7 @@ var UI = (function () {
       empujarHistorial();
       e.distanciaKm = n;
       reconstruirEstado(); renderLienzo(); renderPropiedades();
-      registrar("gpon", "Longitud del cable " + e.id + ": " + textoDb(n) + " km.");
+      registrar("gpon", "Longitud del cable " + nombreCable(e) + ": " + textoDb(n) + " km.");
     });
     c.appendChild(etiqueta("Longitud de la fibra (km)", inp)); c.appendChild(inp);
     c.appendChild(el("p", "leyenda", "Presupuesto óptico: cada kilómetro resta 0,35 dB; un splitter 1:8, 10,5 dB y un 1:32, 17,5 dB. El máximo es " +
@@ -2308,7 +2308,7 @@ var UI = (function () {
       g.setAttribute("class", "enlace");
       g.setAttribute("tabindex", "0");
       g.setAttribute("role", "button");
-      g.setAttribute("aria-label", mayus(cableTexto(e)) + ", " + palabraCable(e.tipo) + ", " + (enlaceEnFalla(e) ? "cortado en vivo" : (e.estado === "up" ? "activo" : "caído")) +
+      g.setAttribute("aria-label", mayus(cableTexto(e)) + (nombreCable(e) !== e.id ? ", «" + nombreCable(e) + "»" : "") + ", " + palabraCable(e.tipo) + ", " + (enlaceEnFalla(e) ? "cortado en vivo" : (e.estado === "up" ? "activo" : "caído")) +
         ", del " + puertoTexto(e.a.dispositivo, e.a.interfaz).replace(/^el /, "") +
         " al " + puertoTexto(e.b.dispositivo, e.b.interfaz).replace(/^el /, ""));
       var pa = puntoPuerto(a, e.a.interfaz);
@@ -2358,7 +2358,7 @@ var UI = (function () {
       mid.setAttribute("x", (x1 + x2) / 2 + 6); mid.setAttribute("y", (y1 + y2) / 2 - 6);
       mid.setAttribute("font-size", S.presentacion ? String(Math.round(15 * escalaRotulos())) : "12");
       pintarSvg(mid, "fill", colorEnlace(e));
-      mid.textContent = e.id + (enlaceEnFalla(e) ? " \u26A1 cortado en vivo" : (e.estado === "down" ? " (caído)"
+      mid.textContent = nombreCable(e) + (enlaceEnFalla(e) ? " \u26A1 cortado en vivo" : (e.estado === "down" ? " (caído)"
         : ""));
       if (sinSenal) {
         mid.textContent = sinSenal.codigo === "D37" ? "faltan " + sinSenal.ctx.faltan + " dB" : "mal conectado";
@@ -2754,7 +2754,7 @@ var UI = (function () {
         d = "<br>distancia " + dist + " / máxima " + umbral;
       }
     }
-    S.tooltip.innerHTML = "<b>" + escapar(e.id) + "</b> " + escapar(e.tipo) + "<br>" +
+    S.tooltip.innerHTML = "<b>" + escapar(nombreCable(e)) + "</b> " + escapar(e.tipo) + "<br>" +
       "velocidad " + escapar(String(e.velocidadMbps)) + " Mbps, retardo " +
       escapar(String(e.retardoMs)) + " ms<br>estado " + (enlaceEnFalla(e) ? "cortado en vivo" : escapar(e.estado)) + d +
       (esCablePon(e) ? "<br>longitud " + textoDb(kmDeCable(e)) + " km" : "") +
@@ -3690,7 +3690,7 @@ var UI = (function () {
     S.moviendoExtremo = null;
     S.lineaTemporal = null;
     reconstruirEstado(); renderTodo();
-    registrar("cable", "Cable " + e.id + ": la punta pasó de " + antes + " a " + idDisp + ":" + idIf + ".");
+    registrar("cable", "Cable " + nombreCable(e) + ": la punta pasó de " + antes + " a " + idDisp + ":" + idIf + ".");
     avisar("Cable movido: ahora llega a " + nombreDe(idDisp) + " por " + idIf + ".");
   }
 
@@ -4079,8 +4079,9 @@ var UI = (function () {
   function borrarSeleccion() {
     if (S.enlaceSel) {
       empujarHistorial();
+      var borrado = buscarEnlace(S.enlaceSel);
       S.topologia.enlaces = (S.topologia.enlaces || []).filter(function (e) { return e.id !== S.enlaceSel; });
-      registrar("topologia", "Se borró el enlace " + S.enlaceSel + ".");
+      registrar("topologia", "Se borró el enlace " + (borrado ? nombreCable(borrado) : S.enlaceSel) + ".");
       S.enlaceSel = null;
     } else if (seleccionados().length > 1) {
       var borrar = seleccionados();
@@ -4277,6 +4278,27 @@ var UI = (function () {
         c.appendChild(el("h2", "", escapar(mayus(cableTexto(e)))));
         var avisoCable = avisoFallaEnVivo("enlace", e.id);
         if (avisoCable) { c.appendChild(avisoCable); }
+        // Otro cable no puede verse igual: ni con el mismo nombre ni con un identificador ajeno.
+        var nombreRepetido = function (v) {
+          var t = v.trim();
+          return !!t && (S.topologia.enlaces || []).some(function (o) { return o !== e && (o.id === t || nombreCable(o) === t); });
+        };
+        var inpNombre = campoTexto(c, "Nombre", e.nombre || "", function (v) {
+          empujarHistorialSuave();
+          if (v.trim()) { e.nombre = v.trim(); } else { delete e.nombre; }
+          reconstruirEstado(); renderLienzo();
+          // La pestaña Captura nombra los cables.
+          if (S.pestañaInf === "captura") { renderInferior(); }
+        }, function (v) { return !nombreRepetido(v); });
+        inpNombre.addEventListener("input", function () {
+          avisoNombre.hidden = !nombreRepetido(inpNombre.value);
+        });
+        inpNombre.maxLength = 40;
+        inpNombre.placeholder = e.id;
+        var avisoNombre = el("p", "advertencia", "Otro cable ya se ve con ese nombre: elegí uno distinto.");
+        avisoNombre.hidden = true;
+        c.appendChild(avisoNombre);
+        c.appendChild(el("p", "leyenda", "Se ve sobre el cable. Si lo dejás vacío, figura su identificador: " + escapar(e.id) + "."));
         var sel = document.createElement("select");
         sel.innerHTML = "<option value='up'>activo</option><option value='down'>caído</option>";
         sel.value = e.estado;
@@ -4330,7 +4352,7 @@ var UI = (function () {
             empujarHistorial();
             e[cfg[0]] = n;
             reconstruirEstado();
-            registrar("calidad", cfg[1] + " del cable " + e.id + ": " + n + ".");
+            registrar("calidad", cfg[1] + " del cable " + nombreCable(e) + ": " + n + ".");
           });
           c.appendChild(etiqueta(cfg[1], inp)); c.appendChild(inp);
         });
@@ -5390,7 +5412,7 @@ var UI = (function () {
       escapar((function () {
         if (!prim) { return "sin interfaz con IP"; }
         var e = enlaceEnPuerto(d.id, prim.id);
-        return e ? (e.id + " (" + (enlaceEnFalla(e) ? "cortado en vivo" : e.estado) + ")") : "sin cable";
+        return e ? (nombreCable(e) + " (" + (enlaceEnFalla(e) ? "cortado en vivo" : e.estado) + ")") : "sin cable";
       })())));
     if (S.estado) {
       var arp = [];
@@ -5585,6 +5607,9 @@ var UI = (function () {
     return (e.tipo === "wireless" ? "el enlace inalámbrico entre " : "el cable entre ") +
       nombreDe(e.a.dispositivo) + " y " + nombreDe(e.b.dispositivo);
   }
+
+  // Cómo se llama un cable a la vista: el nombre que se le puso o, si no tiene, su identificador.
+  function nombreCable(e) { return (e && typeof e.nombre === "string" && e.nombre.trim()) || (e ? e.id : ""); }
 
   function mayus(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 
@@ -6194,7 +6219,7 @@ var UI = (function () {
     var oT = document.createElement("option"); oT.value = ""; oT.textContent = "Todos los cables"; selE.appendChild(oT);
     (S.topologia.enlaces || []).forEach(function (e) {
       var o = document.createElement("option"); o.value = e.id;
-      o.textContent = nombreDe(e.a.dispositivo) + " ↔ " + nombreDe(e.b.dispositivo) + " (" + e.id + ")";
+      o.textContent = nombreDe(e.a.dispositivo) + " ↔ " + nombreDe(e.b.dispositivo) + " (" + nombreCable(e) + ")";
       selE.appendChild(o);
     });
     if (!cap.activa && !cap.paquetes.length && S.enlaceSel && buscarEnlace(S.enlaceSel)) { cap.enlace = S.enlaceSel; }
@@ -6205,7 +6230,7 @@ var UI = (function () {
     var bIni = boton(cap.activa ? "Detener" : "Iniciar captura", cap.activa ? "" : "primario");
     bIni.addEventListener("click", function () {
       cap.activa = !cap.activa;
-      registrar("captura", cap.activa ? "Captura iniciada en " + (cap.enlace || "todos los cables") + "." : "Captura detenida.");
+      registrar("captura", cap.activa ? "Captura iniciada en " + (cap.enlace ? nombreCable(buscarEnlace(cap.enlace)) : "todos los cables") + "." : "Captura detenida.");
       renderInferior();
     });
     ctrl.appendChild(bIni);
@@ -6229,7 +6254,7 @@ var UI = (function () {
 
     var cuerpo = el("div", "simres");
     var lista = el("div", "recorrido");
-    lista.appendChild(el("div", "cab", "<span>Paquetes" + (cap.enlace ? " en " + escapar(cap.enlace) : " en todos los cables") + "</span>"));
+    lista.appendChild(el("div", "cab", "<span>Paquetes" + (cap.enlace ? " en " + escapar(nombreCable(buscarEnlace(cap.enlace)) || cap.enlace) : " en todos los cables") + "</span>"));
     var cont = el("div", "pasos");
     if (!filtro) {
       cont.appendChild(el("p", "", "El filtro no se entiende. Usá palabras como icmp, tcp, udp, dns o http, y expresiones como ip.addr==10.45.7.66 o tcp.port==80, separadas por espacios."));

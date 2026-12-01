@@ -207,6 +207,12 @@ var Escenarios = (function () {
     });
   }
 
+  // El nombre que se le puso a un cable, listo para anteponer: «Troncal: ».
+  var LARGO_NOMBRE_CABLE = 40;
+  function prefijoNombreCable(e) {
+    return e && typeof e.nombre === "string" && e.nombre.trim() ? e.nombre.trim() + ": " : "";
+  }
+
   // Calidad del enlace: latencia, jitter y pérdida.
   function validarCalidad(e, anotar) {
     var campo = "enlaces." + e.id;
@@ -970,6 +976,11 @@ var Escenarios = (function () {
         anotar("enlaces." + idE, "El cable \"" + idE + "\" no tiene sus dos puntas.");
         continue;
       }
+      if (e.nombre !== undefined && e.nombre !== null && typeof e.nombre !== "string") {
+        anotar("enlaces." + idE + ".nombre", "El nombre del cable \"" + idE + "\" tiene que ser un texto entre comillas.");
+      } else if (typeof e.nombre === "string" && e.nombre.length > LARGO_NOMBRE_CABLE) {
+        anotar("enlaces." + idE + ".nombre", "El nombre del cable \"" + idE + "\" es muy largo: van hasta " + LARGO_NOMBRE_CABLE + " caracteres.");
+      }
       validarCalidad(e, anotar);
       var sinTipo = e.tipo === undefined || e.tipo === null;
       if (sinTipo) {
@@ -1168,6 +1179,7 @@ var Escenarios = (function () {
     if (topo.enunciado !== undefined && typeof topo.enunciado !== "string") { delete topo.enunciado; }
     (Array.isArray(topo.enlaces) ? topo.enlaces : []).forEach(function (e) {
       if (esObjeto(e) && e.estado !== "up") { e.estado = "down"; }
+      if (esObjeto(e) && e.nombre !== undefined && (typeof e.nombre !== "string" || e.nombre.length > LARGO_NOMBRE_CABLE)) { delete e.nombre; }
     });
     (Array.isArray(topo.dispositivos) ? topo.dispositivos : []).forEach(function (d) {
       if (!esObjeto(d)) { return; }
@@ -2058,7 +2070,8 @@ var Escenarios = (function () {
       if (deEntrada && interfazBridge(dev)) { simple("bridge", "bridge"); }
     } else if (c === "enlace") {
       (topologia.enlaces || []).forEach(function (e) {
-        simple(e.id, nombreDisp(topologia, e.a.dispositivo) + " (" + e.a.interfaz + ") — " +
+        simple(e.id, prefijoNombreCable(e) +
+          nombreDisp(topologia, e.a.dispositivo) + " (" + e.a.interfaz + ") — " +
           nombreDisp(topologia, e.b.dispositivo) + " (" + e.b.interfaz + ")");
       });
     } else if (c === "ruta") {
@@ -2193,7 +2206,7 @@ var Escenarios = (function () {
       "ip-duplicada": quien + " toma la IP de " + nombreDisp(topologia, f.copiarDe),
       "gateway-incorrecto": quien + " con puerta de enlace " + (f.gateway || "?"),
       "enlace-caido": (e = buscarEnlace(topologia, f.enlace))
-        ? nombreDisp(topologia, e.a.dispositivo) + " — " + nombreDisp(topologia, e.b.dispositivo) : String(f.enlace),
+        ? prefijoNombreCable(e) + nombreDisp(topologia, e.a.dispositivo) + " — " + nombreDisp(topologia, e.b.dispositivo) : String(f.enlace),
       "nat-faltante": quien + " " + (f.interfaz || "?"),
       "redireccion-faltante": quien + ": " + String(f.protocolo || "?").toUpperCase() + " " + f.puerto,
       "dns-incorrecto": quien + " con DNS " + (f.dns || "ninguno"),
@@ -4742,6 +4755,23 @@ var Escenarios = (function () {
       comparar("enunciado: al recuperar el trabajo guardado se descarta sólo el que no sirve",
         [rec.ok, rec.topologia && rec.topologia.enunciado, rec.topologia && rec.topologia.dispositivos.length],
         [true, undefined, roto.dispositivos.length]);
+    })();
+
+    (function () {
+      var con = clonar(basica); con.enlaces[0].nombre = "Troncal del aula";
+      var vuelta = importar(exportar(con));
+      comparar("nombre de cable: viaja al exportar e importar y el id no cambia",
+        [vuelta.ok, vuelta.topologia && vuelta.topologia.enlaces[0].nombre, vuelta.topologia && vuelta.topologia.enlaces[0].id],
+        [true, "Troncal del aula", basica.enlaces[0].id]);
+      var malo = clonar(basica); malo.enlaces[0].nombre = 5;
+      comparar("nombre de cable: si no es un texto, el archivo se rechaza",
+        importar(JSON.stringify(malo)).errores.map(function (e) { return e.campo; }), ["enlaces." + basica.enlaces[0].id + ".nombre"]);
+      var largo = clonar(basica); largo.enlaces[0].nombre = new Array(42).join("x");
+      comparar("nombre de cable: uno de más de 40 caracteres se rechaza", importar(JSON.stringify(largo)).ok, false);
+      var rec = recuperar(JSON.stringify(malo));
+      comparar("nombre de cable: al recuperar el trabajo guardado se descarta sólo el que no sirve",
+        [rec.ok, rec.topologia && rec.topologia.enlaces[0].nombre, rec.topologia && rec.topologia.enlaces.length],
+        [true, undefined, basica.enlaces.length]);
     })();
 
     return { total: total, pasadas: pasadas, fallos: fallos };
