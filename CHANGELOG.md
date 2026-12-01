@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.20.0 — 2026-11-30
+
+- **El simulador arranca en tema oscuro**, aunque el sistema use el claro. El botón **Tema claro** de la barra lo cambia, y la elección **queda guardada** en el navegador. La imagen exportada sigue saliendo en claro.
+- **Pantallas angostas.** En tabletas, proyectores y ventanas de menos de 1100 px, los paneles laterales se angostan para que el lienzo conserve su lugar, y la barra del lienzo pasa a varios renglones en vez de salirse. **Ajustar** deja la red debajo de la barra y, en ventanas bajas, aleja más para que entre entera.
+
 ## 1.19.1 — 2026-11-30
 
 - **Importar avisa antes de que algo se rompa.** Ya no se abren archivos con el `escenario` mal formado (por ejemplo, `fallas` que no es una lista), que dejaban sin funcionar el panel **Laboratorio**; ni cables sin `estado` o sin `tipo`, que se abrían con la red cortada o con un mensaje confuso; ni registros DNS CNAME, MX, NS o PTR con una IP donde va un nombre. Cuando un archivo no se puede abrir, el motivo ahora aparece en pantalla y dice qué elemento está mal (antes quedaba sólo en el registro). Los ejercicios a medio armar se abren como antes.

@@ -1,10 +1,11 @@
-// Ayudas para correr código en un Chrome headless propio, por CDP (puerto 9333).
+// Ayudas para correr código en un Chrome headless propio, por CDP, en un puerto libre que elige
+// Chrome: con un puerto fijo, un Chrome que quedó abierto respondía en lugar del nuevo y la prueba
+// medía otra página.
 // Chrome se busca en CHROME_PATH o en las rutas habituales de cada sistema.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const PUERTO = 9333;
 const esperar = ms => new Promise(r => setTimeout(r, ms));
 
 function chromePath() {
@@ -25,15 +26,21 @@ function chromePath() {
 // expresión (awaitPromise incluido); cmd manda un comando CDP cualquiera (las capturas lo usan).
 // Llamar a cerrar() siempre, aunque falle algo.
 async function abrirPagina(url, perfil, esperaCarga = 3000) {
+  // Chrome anota en el perfil el puerto que eligió. Se borra antes el de una corrida anterior.
+  const anotado = path.join(perfil, 'DevToolsActivePort');
+  fs.rmSync(anotado, { force: true });
   const chrome = spawn(chromePath(),
-    ['--headless=new', '--remote-debugging-port=' + PUERTO, '--user-data-dir=' + perfil, '--window-size=1400,900', '--no-first-run', 'about:blank'],
+    ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + perfil, '--window-size=1400,900', '--no-first-run', 'about:blank'],
     { stdio: 'ignore' });
   let pag;
   for (let i = 0; i < 50 && !pag; i++) {
     await esperar(200);
-    try { pag = (await (await fetch('http://127.0.0.1:' + PUERTO + '/json')).json()).find(p => p.type === 'page'); } catch (e) { /* aún no escucha */ }
+    try {
+      const puerto = Number(fs.readFileSync(anotado, 'utf8').split(String.fromCharCode(10))[0]);
+      pag = (await (await fetch('http://127.0.0.1:' + puerto + '/json')).json()).find(p => p.type === 'page');
+    } catch (e) { /* aún no escucha */ }
   }
-  if (!pag) { chrome.kill(); throw new Error('Chrome no abrió el puerto ' + PUERTO + ' (CHROME_PATH: ' + chromePath() + ')'); }
+  if (!pag) { chrome.kill(); throw new Error('Chrome no abrió el puerto de depuración (CHROME_PATH: ' + chromePath() + ')'); }
 
   const ws = new WebSocket(pag.webSocketDebuggerUrl);
   let id = 0; const pendientes = {};

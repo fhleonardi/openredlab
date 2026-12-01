@@ -37,7 +37,7 @@
 
 | Zona | Para qué sirve |
 |---|---|
-| **Barra de arriba** | Los cuatro modos (Topología, Subredes, Desafío, Docente), **Ejemplos…**, **Nueva red**, **Importar** y **Exportar**, tema oscuro, **Presentación** y **Acerca de** (el botón ⓘ o el logo). |
+| **Barra de arriba** | Los cuatro modos (Topología, Subredes, Desafío, Docente), **Ejemplos…**, **Nueva red**, **Importar** y **Exportar**, **Tema claro** (arranca en oscuro y recuerda lo que elijas), **Presentación** y **Acerca de** (el botón ⓘ o el logo). |
 | **Columna izquierda** | Los dispositivos que podés agregar y la herramienta de cable. Arrastrá un ítem al lienzo, o hacé clic en él y después donde lo querés poner. |
 | **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red), **Dominios** (también **Redes IP**), **Puertos** (el nombre de cada puerto y su vecino), **Ordenar** (acomoda la red por niveles) y **Exportar imagen**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
 | **Panel derecho** | La configuración del equipo seleccionado, en pestañas (las de cada equipo están en la tabla de abajo). En routers y switches también elegís el **modelo**. |

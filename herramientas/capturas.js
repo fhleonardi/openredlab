@@ -82,11 +82,17 @@ var CAPTURAS = [
   try {
     await pag.cmd('Emulation.setDeviceMetricsOverride', { width: ANCHO, height: ALTO, deviceScaleFactor: 1, mobile: false });
     // Sin animaciones: la captura sale igual cada vez.
-    await pag.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: 'light' }] });
+    await pag.cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     for (var c of CAPTURAS) {
       // Cada captura parte de la página recién abierta: nada queda de la anterior.
       await pag.cmd('Page.reload', {});
       await esperar(900);
+      // Las guías son páginas claras: las capturas salen en tema claro (el simulador arranca en oscuro).
+      // La elección queda guardada en el perfil: de la segunda captura en adelante ya arranca en claro.
+      await enPagina(c.archivo, `(function () { var t = Array.from(document.querySelectorAll('.simbarra button')).find(b => b.textContent === 'Tema claro');
+        if (t) { t.click(); }
+        if (document.querySelector('.simraiz.oscuro')) { throw new Error('No se pudo pasar al tema claro'); }
+        return 'ok'; })()`);
       await enPagina(c.archivo, `(function () { ${AYUDAS} ${c.preparar} return 'ok'; })()`);
       // El cartel de aviso dura unos segundos: no es parte de lo que se quiere mostrar.
       await esperar(10000);

@@ -23,7 +23,7 @@ Esta guía explica cómo usar OpenRedLab en clase, qué mostrar en cada unidad d
 | **Desafío** | Abre la pestaña Simulación, donde está *Verificar diseño VLSM*. |
 | **Docente** | Oculta los avisos de configuración, suma la pestaña **Laboratorio** (fallas, objetivos y sectores) y muestra el botón **Exportar para el alumno**. |
 
-**Para proyectar.** La tecla **F** (o *Presentación*) oculta la paleta y las propiedades, agranda los rótulos y deja la franja de abajo en una línea. *Tema oscuro* ayuda con algunos proyectores. Al abrir un ejemplo o un archivo, la red aparece entera en pantalla.
+**Para proyectar.** La tecla **F** (o *Presentación*) oculta la paleta y las propiedades, agranda los rótulos y deja la franja de abajo en una línea. El simulador arranca en tema oscuro; si el proyector se ve mejor con fondo claro, está el botón **Tema claro**; el navegador recuerda la elección. Al abrir un ejemplo o un archivo, la red aparece entera en pantalla.
 
 **Los ejemplos.** En **Ejemplos…** hay dieciséis redes listas:
 
