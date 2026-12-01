@@ -13,7 +13,7 @@ Los archivos de red llevan el número de su formato (`version`) y la versión de
 ## 1.21.0 — 2026-12-01
 
 - **El tema oscuro, renovado.** Colores nuevos con más contraste, la paleta, las propiedades y la franja inferior en tarjetas, una grilla de puntos en el lienzo y un brillo en el equipo elegido.
-- **Iconos luminosos en el tema oscuro**, con la misma familia de color de siempre (router ámbar, switch verde, firewall rojizo). Servidor e IoT ahora se distinguen mejor.
+- **Iconos luminosos en el tema oscuro**, con la misma familia de color de siempre (router ámbar, switch verde, firewall rojizo), salvo **IoT**, que pasa a violeta para no confundirse con Servidor.
 - El **tema claro** y la **imagen exportada** no cambian.
 - En la pestaña **DNS** de un servidor, los registros entran en el panel angosto sin desplazarse de costado.
 

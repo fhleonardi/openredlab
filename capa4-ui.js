@@ -432,9 +432,11 @@ var UI = (function () {
     oscuro: { meta: "#0b1220", fondo: "#070b12", esquema: "dark" }
   };
 
-  /* En el tema oscuro cada tipo usa un solo color luminoso, de trazo, sobre un recuadro apenas teñido.
+  /* En el tema oscuro cada tipo usa un solo color luminoso, de trazo, sobre un recuadro apenas teñido: el de la
+   * familia que usa en el claro, salvo IoT, que pasa a violeta para no confundirse con Servidor.
    * Van como reglas de estilo: los atributos del SVG conservan los colores claros, que son los de la
    * imagen exportada (imagenSvg quita el tema antes de copiar los estilos). */
+  var PASO_GRILLA = 22;
   var COLORES_ICONO_OSCURO = {
     "pc": "#38bdf8", "servidor": "#818cf8", "firewall": "#fb7a59", "internet": "#7dd3fc", "camara": "#f472b6", "ap": "#67e8f9",
     "iot": "#c084fc", "router": "#fbbf24", "switch-l2": "#4ade80", "hub": "#cbd5e1", "olt": "#fb923c", "splitter": "#e2e8f0", "ont": "#86efac"
@@ -443,7 +445,8 @@ var UI = (function () {
   function reglasIconoOscuro() {
     var base = ".simraiz.oscuro .ico";
     return base + "{filter:drop-shadow(0 0 3px var(--ico-brillo));}" +
-      base + "-caja{fill:var(--ico);fill-opacity:.14;stroke:var(--ico);stroke-opacity:.65;}" +
+      // Opaco, como en el claro: los cables pasan por detrás. Donde no hay color-mix queda el color del panel.
+      base + "-caja{fill:var(--sim-panel);fill:color-mix(in srgb,var(--ico) 14%,var(--sim-fondo));fill-opacity:1;stroke:var(--ico);stroke-opacity:.65;}" +
       base + "-trazo{stroke:var(--ico);}" + base + "-texto{fill:var(--ico);}" +
       Object.keys(COLORES_ICONO_OSCURO).map(function (k) {
         var c = COLORES_ICONO_OSCURO[k];
@@ -456,12 +459,14 @@ var UI = (function () {
     ".simraiz.oscuro{color-scheme:dark;--sim-fondo:#070b12;--sim-texto:#f1f5f9;--sim-tenue:#94a3b8;--sim-panel:#0f172a;--sim-borde:#27344b;--sim-acento:#22d3ee;--sim-ok:#34d399;--sim-okfondo:#0c2a22;--sim-mal:#fb7185;--sim-malfondo:#35151f;--sim-aviso:#f59e0b;--sim-cabecera:#0b1220;--sim-sobreacento:#04121a;--sim-apagado:#64748b;--sim-an-pedido:#38bdf8;--sim-an-respuesta:#34d399;--sim-an-apertura:#a78bfa;--sim-an-cierre:#f59e0b;--sim-an-equipob:#e879f9;--sim-an-cliente:#60a5fa;--sim-an-servidor:#c4b5fd;--sim-an-otro:#94a3b8;--sim-fila-icmp:rgba(252,224,255,.12);--sim-fila-tcp:rgba(231,230,255,.16);--sim-fila-udp:rgba(218,238,255,.14);}",
     // El aspecto del tema oscuro: resplandor de fondo, grilla en el lienzo, paneles en tarjetas y brillo en lo elegido.
     ".simraiz.oscuro{background-image:radial-gradient(900px 520px at 15% 10%,rgba(34,211,238,.08),transparent 60%),radial-gradient(850px 540px at 85% 15%,rgba(59,130,246,.09),transparent 62%),radial-gradient(750px 460px at 55% 92%,rgba(16,185,129,.07),transparent 60%);}",
-    ".simraiz.oscuro svg.lienzo{background-image:radial-gradient(rgba(148,163,184,.17) 1px,transparent 1.5px);background-size:22px 22px;}",
+    ".simraiz.oscuro svg.lienzo{background-image:radial-gradient(rgba(148,163,184,.17) 1px,transparent 1.5px);background-size:" + PASO_GRILLA + "px " + PASO_GRILLA + "px;}",
+    ".simraiz.oscuro .simlienzo{background:transparent;}",
     // La tarjeta se hace con un borde transparente que ocupa parte del relleno: el panel mide lo mismo que sin ella.
     ".simraiz.oscuro .simcuerpo>.simpaleta,.simraiz.oscuro .simcuerpo>.simprop,.simraiz.oscuro>.siminf{border:6px solid transparent;border-radius:18px;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--sim-borde),inset 0 2px 0 rgba(255,255,255,.05);}",
-    ".simraiz.oscuro .simcuerpo>.simpaleta{padding:4px;}",
-    ".simraiz.oscuro .simcuerpo>.simprop{padding:4px;}",
-    ".simraiz.oscuro>.siminf{padding:2px 6px 3px;}",
+    ".simraiz.oscuro .simcuerpo>.simpaleta{padding:2px 3px 2px 2px;}",
+    ".simraiz.oscuro .simcuerpo>.simprop{padding:4px 4px 4px 5px;}",
+    ".simraiz.oscuro>.siminf{padding:1px 6px 2px;}",
+    ".simraiz.oscuro>.siminf.colapsado{border-top-width:0;border-bottom-width:0;padding-top:0;padding-bottom:0;}",
     ".simraiz.oscuro .simtools{border-radius:12px;box-shadow:0 8px 24px -8px rgba(0,0,0,.7);}",
     ".simraiz.oscuro rect.seleccion{filter:drop-shadow(0 0 6px var(--sim-acento));}",
     ".simraiz.oscuro g.nodo:has(rect.seleccion) .ico{filter:drop-shadow(0 0 9px var(--ico));}",
@@ -1567,6 +1572,11 @@ var UI = (function () {
   function aplicarVista() {
     S.capaMundo.setAttribute("transform",
       "translate(" + S.vista.x + " " + S.vista.y + ") scale(" + S.vista.k + ")");
+    // La grilla del tema oscuro acompaña; muy alejada, se dibuja un punto de cada dos.
+    var paso = PASO_GRILLA * S.vista.k;
+    while (paso < PASO_GRILLA * 0.65) { paso *= 2; }
+    S.svg.style.backgroundSize = paso + "px " + paso + "px";
+    S.svg.style.backgroundPosition = S.vista.x + "px " + S.vista.y + "px";
   }
 
   // Lo que la barra del lienzo tapa arriba: en un lienzo angosto ocupa varios renglones.

@@ -3084,6 +3084,30 @@ var Autotest = (function () {
       var imagen = UI.imagenSvg() || "";
       var router = oscuros.filter(function (x) { return /ico-router/.test(x.tipo); })[0];
       if (!router || imagen.indexOf(router.claro) < 0 || imagen.indexOf(router.visto) >= 0) { prob.push("la imagen exportada no usa los colores claros"); }
+      // El recuadro tapa los cables que pasan por detrás.
+      document.querySelectorAll("svg.lienzo g.ico rect.ico-caja").forEach(function (r) {
+        var s = getComputedStyle(r), canales = s.fill.match(/[\d.]+/g) || [];
+        var alfa = s.fill.indexOf("rgba") === 0 || s.fill.indexOf("/") >= 0 ? Number(canales[canales.length - 1]) : 1;
+        if (s.fill === "none" || Number(s.fillOpacity) < 1 || alfa < 1) { prob.push("un recuadro de icono deja ver los cables"); }
+      });
+      if (getComputedStyle(document.querySelector(".simlienzo")).backgroundColor !== "rgba(0, 0, 0, 0)") { prob.push("el lienzo tapa el resplandor de fondo"); }
+      // La grilla acompaña al zoom.
+      var lienzo = document.querySelector("svg.lienzo");
+      var antes = getComputedStyle(lienzo).backgroundSize;
+      document.querySelector(".simtools button[data-h=mas]").click();
+      if (getComputedStyle(lienzo).backgroundSize === antes) { prob.push("la grilla no acompaña al zoom"); }
+      // Con la franja inferior colapsada, las pestañas entran enteras.
+      var inf = document.querySelector(".siminf");
+      function botonFranja(texto) { return Array.prototype.filter.call(inf.querySelectorAll("button"), function (b) { return b.textContent === texto; })[0]; }
+      var colapsar = botonFranja("Colapsar");
+      if (colapsar && inf.offsetHeight) {
+        colapsar.click();
+        var caja = inf.getBoundingClientRect(), borde = parseFloat(getComputedStyle(inf).borderBottomWidth);
+        var cortadas = Array.prototype.filter.call(inf.querySelectorAll(".tabs button"), function (b) { return b.getBoundingClientRect().bottom > caja.bottom - borde + 0.5; });
+        if (cortadas.length) { prob.push("colapsada, la franja inferior corta las pestañas"); }
+        var expandir = botonFranja("Expandir");
+        if (expandir) { expandir.click(); }
+      }
       bTema.click();
       iconos().forEach(function (x) { if (x.visto !== x.claro) { prob.push(x.tipo + " no usa su color claro en el tema claro"); } });
       if (prob.length === 0) { return fila(50, nombre, true, oscuros.length + " tipos con color propio en oscuro; claros en el tema claro y en la imagen."); }
