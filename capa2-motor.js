@@ -4326,12 +4326,12 @@ var Motor = (function () {
     }
     var cliente = buscarDispositivo(estado, idCliente);
     var nombreCliente = cliente ? (cliente.nombre || cliente.id) : idCliente;
+    var tramasConexion = [];
     if (!(puerto >= 1 && puerto <= 65535)) {
       return fallo({ codigo: "ENTRADA", titulo: "El puerto no es válido", explicacion: "Un puerto va de 1 a 65535.", sugerencia: "Revisá el número de puerto." });
     }
     var texto = String(destino === undefined || destino === null ? "" : destino).trim().toLowerCase();
     var ip = texto;
-    var tramasConexion = [];
     if (!Red.esIpValida(texto)) {
       if (!pareceNombre(texto)) {
         return fallo({ codigo: "ENTRADA", titulo: "La dirección de destino no es válida", explicacion: "\"" + texto + "\" no es una dirección IP ni un nombre válido. Una IP tiene cuatro números del 0 al 255 separados por puntos, por ejemplo 10.45.7.122.", sugerencia: "Escribí una IP o un nombre como www.google.com." });
@@ -6524,6 +6524,9 @@ var Motor = (function () {
         dns: { zona: "oficina.local", recursivo: true, registros: [{ nombre: "www.oficina.local", tipo: "A", valor: "192.168.1.53" }] } };
       topo.dispositivos.push(srv);
       topo.enlaces.push(fabEnlace("l9", "srv", "eth0", "sw1", "fa0/3"));
+      var sinPuerto;
+      try { sinPuerto = conectar(crearEstado(topo), "pc1", "192.168.1.53", "tcp", NaN).diagnostico.codigo; } catch (e) { sinPuerto = e.message; }
+      comparar("conectar sin puerto da un diagnóstico", sinPuerto, "ENTRADA");
       var http = conectar(crearEstado(topo), "pc1", "192.168.1.53", "tcp", 80);
       comparar("TCP: conexión HTTP establecida", http.exito, true);
       comparar("TCP: handshake de tres pasos", http.segmentos.slice(0, 3).map(function (x) { return x.flags; }), ["SYN", "SYN-ACK", "ACK"]);
