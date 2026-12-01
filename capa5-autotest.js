@@ -3892,7 +3892,79 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55];
+  // Deshacer vuelve atrás lo que se escribió en un campo, de a un campo por vez.
+  function crit56() {
+    var nombre = "Deshacer devuelve lo que se escribió en un campo de texto (IP, puerta de enlace, ruta) entero, de a un campo por vez, sin saltar a la red anterior";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    var direccion = location.href;
+    function campo(rotulo) {
+      var lab = Array.prototype.filter.call(document.querySelectorAll(".simprop label"), function (l) { return l.textContent === rotulo; })[0];
+      return lab ? document.getElementById(lab.htmlFor) : null;
+    }
+    // Como al teclear: entrar al campo, un evento por tecla y, al salir, el cambio.
+    function teclear(rotulo, texto) {
+      var i = campo(rotulo);
+      i.dispatchEvent(new Event("focus"));
+      i.value = "";
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+      for (var k = 1; k <= texto.length; k++) { i.value = texto.slice(0, k); i.dispatchEvent(new Event("input", { bubbles: true })); }
+      i.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    function boton(h) { document.querySelector(".simtools [data-h=" + h + "]").click(); }
+    function equipo(nom) { return UI.topologiaActual().dispositivos.filter(function (d) { return d.nombre === nom; })[0]; }
+    function pestana(nom) {
+      Array.prototype.forEach.call(document.querySelectorAll(".simprop [role=tab]"), function (b) { if (b.textContent === nom) { b.click(); } });
+    }
+    function abrirEjemplo(id) {
+      var sel = document.querySelector(".simbarra select[aria-label='Topologías de ejemplo']");
+      sel.value = id; sel.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      // Como el alumno: abre una red y después otra, que queda encima en el historial.
+      abrirEjemplo("basica");
+      abrirEjemplo("dos-subredes");
+      var red = ejemploPorId("dos-subredes").topologia.nombre;
+      UI.seleccionar(equipo("PC-2").id); pestana("Configuración");
+      teclear("Dirección IP", "192.168.1.30");
+      teclear("Puerta de enlace predeterminada", "");
+      if (equipo("PC-2").interfaces[0].ip !== "192.168.1.30" || equipo("PC-2").gateway !== null) { prob.push("no se pudo escribir en los campos"); }
+      boton("deshacer");
+      if (UI.topologiaActual().nombre !== red) { prob.push("Deshacer volvió a la red anterior"); }
+      else {
+        if (equipo("PC-2").gateway !== "192.168.1.1") { prob.push("Deshacer no devuelve la puerta de enlace borrada"); }
+        if (equipo("PC-2").interfaces[0].ip !== "192.168.1.30") { prob.push("un Deshacer volvió atrás más de un campo"); }
+        boton("deshacer");
+        if (equipo("PC-2").interfaces[0].ip !== "192.168.1.20") { prob.push("Deshacer no devuelve la IP entera (quedó " + equipo("PC-2").interfaces[0].ip + ")"); }
+        // Lo que no cambia la red no es un paso: Rehacer sigue disponible.
+        UI.seleccionar(equipo("PC-2").id); pestana("Configuración");
+        var gw = campo("Puerta de enlace predeterminada");
+        gw.dispatchEvent(new Event("focus"));
+        gw.value = "192.168.1.1 ";
+        gw.dispatchEvent(new Event("input", { bubbles: true }));
+        boton("rehacer");
+        if (equipo("PC-2").interfaces[0].ip !== "192.168.1.30") { prob.push("escribir el mismo valor borró lo que había para rehacer"); }
+        UI.seleccionar(equipo("R1").id); pestana("Rutas");
+        Array.prototype.forEach.call(document.querySelectorAll(".simprop button"), function (b) { if (b.textContent === "Agregar ruta") { b.click(); } });
+        teclear("Siguiente salto", "192.168.1.2");
+        boton("deshacer");
+        var ruta = equipo("R1").rutas[0];
+        if (!ruta || ruta.siguienteSalto) { prob.push("Deshacer no devuelve el siguiente salto de una ruta"); }
+      }
+      if (prob.length === 0) { return fila(56, nombre, true, "Cada campo escrito se deshace entero y por separado, también en las rutas, sin cambiar de red."); }
+      return fila(56, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(56, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { history.replaceState(null, "", direccion); } catch (e1) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
