@@ -228,7 +228,7 @@ El **filtro** acepta palabras como `icmp`, `tcp`, `udp`, `dns` o `http`, y expre
 
 Un **hub** (en la Configuración del switch, modelo *Hub de 8 puertos*) repite cada trama por todos sus puertos: la reciben todos y sólo el destino la acepta. Un **switch** la manda sólo por el puerto del destino, gracias a su tabla MAC. Un **router** no deja pasar los broadcast de una red a otra.
 
-Abajo a la izquierda del lienzo está siempre la cuenta de dominios (un clic en un número los pinta; con **Dominios** se pliega). La cuenta es la de la red dibujada: un cable caído o un equipo apagado no la cambian. El selector **Dominios** de la barra del lienzo pinta y cuenta los **dominios de colisión** (los equipos que comparten el medio: todo lo que cuelga de un hub, o una celda inalámbrica; cada puerto de switch es uno) y los **dominios de broadcast** (hasta dónde llega un broadcast: los corta el router).
+Abajo a la izquierda del lienzo está siempre la cuenta de dominios (un clic en un número los pinta; con **Dominios** se pliega). La cuenta es la de la red dibujada: un cable caído no la cambia. Apagar un router con bridge sí, porque sus puertos dejan de conmutar entre ellos. El selector **Dominios** de la barra del lienzo pinta y cuenta los **dominios de colisión** (los equipos que comparten el medio: todo lo que cuelga de un hub, o una celda inalámbrica; cada puerto de switch es uno) y los **dominios de broadcast** (hasta dónde llega un broadcast: los corta el router).
 
 Su tercera opción, **Redes IP**, pinta cada segmento con el color de su red y abre una leyenda con cada red (dirección y prefijo) y sus equipos. La leyenda avisa tres errores típicos:
 

@@ -3319,6 +3319,22 @@ var Autotest = (function () {
         UI.seleccionar("pc2");
         if (rango.value !== "24" || /probando/i.test(calc.textContent)) { prob.push("la prueba pasa a otro equipo"); }
         if (!rango.getAttribute("aria-label")) { prob.push("el deslizador no tiene nombre"); }
+        // La prueba no sobrevive a abrir la red otra vez ni a soltar y volver a elegir el equipo.
+        UI.seleccionar("pc1"); mover(26);
+        UI.cargarTopologia(clonar(ejemploPorId("oficina-dns").topologia)); UI.seleccionar("pc1");
+        if (rango.isConnected === false) { rango = calc.querySelector("input[type=range]"); }
+        rango = document.querySelector(".calc input[type=range]");
+        if (rango.value !== "24") { prob.push("la prueba sigue después de abrir la red otra vez"); }
+        mover(26); UI.seleccionar(null); UI.seleccionar("pc1");
+        rango = document.querySelector(".calc input[type=range]");
+        if (rango.value !== "24") { prob.push("la prueba sigue después de soltar el equipo"); }
+        // La regla marca el corte en la misma columna que los bits.
+        [0, 8, 26, 31].forEach(function (v) {
+          mover(v);
+          var cortes = document.querySelectorAll(".calc .bits .corte");
+          var lugares = Array.prototype.map.call(cortes, function (n) { return Math.round(n.getBoundingClientRect().left); });
+          if (lugares.length !== 3 || Math.max.apply(null, lugares) - Math.min.apply(null, lugares) > 1) { prob.push("con /" + v + " la regla no marca el corte donde los bits (" + lugares.join(",") + ")"); }
+        });
       }
       if (prob.length === 0) { return fila(52, nombre, true, "Contadores " + conSwitch.join("/") + " con switch, actualizados con hub; /26 de prueba sin tocar el equipo."); }
       return fila(52, nombre, false, "Falla: " + prob.join("; ") + ".");

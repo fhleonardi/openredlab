@@ -1675,7 +1675,19 @@ var UI = (function () {
 
   // Las leyendas de abajo a la derecha llegan, como mucho, hasta debajo de la barra.
   function ajustarAltoLeyendas() {
-    if (S.leyendas) { S.leyendas.style.maxHeight = "calc(100% - " + (margenVista() + 16) + "px)"; }
+    if (!S.leyendas) { return; }
+    S.leyendas.style.bottom = "";
+    var abajo = 12;
+    var cuadro = S.cuadroDominios && S.cuadroDominios.caja;
+    if (cuadro && !cuadro.hidden) {
+      var c = cuadro.getBoundingClientRect(), l = S.leyendas.getBoundingClientRect();
+      // En un lienzo angosto no entran al lado de los contadores: van arriba.
+      if (c.width && l.width && l.left < c.right + 8) {
+        abajo = Math.round(S.leyendas.parentNode.getBoundingClientRect().bottom - c.top) + 8;
+        S.leyendas.style.bottom = abajo + "px";
+      }
+    }
+    S.leyendas.style.maxHeight = "calc(100% - " + (margenVista() + 4 + abajo) + "px)";
   }
 
   // Hasta dónde alejan a mano la rueda y «−». Si «Ajustar» dejó la vista más lejos, alejar no acerca.
@@ -1706,7 +1718,8 @@ var UI = (function () {
     maxY += S.presentacion ? 210 : 130;
     var rect = S.svg.getBoundingClientRect();
     var arriba = margenVista();
-    var abajo = S.cuadroDominios && !S.cuadroDominios.caja.hidden ? S.cuadroDominios.caja.offsetHeight + 6 : 0;
+    var cuadro = S.cuadroDominios && !S.cuadroDominios.caja.hidden ? S.cuadroDominios.caja.getBoundingClientRect() : null;
+    var abajo = cuadro && cuadro.height ? Math.max(0, rect.bottom - cuadro.top + 6) : 0;
     var altoUtil = Math.max(100, rect.height - arriba - abajo);
     var w = Math.max(200, maxX - minX);
     var h = Math.max(200, maxY - minY);
@@ -1746,17 +1759,23 @@ var UI = (function () {
       S.verContadores = !S.verContadores;
       guardarPreferencia(CLAVE_CONTADORES, S.verContadores ? "si" : "no");
       actualizarContadores();
+      ajustarAltoLeyendas();
     });
     S.cuadroDominios = { caja: caja, plegar: plegar, botones: botones };
     return caja;
   }
 
-  function actualizarContadores() {
+  // Los dominios del estado que se está dibujando, o null.
+  function dominiosActuales() {
+    try { return S.estado && Motor.dominios ? Motor.dominios(S.estado) : null; } catch (e) { return null; }
+  }
+
+  // `calculados`: los que el dibujo del lienzo ya pidió, para no repetir la cuenta.
+  function actualizarContadores(calculados) {
     var c = S.cuadroDominios;
     if (!c) { return; }
-    var doms = null;
-    try { doms = S.estado && Motor.dominios ? Motor.dominios(S.estado) : null; } catch (e) { doms = null; }
-    c.caja.hidden = !doms || !(S.topologia.dispositivos || []).length;
+    var doms = S.verContadores ? (calculados || dominiosActuales()) : null;
+    c.caja.hidden = !S.estado || !(S.topologia.dispositivos || []).length;
     c.plegar.textContent = "Dominios " + (S.verContadores ? "\u25BE" : "\u25B8");
     c.plegar.setAttribute("aria-expanded", String(!!S.verContadores));
     c.botones.forEach(function (x) {
@@ -2025,6 +2044,7 @@ var UI = (function () {
     cab.addEventListener("click", function () {
       S.leyendaRedesPlegada = !S.leyendaRedesPlegada;
       dibujarLeyendaRedes(calcularRedesIp());
+      ajustarAltoLeyendas();
       var nuevo = S.leyendaRedes.querySelector(".cab");
       if (nuevo) { nuevo.focus(); }
     });
@@ -2139,10 +2159,10 @@ var UI = (function () {
       if (S.cuentaDominios) { S.cuentaDominios.textContent = redesVista.lista.length + (redesVista.lista.length === 1 ? " red" : " redes"); }
     }
     dibujarLeyendaRedes(redesVista);
-    actualizarContadores();
+    var calculados = null;
     if (S.verDominios && S.verDominios !== "redes" && S.estado && Motor.dominios) {
-      var doms = [];
-      try { doms = Motor.dominios(S.estado)[S.verDominios] || []; } catch (e) { doms = []; }
+      calculados = dominiosActuales();
+      var doms = (calculados && calculados[S.verDominios]) || [];
       var palabra = S.verDominios === "colision" ? "colisión" : "broadcast";
       doms.forEach(function (dom, k) {
         dom.enlaces.forEach(function (idE) {
@@ -2163,6 +2183,7 @@ var UI = (function () {
       });
       if (S.cuentaDominios) { S.cuentaDominios.textContent = doms.length + (doms.length === 1 ? " dominio" : " dominios"); }
     }
+    actualizarContadores(calculados);
 
     (S.topologia.enlaces || []).forEach(function (e) {
       var a = porId[e.a.dispositivo], b = porId[e.b.dispositivo];
@@ -3681,6 +3702,7 @@ var UI = (function () {
   }
 
   function dibujarPropiedades() {
+    if (S.prefijoPrueba && S.prefijoPrueba.dispositivo !== S.seleccionado) { S.prefijoPrueba = null; }
     var c = S.prop;
     c.innerHTML = "";
     if (S.enlaceSel && !S.seleccionado) {
@@ -7228,7 +7250,7 @@ var UI = (function () {
     rango.addEventListener("input", function () {
       var d = S.deslizador;
       var n = Number(rango.value);
-      S.prefijoPrueba = n === d.real ? null : { clave: d.clave, prefijo: n };
+      S.prefijoPrueba = n === d.real ? null : { clave: d.clave, dispositivo: S.seleccionado, prefijo: n };
       refrescarCalculo();
     });
     volver.addEventListener("click", function () { S.prefijoPrueba = null; refrescarCalculo(); rango.focus(); });
@@ -7236,6 +7258,17 @@ var UI = (function () {
     [rotulo, rango, salida, volver].forEach(function (n) { caja.appendChild(n); });
     S.deslizador = { caja: caja, rango: rango, salida: salida, volver: volver, real: null, clave: null };
     return caja;
+  }
+
+  // La línea que rotula las dos partes: mide lo mismo que los 32 bits con sus puntos y marca el corte
+  // en la misma columna. Si un rótulo no entra en su parte, se acorta.
+  function reglaDeBits(corte) {
+    var total = 35, izquierda = Math.max(0, Math.min(total, corte)), derecha = total - izquierda;
+    function rotulo(largo, corto, lugar) { return lugar >= largo.length ? largo : (lugar >= corto.length ? corto : ""); }
+    var red = rotulo("bits de red", "red", izquierda), host = rotulo("bits de host", "host", derecha);
+    var antes = red + "\u2500".repeat(izquierda - red.length);
+    var despues = "\u2500".repeat(derecha - host.length) + host;
+    return antes + (derecha ? "<span class='corte'>" + despues.charAt(0) + "</span>" + despues.slice(1) : "");
   }
 
   function binarioColoreado(binario, corte) {
@@ -7249,7 +7282,8 @@ var UI = (function () {
     var html = "";
     for (var j = 0; j < conPuntos.length; j++) {
       var ch = conPuntos[j];
-      if (ch === ".") { html += "."; continue; }
+      // En /8, /16 y /24 el corte cae sobre un punto: la línea va ahí.
+      if (ch === ".") { html += j === corteAjust ? "<span class='corte'>.</span>" : "."; continue; }
       var bit = j - (j > 26 ? 3 : (j > 17 ? 2 : (j > 8 ? 1 : 0)));
       var clase = bit < (S.corteBits !== undefined ? S.corteBits : 24) ? "red" : "host";
       var marca = (j === corteAjust) ? " corte" : "";
@@ -7315,8 +7349,7 @@ var UI = (function () {
     }
     html += "</div>";
     html += "<div class='binario bits'>IP&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;" + binarioColoreado(det.ipBinario, det.cortePosicion) + "<br>";
-    html += "<span style='font-size:11px'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;" +
-      "bits de red".padEnd(det.bitsRed, "─") + "│" + "bits de host".padStart(det.bitsHost, "─") + "</span><br>";
+    html += "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;" + reglaDeBits(det.cortePosicion) + "<br>";
     // "IP" más seis espacios y "Máscara" más uno ocupan lo mismo: los bits quedan alineados.
     html += "Máscara&nbsp;" + binarioColoreado(det.mascaraBinaria, det.cortePosicion) + "</div></section>";
     html += "<section><h3>Resultado</h3><div class='grid'>";
@@ -9069,6 +9102,7 @@ var UI = (function () {
   // ella y se descartan las fallas en vivo, el DNS real y la selección.
   function olvidarRed() {
     S.guias = {}; S.guiaPaso = {};
+    S.prefijoPrueba = null;
     S.seleccion = [];
     if (S.capaAnim) { S.animToken++; limpiarAnim(); }
     if (S.ultimo && S.ultimo.colision) { S.ultimo = null; }
