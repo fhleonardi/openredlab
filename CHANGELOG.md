@@ -10,6 +10,13 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.23.0 — 2026-12-01
+
+- **Los dominios, siempre a la vista.** Abajo a la izquierda del lienzo se ve cuántos dominios de **colisión** y de **broadcast** tiene la red, y se actualiza al cambiarla. Un clic en cada número los pinta. La caja se pliega con **Dominios**, por ejemplo para preguntar antes de mostrar la respuesta, y queda recordado.
+- **Probar otro prefijo.** En **Cálculo de subred** un deslizador recorre de /0 a /32 y se ve correr la frontera entre bits de red y de host, con la dirección de red, el broadcast, los hosts y la puerta de enlace de ese caso. No cambia el equipo: **Volver** regresa a su prefijo.
+- En ventanas angostas, **Velocidad** ya no queda separada de su lista.
+- La pestaña **Ayuda**, las guías y la presentación del proyecto describen lo nuevo.
+
 ## 1.22.0 — 2026-12-01
 
 - **El paquete se sigue mejor.** En el ping, Consultar DNS y Conectar viaja con estela y brillo, y lleva un rótulo que dice qué mensaje es: *echo request*, *SYN*, *DNS consulta*…
