@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.20.0 — 2026-11-30
+
+- **El simulador arranca en tema oscuro**, aunque el sistema use el claro. El botón **Tema claro** de la barra lo cambia, y la elección **queda guardada** en el navegador. La imagen exportada sigue saliendo en claro.
+- **Pantallas angostas.** En tabletas, proyectores y ventanas de menos de 1100 px, los paneles laterales se angostan para que el lienzo conserve su lugar, y la barra del lienzo pasa a varios renglones en vez de salirse. **Ajustar** deja la red debajo de la barra y, en ventanas bajas, aleja más para que entre entera.
+
 ## 1.19.0 — 2026-11-30
 
 - **Puertos con nombre en el lienzo.** El selector **Puertos** de la barra muestra el nombre de cada puerto (fa0/1, ether2, eth0…) o el nombre y el equipo del otro lado del cable («fa0/2 → PC-1»). El equipo elegido muestra los suyos siempre. Sirve para leer una tabla MAC o una tabla de ruteo con el dibujo al lado.

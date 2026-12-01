@@ -25,6 +25,7 @@ var UI = (function () {
   // La barra de zoom ocupa la franja superior del lienzo: la vista arranca
   // corrida hacia abajo para que no tape los equipos de arriba.
   var MARGEN_VISTA = 48;
+  var ZOOM_AJUSTE_MIN = 0.15;
 
   var S = {
     raiz: null,
@@ -56,7 +57,7 @@ var UI = (function () {
     redActual: 0, redesAbiertas: 0,
     rehacer: [],
     presentacion: false,
-    tema: null, // hasta que se aplica uno, el del sistema
+    tema: null, // hasta que se aplica uno: el guardado o TEMA_INICIAL
     velocidad: "normal",
     animToken: 0,
     inicioMs: Date.now(),
@@ -422,6 +423,10 @@ var UI = (function () {
 
   // Lo que el tema cambia fuera de la raíz: la barra del navegador
   // (theme-color, igual a la cabecera) y el fondo de la página (igual a --sim-fondo).
+  // Se arranca en oscuro, sin mirar el sistema; si ya se eligió un tema con el botón, en ése.
+  var TEMA_INICIAL = "oscuro";
+  var CLAVE_TEMA = "simuladorRedes.tema";
+
   var TEMAS = {
     claro: { meta: "#13355e", fondo: "#f7f9fb", esquema: "light" },
     oscuro: { meta: "#0e1a2b", fondo: "#12171e", esquema: "dark" }
@@ -486,10 +491,10 @@ var UI = (function () {
     ".filafallas{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:4px;}",
     ".filafallas button{padding:6px 4px;font-size:12px;white-space:nowrap;}",
     ".simlienzo svg.lienzo.modo-falla .enlace,.simlienzo svg.lienzo.modo-falla .nodo{cursor:crosshair;}",
-    ".simtools select{font-size:12px;}",
+    ".simtools select{font-size:12px;min-width:0;max-width:100%;}",
     ".simtools .cuentadom{align-self:center;font-size:12px;font-weight:600;padding:0 4px;color:var(--sim-texto);}",
     ".simtools .cuentadom:empty{display:none;}",
-    ".simtools{position:absolute;top:8px;left:8px;display:flex;gap:4px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:4px;}",
+    ".simtools{position:absolute;top:8px;left:8px;display:flex;flex-wrap:wrap;max-width:calc(100% - 16px);gap:4px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:4px;}",
     ".simtools button{padding:2px 8px;}",
     ".leyendas-der{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100% - 24px);max-height:calc(100% - 64px);pointer-events:none;}",
     ".leyendas-der>*{pointer-events:auto;}",
@@ -772,7 +777,23 @@ var UI = (function () {
     ".simaviso{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--sim-acento);color:var(--sim-sobreacento);border-radius:10px;padding:6px 12px;font-size:13px;z-index:6;pointer-events:none;max-width:90%;text-align:center;}",
     ".pista{position:absolute;left:10px;bottom:10px;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:8px;padding:6px 10px;font-size:13px;color:var(--sim-tenue);}",
     ".diagnostico .irconfig{margin-top:8px;margin-right:8px;border-color:var(--sim-mal);color:var(--sim-mal);}",
-    "@media (max-width:900px){.simpaleta{width:140px;flex-basis:140px;}.palgrid{grid-template-columns:1fr;}.simprop{width:240px;flex-basis:240px;}.simbarra{gap:5px;padding:5px 6px;}.simbarra button{padding:4px 7px;}}",
+    "@media (max-width:900px){.palgrid{grid-template-columns:1fr;}.simbarra{gap:5px;padding:5px 6px;}.simbarra button{padding:4px 7px;}}",
+    // Debajo de 1100 px los paneles se angostan para que el lienzo conserve el 55 % del ancho: entre
+    // los dos no pasan del 45 %. Sólo el diseño de escritorio: la hoja del celular los acomoda aparte.
+    // Hasta 900 px la paleta es de una columna; arriba de eso alcanza con angostar las propiedades.
+    "@media (max-width:1099px){" +
+      ".simcuerpo>.simprop{width:min(295px,calc(45vw - 200px));flex-basis:min(295px,calc(45vw - 200px));}" +
+      ".simcuerpo>.simprop .nuevoservicio{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}" +
+      ".simcuerpo>.simprop .nuevoservicio input[type=text]{grid-column:1/-1;}" +
+      ".simraiz .simtools button{padding:2px 6px;}" +
+    "}",
+    "@media (max-width:900px){" +
+      ".simcuerpo>.simpaleta:not(.colapsada){width:min(140px,18vw);flex-basis:min(140px,18vw);}" +
+      ".simcuerpo>.simpaleta .palcab{flex-wrap:wrap;}" +
+      ".simcuerpo>.simpaleta .filafallas{grid-template-columns:repeat(auto-fit,minmax(56px,1fr));}" +
+      ".simraiz .simcuerpo>.simpaleta button{white-space:normal;overflow-wrap:anywhere;}" +
+      ".simcuerpo>.simprop{width:calc(45vw - min(140px,18vw));flex-basis:calc(45vw - min(140px,18vw));}" +
+    "}",
     "@media " + MQ_CELULAR + "{" +
       ".simraiz{min-height:0;}" +
       ".simbarra{flex-wrap:nowrap;padding:8px 10px;gap:8px;}" +
@@ -805,6 +826,7 @@ var UI = (function () {
       ".simctrl .espacio{display:none;}" +
       ".banda-ok .ruta,.linpaso,.recorrido .cab{overflow-wrap:anywhere;flex-wrap:wrap;}" +
       ".simtools{flex-wrap:wrap;max-width:calc(100% - 16px);}" +
+      ".simraiz .simtools button{padding:2px 8px;}" +
       ".simraiz input,.simraiz select{font-size:16px;}" +
     "}",
     ".simraiz h2,.simraiz h3{text-wrap:balance;}",
@@ -1157,7 +1179,7 @@ var UI = (function () {
     bTema.setAttribute("aria-pressed", "false");
     bTema.addEventListener("click", alternarTema);
     S.botonTema = bTema;
-    aplicarTema(S.tema || temaDelSistema());
+    aplicarTema(S.tema || leerPreferencia(CLAVE_TEMA, [TEMA_INICIAL, "claro"]));
     var bPres = boton("Presentación (F)");
     bPres.setAttribute("aria-pressed", "false");
     bPres.addEventListener("click", alternarPresentacion);
@@ -1328,6 +1350,9 @@ var UI = (function () {
     // Abajo a la derecha se apilan la leyenda de redes IP y la de cables (ésta, sólo al proyectar).
     var leyendas = el("div", "leyendas-der");
     zona.appendChild(leyendas);
+    S.leyendas = leyendas;
+    // La barra cambia de alto al angostarse la ventana o al aparecer la cuenta de dominios.
+    if (window.ResizeObserver) { new ResizeObserver(ajustarAltoLeyendas).observe(tools); }
     S.leyendaRedes = el("div", "leyenda-redes");
     S.leyendaRedes.hidden = true;
     leyendas.appendChild(S.leyendaRedes);
@@ -1512,12 +1537,26 @@ var UI = (function () {
       "translate(" + S.vista.x + " " + S.vista.y + ") scale(" + S.vista.k + ")");
   }
 
+  // Lo que la barra del lienzo tapa arriba: en un lienzo angosto ocupa varios renglones.
+  function margenVista() {
+    var barra = S.svg && S.svg.parentNode && S.svg.parentNode.querySelector(".simtools");
+    return Math.max(MARGEN_VISTA, barra ? barra.offsetHeight + 10 : 0);
+  }
+
+  // Las leyendas de abajo a la derecha llegan, como mucho, hasta debajo de la barra.
+  function ajustarAltoLeyendas() {
+    if (S.leyendas) { S.leyendas.style.maxHeight = "calc(100% - " + (margenVista() + 16) + "px)"; }
+  }
+
+  // Hasta dónde alejan a mano la rueda y «−». Si «Ajustar» dejó la vista más lejos, alejar no acerca.
+  function zoomMinimo() { return Math.min(0.3, S.vista.k); }
+
   function accionLienzo(cual) {
     if (cual === "deshacer") { deshacer(); return; }
     if (cual === "rehacer") { rehacer(); return; }
     if (cual === "mas") { S.vista.k = Math.min(3, S.vista.k * 1.2); }
-    if (cual === "menos") { S.vista.k = Math.max(0.3, S.vista.k / 1.2); }
-    if (cual === "porc") { S.vista.k = 1; S.vista.x = 0; S.vista.y = MARGEN_VISTA; }
+    if (cual === "menos") { S.vista.k = Math.max(zoomMinimo(), S.vista.k / 1.2); }
+    if (cual === "porc") { S.vista.k = 1; S.vista.x = 0; S.vista.y = margenVista(); }
     if (cual === "ajustar") { ajustarVista(); }
     aplicarVista();
     if (S.presentacion) { renderLienzo(); }
@@ -1536,13 +1575,14 @@ var UI = (function () {
     minX -= S.presentacion ? 130 : 100; maxX += S.presentacion ? 130 : 100; minY -= 50;
     maxY += S.presentacion ? 210 : 130;
     var rect = S.svg.getBoundingClientRect();
-    var altoUtil = Math.max(100, rect.height - MARGEN_VISTA);
+    var arriba = margenVista();
+    var altoUtil = Math.max(100, rect.height - arriba);
     var w = Math.max(200, maxX - minX);
     var h = Math.max(200, maxY - minY);
     var k = Math.min(rect.width / w, altoUtil / h, 1.5);
-    S.vista.k = Math.max(0.3, k);
+    S.vista.k = Math.max(ZOOM_AJUSTE_MIN, k);
     S.vista.x = rect.width / 2 - ((minX + maxX) / 2) * S.vista.k;
-    S.vista.y = MARGEN_VISTA + altoUtil / 2 - ((minY + maxY) / 2) * S.vista.k;
+    S.vista.y = arriba + altoUtil / 2 - ((minY + maxY) / 2) * S.vista.k;
     aplicarVista();
   }
 
@@ -2221,6 +2261,7 @@ var UI = (function () {
       S.capaNodos.appendChild(g);
     });
     resolverSolapes(etiquetas);
+    ajustarAltoLeyendas();
     dibujarAsas();
     reubicarAnim();
     aplicarVista();
@@ -2556,7 +2597,7 @@ var UI = (function () {
     });
     svg.addEventListener("wheel", function (ev) {
       ev.preventDefault();
-      S.vista.k = Math.min(3, Math.max(0.3, S.vista.k * (ev.deltaY < 0 ? 1.1 : 0.9)));
+      S.vista.k = Math.min(3, Math.max(zoomMinimo(), S.vista.k * (ev.deltaY < 0 ? 1.1 : 0.9)));
       aplicarVista();
       if (S.presentacion) { renderLienzo(); }
     }, { passive: false });
@@ -3430,17 +3471,10 @@ var UI = (function () {
 
   function alternarTema() {
     aplicarTema(S.tema === "oscuro" ? "claro" : "oscuro");
-    // Desde acá el tema ya no es el del sistema (lo mira el Autotest).
+    // Se guarda sólo lo que se elige con el botón.
+    guardarPreferencia(CLAVE_TEMA, S.tema);
+    // Desde acá el tema ya no es el inicial (lo mira el Autotest).
     if (S.botonTema) { S.botonTema.setAttribute("data-elegido", "1"); }
-  }
-
-  // El tema del sistema sólo decide al empezar: después manda el botón.
-  function temaDelSistema() {
-    try {
-      return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro";
-    } catch (e) {
-      return "claro";
-    }
   }
 
   // Única entrada para cambiar el tema: la raíz, el botón y lo que queda
@@ -3667,7 +3701,7 @@ var UI = (function () {
     return ids.every(function (id) {
       var d = buscarDisp(id);
       var x = S.vista.x + d.x * S.vista.k, y = S.vista.y + d.y * S.vista.k;
-      return x > 30 && y > MARGEN_VISTA && x < r.width - 30 && y < r.height - 60;
+      return x > 30 && y > margenVista() && x < r.width - 30 && y < r.height - 60;
     });
   }
 

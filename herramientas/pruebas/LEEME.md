@@ -9,6 +9,7 @@ Scripts de verificación. Se corren desde la raíz del repo con Node (versión 2
 - `node herramientas/pruebas/dos-sitios.js`: dos sitios unidos por internet (SRE-1031). La última línea, con el sitio B desconectado, tiene que dar Conectar en `false` con D34: el cruce por internet no llega al servidor.
 - `node herramientas/pruebas/redireccion.js`: caso de SRE-1021, servidor publicado con una redirección de puertos en el router de borde.
 - `node herramientas/pruebas/autotest-cdp.js [url] [carpeta-de-perfil]`: corre `Autotest.correr({tecnico:true})` en un Chrome headless propio. Sin argumentos usa el `index.html` del repo.
+- `node herramientas/pruebas/anchos.js [url]`: diseño de escritorio de 641 a 1400 px de ancho: el lienzo conserva el 55 %, la barra del lienzo no se sale, los paneles no se desplazan de costado y la paleta no se alarga; en ventanas bajas, la leyenda no tapa la barra y «Ajustar» deja todos los equipos a la vista. El Autotest sólo ve el ancho con el que se lo corre.
 - `node herramientas/pruebas/verificar-registro.js`: comprueba en el navegador el aviso de registro truncado (más de 400 entradas).
 
 ## Regresión con revisar.js

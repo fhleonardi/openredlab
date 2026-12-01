@@ -1629,8 +1629,19 @@ var Autotest = (function () {
   /* Tema y layout (SRE-1027): el tema arranca con el del sistema y, al
    * alternarlo, cambia también lo de afuera de la raíz; el primer Tab lleva
    * al lienzo; hay un <main>; el nombre del botón de zoom contiene su texto. */
+  // La preferencia de tema guardada en el navegador; null si no hay (o no hay almacenamiento).
+  var CLAVE_TEMA = "simuladorRedes.tema";
+  function leerTema() {
+    try { return localStorage.getItem(CLAVE_TEMA); } catch (e) { return null; }
+  }
+  function reponerTema(valor) {
+    try {
+      if (valor === null) { localStorage.removeItem(CLAVE_TEMA); } else { localStorage.setItem(CLAVE_TEMA, valor); }
+    } catch (e) { /* sin almacenamiento: no había nada que reponer */ }
+  }
+
   function crit26() {
-    var nombre = "El tema sigue al sistema y llega a la barra del navegador; se puede saltar al lienzo";
+    var nombre = "Arranca en tema oscuro o en el elegido, que llega a la barra del navegador; se puede saltar al lienzo";
     var bTema = null;
     try {
       var prob = [];
@@ -1666,10 +1677,16 @@ var Autotest = (function () {
       }
       if (!primario) { prob.push("no hay un botón primario para medir el contraste"); }
       revisarContraste();
-      // Sólo se compara con el sistema si nadie tocó el botón todavía.
+      // El tema inicial sólo se mira si nadie tocó el botón todavía: oscuro, o el que quedó guardado.
+      // No depende del sistema.
       if (bTema && bTema.getAttribute("data-elegido") !== "1") {
-        var sistemaOscuro = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        if (oscuroInicial !== sistemaOscuro) { prob.push("el tema inicial no sigue al sistema"); }
+        var temaGuardado = leerTema(), arrancaOscuro = temaGuardado !== "claro";
+        if (oscuroInicial !== arrancaOscuro || bTema.textContent !== (arrancaOscuro ? "Tema claro" : "Tema oscuro")) {
+          prob.push("no arranca en " + (temaGuardado ? "el tema guardado" : "tema oscuro"));
+        }
+        if (!meta || meta.getAttribute("content") !== (arrancaOscuro ? "#0e1a2b" : "#13355e") || html.style.colorScheme !== (arrancaOscuro ? "dark" : "light")) {
+          prob.push("al arrancar, el navegador no recibe el tema");
+        }
       }
       if (!bTema) { prob.push("no está el botón de tema"); }
       else {
@@ -1682,7 +1699,9 @@ var Autotest = (function () {
         if (html.style.colorScheme !== (oscuro ? "dark" : "light")) { prob.push("el color-scheme de <html> no acompaña al tema"); }
         if (!html.style.background) { prob.push("<html> no tiene fondo"); }
         revisarContraste();
+        if (leerTema() !== (oscuro ? "oscuro" : "claro")) { prob.push("el tema elegido no queda guardado"); }
         bTema.click();
+        if (leerTema() !== (oscuro ? "claro" : "oscuro")) { prob.push("al volver, el tema guardado no acompaña"); }
         if (estado() !== antes || medio === antes) { prob.push("alternar dos veces no vuelve al estado inicial"); }
       }
       var saltar = document.querySelector(".simraiz > a.saltar");
@@ -1698,7 +1717,7 @@ var Autotest = (function () {
         prob.push("el nombre del botón de zoom no contiene su texto");
       }
       if (prob.length === 0) {
-        return fila(26, nombre, true, "Tema inicial del sistema; alternar cambia raíz, theme-color, color-scheme y fondo; botón primario con 4.5:1 o más en los dos temas; «Saltar al lienzo» primero; <main>; zoom «" + bZoom.getAttribute("aria-label") + "».");
+        return fila(26, nombre, true, "Arranca en oscuro o en el elegido, que queda guardado; alternar cambia raíz, theme-color, color-scheme y fondo; botón primario con 4.5:1 o más en los dos temas; «Saltar al lienzo» primero; <main>; zoom «" + bZoom.getAttribute("aria-label") + "».");
       }
       return fila(26, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {
@@ -3094,11 +3113,14 @@ var Autotest = (function () {
       }
     }
 
+    // Varios criterios tocan el botón de tema, y probar no es elegir: la preferencia se repone al final.
+    var temaPrevio = leerTema();
     try {
       (tecnico ? CRITERIOS_DIDACTICOS.concat(CRITERIOS_TECNICOS) : CRITERIOS_DIDACTICOS).forEach(function (crit) {
         resultados.push(crit());
       });
     } finally {
+      reponerTema(temaPrevio);
       if (!tecnico) {
         /* Sin los criterios técnicos, los números del informe van corridos. */
         resultados.forEach(function (r, i) { r.n = i + 1; });
