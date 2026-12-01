@@ -182,6 +182,41 @@ La nube **Internet** representa todas las direcciones públicas. Una IP privada 
 
 **Publicar un servidor: redirección de puertos (NAT de destino).** Un servidor con IP privada no se puede alcanzar desde afuera por su IP. Para publicarlo, en la pestaña **NAT** del router agregás una redirección: lo que llegue a la IP pública del router por, por ejemplo, TCP 80, va a la IP y el puerto del servidor. Desde afuera te conectás a la IP del router (paso *Redirigir el puerto (NAT de destino)*). En las tramas, afuera se ve el puerto público y adentro el del servidor, y la respuesta vuelve con el origen del router. Sin la redirección, el pedido lo recibe el router, que no da servicios: **D31**. El ejemplo **Servidor publicado con redirección de puertos** lo tiene armado.
 
+### Qué direcciones sirven para internet
+
+Estos son los **principales** rangos que **no** sirven para internet:
+
+| Rango | Para qué está reservado |
+|---|---|
+| 0.0.0.0/8 | «Esta red» |
+| 10.0.0.0/8 | Privada |
+| 100.64.0.0/10 (100.64.x.x a 100.127.x.x) | Compartida: la usa el proveedor para su NAT (CGNAT) |
+| 127.0.0.0/8 | Loopback: el propio equipo |
+| 169.254.0.0/16 | Autoasignada (APIPA) |
+| 172.16.0.0/12 (172.16.x.x a 172.31.x.x) | Privada |
+| 192.0.0.0/24 | Asignaciones especiales de la IETF |
+| 192.0.2.0/24, 198.51.100.0/24 y 203.0.113.0/24 | Documentación y ejemplos |
+| 192.168.0.0/16 | Privada |
+| 198.18.0.0/15 | Pruebas de rendimiento |
+| 224.0.0.0/4 (224 a 239) | Multicast |
+| 240.0.0.0/4 (240 a 255) | Reservada; incluye el broadcast 255.255.255.255 |
+
+Además, en cada subred la **dirección de red** y la de **broadcast** no se asignan a ningún equipo.
+
+**En el simulador**, las de documentación, 192.0.0.0/24 y 198.18.0.0/15 funcionan como públicas: varios ejemplos usan 203.0.113.x. En una red real no se usan en internet. En la pestaña **Cálculo de subred** ves de qué tipo es la **primera IP** del equipo elegido (en un router, la de su primer puerto configurado).
+
+### Cambiar las direcciones de un enlace
+
+Si cambiás la red del enlace entre un router y su vecino, cambiá también, en los dos routers, las **rutas** cuyo siguiente salto sea una de las direcciones que cambiaste: una ruta estática no se corrige sola. Por ejemplo, en **Dos sitios por internet**, para pasar el enlace de la casa de 200.45.7.x a 200.45.8.x son tres cambios:
+
+| Dónde | Antes | Después |
+|---|---|---|
+| **Internet (casa)**, puerto eth0 | 200.45.7.1 | 200.45.8.1 |
+| **R-Casa**, puerto g0/1 | 200.45.7.2 | 200.45.8.2 |
+| **R-Casa**, pestaña **Rutas**: siguiente salto de 0.0.0.0/0 | 200.45.7.1 | 200.45.8.1 |
+
+Si falta el último, el ping de **PC-Casa** a **8.8.8.8** da **D22**. Ese enlace es **/30**: en 200.45.8.0/30 sólo se pueden asignar la .1 y la .2.
+
 ## Puertos y conexiones (TCP y UDP)
 
 Un **servicio** es un programa que escucha en un **puerto** de un servidor (pestaña **Servicios**: HTTP 80, HTTPS 443, SSH 22, FTP 21, SMTP 25 o uno propio). En **Simulación → Conectar** elegís el destino y el servicio y ves:
