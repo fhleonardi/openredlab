@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.26.0 — 2026-12-01
+
+- **La ficha se puede usar.** Al llevar el puntero del equipo a su ficha, la ficha queda abierta. Un clic en una boca libre empieza o termina un cable, como en los puertos del lienzo; en una ocupada, elige ese cable y abre sus propiedades.
+- **Cablear desde la ficha.** Mientras se arma un cable o se mueve una punta, la ficha también aparece, con las bocas que no sirven atenuadas.
+
 ## 1.25.1 — 2026-12-01
 
 - **Nombre de los cables.** Las propiedades de un cable tienen el campo **Nombre**: lo que se escribe se ve sobre el cable, en su cartel, en la pestaña **Captura** y al elegirlo en una falla de laboratorio. Vacío, figura su identificador, como antes, que no cambia.

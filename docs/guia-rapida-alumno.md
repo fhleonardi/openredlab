@@ -281,7 +281,9 @@ El selector **Puertos**, en **nombre**, escribe junto a cada puerto su nombre (p
 
 Dejá el puntero quieto sobre un equipo (o llegá con **Tab**) y a su costado aparece la **ficha**: nombre y tipo, si está encendido, la dirección de cada interfaz (con la marca **DHCP** si la pide así), la puerta de enlace y el DNS, y el frente del equipo, con una boca por puerto dibujada según lo que es: RJ45 (cobre), ranura de módulo (fibra), conector verde (PON) o antena (Wi-Fi). La luz verde dice que hay enlace (las dos puntas encendidas y habilitadas) y la roja, que el cable está cortado, que además se ve tachado, o que falta señal óptica; debajo de cada boca figura a qué equipo lleva, o si está libre, deshabilitada o cortada. En una PC o un servidor, un «—» en la puerta de enlace o el DNS quiere decir que no están cargados. Con muchos puertos (un switch de 48) muestra los que tienen cable o dirección y cuenta el resto. Con **Redes IP** elegido, cada boca lleva además el color de su red.
 
-La ficha no avisa errores: muestra lo cargado, para que lo leas. **Esc** o un clic la cierran, y vuelve cuando salís del equipo y entrás otra vez. Si no entra al lado del equipo (una ventana chica), queda el cartel corto: probá **Ajustar** o alejar el zoom. En el celular no hay ficha.
+Podés llevar el puntero hasta la ficha: queda abierta. Un clic en una boca libre empieza un cable (y en la ficha del otro equipo, otro clic lo termina); en una ocupada, abre las propiedades de ese cable. Mientras armás un cable, las bocas que no sirven se ven atenuadas.
+
+La ficha no avisa errores: muestra lo cargado, para que lo leas. **Esc** o un clic fuera de ella la cierran, y vuelve cuando salís del equipo y entrás otra vez. Si no entra al lado del equipo (una ventana chica), queda el cartel corto: probá **Ajustar** o alejar el zoom. En el celular no hay ficha.
 
 ### Transmitir a la vez: ¿qué pasa si dos hablan juntos?
 
