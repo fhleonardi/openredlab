@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.26.1 — 2026-12-01
+
+- **Deshacer vuelve atrás lo escrito** (SRE-1767). Cambiar una IP, una puerta de enlace, una ruta o cualquier otro campo de texto y apretar **Deshacer** devuelve el valor de antes, entero y de a un campo por vez. Antes no lo deshacía y, si se había abierto otra red, Deshacer volvía a esa.
+
 ## 1.26.0 — 2026-12-01
 
 - **La ficha se puede usar.** Al llevar el puntero del equipo a su ficha, la ficha queda abierta. Un clic en una boca libre empieza o termina un cable, como en los puertos del lienzo; en una ocupada, elige ese cable y abre sus propiedades.

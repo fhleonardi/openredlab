@@ -4108,7 +4108,12 @@ var UI = (function () {
   /* ---------------- Historial, atajos, modos ---------------- */
 
   function empujarHistorial() {
-    S.deshacer.push(pasoActual());
+    anotarPaso(pasoActual());
+  }
+
+  // Guarda en el historial la red como estaba antes de un cambio: deja de haber qué rehacer.
+  function anotarPaso(paso) {
+    S.deshacer.push(paso);
     if (S.deshacer.length > 60) { S.deshacer.shift(); }
     S.rehacer = [];
   }
@@ -4284,7 +4289,6 @@ var UI = (function () {
           return !!t && (S.topologia.enlaces || []).some(function (o) { return o !== e && (o.id === t || nombreCable(o) === t); });
         };
         var inpNombre = campoTexto(c, "Nombre", e.nombre || "", function (v) {
-          empujarHistorialSuave();
           if (v.trim()) { e.nombre = v.trim(); } else { delete e.nombre; }
           reconstruirEstado(); renderLienzo();
           // La pestaña Captura nombra los cables.
@@ -4581,11 +4585,19 @@ var UI = (function () {
     else { inp.setAttribute("autocomplete", "off"); }
     var lab = etiqueta(titulo, inp);
     inp.value = valor === null || valor === undefined ? "" : String(valor);
+    // Lo que se escribe de una vez en el campo es un solo paso de Deshacer: se anota con el primer
+    // cambio que de verdad cambia la red, y el próximo, después de volver a entrar al campo.
+    var anotado = false;
+    inp.addEventListener("focus", function () { anotado = false; });
+    inp.addEventListener("change", function () { anotado = false; });
     inp.addEventListener("input", function () {
       var ok = validar ? validar(inp.value) : true;
       inp.classList.toggle("invalido", !ok);
       inp.setAttribute("aria-invalid", String(!ok));
-      if (ok) { alCambiar(inp.value); }
+      if (!ok) { return; }
+      var previo = anotado ? null : pasoActual();
+      alCambiar(inp.value);
+      if (previo && JSON.stringify(S.topologia) !== previo.texto) { anotarPaso(previo); anotado = true; }
     });
     c.appendChild(lab); c.appendChild(inp);
     return inp;
@@ -4615,7 +4627,7 @@ var UI = (function () {
 
   function panelConfig(c, d) {
     campoTexto(c, "Nombre", d.nombre, function (v) {
-      empujarHistorialSuave(); d.nombre = v; renderLienzo();
+      d.nombre = v; renderLienzo();
     });
     if (MODELOS_UI[d.tipo]) {
       // El modelo cambia el estilo de los puertos (router) o su cantidad
@@ -4841,7 +4853,7 @@ var UI = (function () {
     caja.appendChild(el("p", "tenue", "Puertos en el bridge: " + escapar(miembros.join(", ") || "ninguno") + ". Entre ellos la trama pasa como en un " +
       "switch, sin enrutar; hacia los demás puertos, el router enruta desde la IP del bridge."));
     campoTexto(caja, "IP del bridge", d.bridge.ip || "", function (v) {
-      empujarHistorialSuave(); d.bridge.ip = v.trim() === "" ? null : v.trim();
+      d.bridge.ip = v.trim() === "" ? null : v.trim();
       reconstruirEstado(); renderLienzo(); refrescarCalculo();
     }, function (v) { return v.trim() === "" || Red.esIpValida(v.trim()); }, true);
     var selM = document.createElement("select");
@@ -5052,7 +5064,7 @@ var UI = (function () {
       if (texto) { registrar("DNS", texto); }
     }
     campoTexto(c, "Zona (el dominio del que es autoritativo)", dns.zona || "", function (v) {
-      empujarHistorialSuave(); dns.zona = v.trim().toLowerCase(); guardar();
+      dns.zona = v.trim().toLowerCase(); guardar();
     }, function (v) { return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(v.trim()); });
     var labRec = el("label", "enlinea");
     var cbRec = document.createElement("input");
@@ -5096,7 +5108,7 @@ var UI = (function () {
       inPrio.placeholder = "10…"; inPrio.hidden = x.tipo !== "MX";
       inPrio.setAttribute("aria-label", "Prioridad del MX " + (k + 1));
       function cambiar() {
-        empujarHistorialSuave();
+        empujarHistorial();
         x.nombre = inNombre.value.trim().toLowerCase().replace(/\.$/, "");
         x.tipo = selTipo.value;
         x.valor = inValor.value.trim().toLowerCase().replace(/\.$/, "");
@@ -5233,10 +5245,10 @@ var UI = (function () {
       c.appendChild(etiqueta("Regla " + (i + 1) + ": acción", sel));
       c.appendChild(sel);
       campoTexto(c, "Regla " + (i + 1) + ": red de origen", r.origen, function (v) {
-        empujarHistorialSuave(); r.origen = v.trim(); reconstruirEstado();
+        r.origen = v.trim(); reconstruirEstado();
       }, esCidr, true);
       campoTexto(c, "Regla " + (i + 1) + ": red de destino", r.destino, function (v) {
-        empujarHistorialSuave(); r.destino = v.trim(); reconstruirEstado();
+        r.destino = v.trim(); reconstruirEstado();
       }, esCidr, true);
       // Protocolo, puerto de destino y puerto de entrada: opcionales.
       var extra = el("div", "reglaextra");
@@ -5359,7 +5371,7 @@ var UI = (function () {
       extra.appendChild(numero(r, "puertoInterno", "puerto interno", i));
       c.appendChild(extra);
       campoTexto(c, "Redirección " + (i + 1) + ": IP interna", r.ipInterna, function (v) {
-        empujarHistorialSuave(); r.ipInterna = v.trim(); reconstruirEstado();
+        r.ipInterna = v.trim(); reconstruirEstado();
       }, function (v) { return Red.esIpValida(String(v).trim()); }, true);
     });
     var bAgregar = boton("Agregar redirección");
