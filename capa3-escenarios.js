@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.19.0";
+  var VERSION_APP = "1.19.1";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -262,7 +262,7 @@ var Escenarios = (function () {
       }
       if (reg.tipo === "A" && !Red.esIpValida(String(reg.valor || ""))) {
         anotar(c + ".valor", quien + " es de tipo A: su valor tiene que ser una IP.");
-      } else if (reg.tipo !== "A" && !esNombreDominio(reg.valor)) {
+      } else if (reg.tipo !== "A" && (!esNombreDominio(reg.valor) || Red.esIpValida(reg.valor))) {
         anotar(c + ".valor", quien + " es de tipo " + reg.tipo + ": su valor tiene que ser un nombre, no una IP.");
       }
       if (reg.prioridad !== undefined && reg.prioridad !== null && (reg.tipo !== "MX" || !(Number(reg.prioridad) >= 0))) {
@@ -585,6 +585,53 @@ var Escenarios = (function () {
     });
   }
 
+  /* El escenario puede estar a medio armar (listas vacías, ítems sin completar):
+   * de eso avisa «Verificar». Acá sólo se mira la forma, porque la app recorre
+   * estas listas y se rompe si no lo son (SRE-1748). */
+  var LISTAS_ESCENARIO = ["fallas", "objetivos", "requerimientos", "sectores", "sectors"];
+  var LISTAS_SECTOR = ["dispositivos", "equipos", "ids", "equiposIds", "hostsLista"];
+
+  function validarEscenario(esc, anotar) {
+    function falta(v) { return v === undefined || v === null; }
+    function esObjeto(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+    function revisarLista(valor, nombre, campo, deSectores) {
+      if (falta(valor)) { return; }
+      if (!Array.isArray(valor)) {
+        anotar(campo, "En el escenario, \"" + nombre + "\" tiene que ser una lista (puede estar vacía: []).");
+        return;
+      }
+      valor.forEach(function (x, i) {
+        var quien = "En el escenario, el elemento " + (i + 1) + " de \"" + nombre + "\"";
+        if (!esObjeto(x)) {
+          anotar(campo + "[" + i + "]", quien + " tiene que ser un objeto, y es " + (Array.isArray(x) ? "una lista" : JSON.stringify(x)) + ".");
+          return;
+        }
+        if (!deSectores) { return; }
+        LISTAS_SECTOR.forEach(function (clave) {
+          if (!falta(x[clave]) && !Array.isArray(x[clave])) {
+            anotar(campo + "[" + i + "]." + clave, quien + " tiene \"" + clave + "\" que no es una lista.");
+          }
+        });
+      });
+    }
+    if (falta(esc)) { return; }
+    // Formato viejo: el escenario es directamente la lista de sectores.
+    if (Array.isArray(esc)) { revisarLista(esc, "escenario", "escenario", true); return; }
+    if (!esObjeto(esc)) {
+      anotar("escenario", "El campo \"escenario\" tiene que ser un objeto, o null si la red no es un ejercicio.");
+      return;
+    }
+    LISTAS_ESCENARIO.forEach(function (clave) {
+      revisarLista(esc[clave], clave, "escenario." + clave, clave !== "fallas" && clave !== "objetivos");
+    });
+    if (falta(esc.diseno)) { return; }
+    if (!esObjeto(esc.diseno)) {
+      anotar("escenario.diseno", "En el escenario, \"diseno\" tiene que ser un objeto.");
+    } else if (!falta(esc.diseno.hosts) && !esObjeto(esc.diseno.hosts)) {
+      anotar("escenario.diseno.hosts", "En el escenario, \"diseno.hosts\" tiene que ser un objeto (sector: cantidad).");
+    }
+  }
+
   function validarTopologia(obj) {
     var errores = [];
 
@@ -905,6 +952,16 @@ var Escenarios = (function () {
         continue;
       }
       validarCalidad(e, anotar);
+      var sinTipo = e.tipo === undefined || e.tipo === null;
+      if (sinTipo) {
+        anotar("enlaces." + idE + ".tipo", "El cable \"" + idE + "\" no tiene la propiedad \"tipo\": va \"ethernet\", \"fibra\" o \"wireless\".");
+      }
+      if (e.estado === undefined || e.estado === null) {
+        anotar("enlaces." + idE + ".estado", "El cable \"" + idE + "\" no tiene la propiedad \"estado\": va \"up\" (activo) o \"down\" (caído).");
+      } else if (e.estado !== "up" && e.estado !== "down") {
+        anotar("enlaces." + idE + ".estado", "El cable \"" + idE + "\" tiene un estado que no existe (" + JSON.stringify(e.estado) +
+          "): va \"up\" (activo) o \"down\" (caído).");
+      }
       var devA = buscarDispositivo(obj, e.a.dispositivo);
       var devB = buscarDispositivo(obj, e.b.dispositivo);
       var ifA = devA ? buscarInterfaz(devA, e.a.interfaz) : null;
@@ -936,9 +993,9 @@ var Escenarios = (function () {
       }
 
       // Medios compatibles con el tipo del enlace.
-      if (e.tipo !== undefined && MEDIOS_VALIDOS.indexOf(e.tipo) < 0) {
+      if (!sinTipo && MEDIOS_VALIDOS.indexOf(e.tipo) < 0) {
         anotar("enlaces." + idE, "El cable \"" + idE + "\" es de un tipo que no existe (" + JSON.stringify(e.tipo) + "): puede ser ethernet, fibra o wireless.");
-      } else if (ifA && ifB) {
+      } else if (!sinTipo && ifA && ifB) {
         if (e.tipo !== ifA.medio || e.tipo !== ifB.medio) {
           anotar("enlaces." + idE, (ifA.medio === ifB.medio
             ? "El cable \"" + idE + "\" es " + palabraMedio(e.tipo) + ", pero los dos puertos son " + palabraMedio(ifA.medio) +
@@ -990,6 +1047,8 @@ var Escenarios = (function () {
           "un puerto de cobre o de fibra admite uno solo.");
       }
     });
+
+    validarEscenario(obj.escenario, anotar);
 
     return { ok: errores.length === 0, errores: errores };
   }
@@ -1066,6 +1125,16 @@ var Escenarios = (function () {
       return { ok: false, topologia: null, errores: validacion.errores };
     }
     return { ok: true, topologia: migrada.topologia, errores: [] };
+  }
+
+  /* La red autoguardada es la que estaba en pantalla, y el editor de DNS guarda
+   * cada registro mientras se escribe: un registro a medias no puede costar la red. */
+  function recuperar(texto) {
+    var res = importar(texto);
+    if (res.ok || !res.errores.every(function (e) { return /^dispositivos\..+\.servicios\.dns\.registros\[\d+\]/.test(e.campo); })) {
+      return res;
+    }
+    return { ok: true, topologia: migrarTopologia(JSON.parse(texto)).topologia, errores: [] };
   }
 
   /* ---------------- Modo docente: fallas ---------------- */
@@ -1299,16 +1368,22 @@ var Escenarios = (function () {
       // Tres tipos: ping, conectar (IP o nombre, protocolo y puerto) y
       // resolver (un nombre, con el valor esperado si se pide).
       var res = null;
-      if (obj && obj.tipo === "ping") {
-        res = Motor.ping(estado, obj.origen, obj.destino);
-      } else if (obj && obj.tipo === "conectar" && Motor.conectar) {
-        res = Motor.conectar(estado, obj.origen, obj.destino, obj.protocolo || "tcp", Number(obj.puerto));
-      } else if (obj && obj.tipo === "resolver" && Motor.consultarDns) {
-        res = Motor.consultarDns(estado, obj.origen, obj.nombre, obj.tipoRegistro || "A");
-        if (res.exito && obj.valor && !res.respuesta.registros.some(function (x) { return x.valor === obj.valor; })) {
-          res = { exito: false, diagnostico: { codigo: "VALOR", titulo: "El nombre se resolvió, pero a otro valor (" +
-            res.respuesta.registros.map(function (x) { return x.valor; }).join(", ") + ")" } };
+      // Un objetivo a medio completar no impide verificar los demás.
+      try {
+        if (obj && obj.tipo === "ping") {
+          res = Motor.ping(estado, obj.origen, obj.destino);
+        } else if (obj && obj.tipo === "conectar" && Motor.conectar) {
+          res = Motor.conectar(estado, obj.origen, obj.destino, obj.protocolo || "tcp", Number(obj.puerto));
+        } else if (obj && obj.tipo === "resolver" && Motor.consultarDns) {
+          res = Motor.consultarDns(estado, obj.origen, obj.nombre, obj.tipoRegistro || "A");
+          if (res.exito && obj.valor && !res.respuesta.registros.some(function (x) { return x.valor === obj.valor; })) {
+            res = { exito: false, diagnostico: { codigo: "VALOR", titulo: "El nombre se resolvió, pero a otro valor (" +
+              res.respuesta.registros.map(function (x) { return x.valor; }).join(", ") + ")" } };
+          }
         }
+      } catch (err) {
+        resultados.push({ objetivo: obj, cumple: false, codigo: null, titulo: "No se pudo probar este objetivo" });
+        continue;
       }
       if (!res) {
         resultados.push({ objetivo: obj, cumple: false, codigo: null });
@@ -2050,7 +2125,7 @@ var Escenarios = (function () {
       "registro-dns-borrado": quien + ": " + f.nombre + (f.tipoRegistro ? " " + f.tipoRegistro : ""),
       "servicio-detenido": quien + ": " + String(f.protocolo || "?").toUpperCase() + " " + f.puerto,
       "regla-agregada": quien + ": " + (f.regla ? (f.regla.accion === "permitir" ? "permitir " : "bloquear ") +
-        (f.regla.protocolo ? f.regla.protocolo.toUpperCase() + (f.regla.puerto ? " " + f.regla.puerto : "") + " " : "") +
+        (f.regla.protocolo ? String(f.regla.protocolo).toUpperCase() + (f.regla.puerto ? " " + f.regla.puerto : "") + " " : "") +
         f.regla.origen + " → " + f.regla.destino : "?")
     }[f.tipo];
     return t.nombre + " · " + detalle;
@@ -4198,6 +4273,97 @@ var Escenarios = (function () {
         validarTopologia(reenvRouter).errores.some(function (x) { return /reenvía el DNS/.test(x.mensaje); }), false);
     })();
 
+    // Importar rechaza lo que la app no puede usar y acepta lo que está a medio armar (SRE-1748).
+    (function () {
+      function conEscenario(esc) { var t = clonar(basica); t.escenario = esc; return t; }
+      function errores(t) { return validarTopologia(t).errores.map(function (x) { return x.mensaje; }); }
+      var malos = [
+        ["escenario como texto", "x"],
+        ["fallas como texto", { fallas: "x" }],
+        ["objetivos como objeto", { objetivos: {} }],
+        ["una falla nula", { fallas: [null] }],
+        ["un objetivo como texto", { objetivos: ["ping"] }],
+        ["un requerimiento nulo", { bloqueBase: "10.0.0.0/24", requerimientos: [null] }],
+        ["sectores como texto", { sectores: "x" }],
+        ["un sector que es una lista", { sectors: [[]] }],
+        ["los equipos de un sector como texto", { requerimientos: [{ sector: "A", dispositivos: "pc1" }] }],
+        ["la lista de sectores suelta con un nulo", [null]],
+        ["el diseño como texto", { diseno: "x" }],
+        ["los hosts del diseño como lista", { diseno: { hosts: [] } }]
+      ];
+      comparar("importar: un escenario mal formado no pasa",
+        malos.filter(function (m) { return importar(JSON.stringify(conEscenario(m[1]))).ok; }).map(function (m) { return m[0]; }), []);
+      comparar("importar: el error del escenario dice qué elemento está mal",
+        errores(conEscenario({ requerimientos: [{ sector: "A" }, null] })),
+        ["En el escenario, el elemento 2 de \"requerimientos\" tiene que ser un objeto, y es null."]);
+      var aMedias = [null, {}, { modo: "docente" }, { fallas: [], objetivos: [], requerimientos: [] }, { fallas: null, objetivos: null },
+        { fallas: [{}], objetivos: [{ tipo: "ping" }] }, { fallas: [{ tipo: "gateway-incorrecto" }] },
+        { requerimientos: [{}] }, { requerimientos: [{ sector: "", hosts: 0, dispositivos: [] }] },
+        { bloque: "10.0.0.0/24", sectores: [{ nombre: "A", equipos: ["pc1"] }] }, [{ sector: "A" }],
+        { diseno: { bloqueBase: null } }, { diseno: null }, { ejercicio: true, objetivos: [] }];
+      var rotos = [];
+      aMedias.forEach(function (esc, i) {
+        var res = importar(JSON.stringify(conEscenario(esc)));
+        if (!res.ok) { rotos.push(i + ": " + res.errores[0].mensaje); return; }
+        try {
+          revisarEscenario(res.topologia); compararLaboratorio(res.topologia); verificarDiseno(res.topologia);
+          exportarParaAlumno(res.topologia);
+        } catch (e) { rotos.push(i + ": " + e.message); }
+      });
+      comparar("importar: un escenario a medio armar se abre y se puede revisar", rotos, []);
+
+      var incompletos = conEscenario({ objetivos: [{ tipo: "conectar", origen: "pc1", destino: "pc2", esperado: "exito" },
+        { tipo: "ping", origen: "pc1", destino: "pc1", esperado: "exito" }] });
+      var salida;
+      try { salida = verificarObjetivos(Motor.crearEstado(incompletos), incompletos.escenario.objetivos).length; } catch (e) { salida = e.message; }
+      comparar("un objetivo sin puerto no impide verificar los demás", salida, 2);
+      var texto;
+      try { texto = typeof textoFalla(basica, { tipo: "regla-agregada", dispositivo: "pc1", regla: { protocolo: 5 } }); } catch (e) { texto = e.message; }
+      comparar("una regla con un protocolo que no es texto se puede listar", texto, "string");
+
+      var sinEstado = clonar(basica);
+      delete sinEstado.enlaces[0].estado;
+      var idCable = sinEstado.enlaces[0].id;
+      comparar("importar: un cable sin estado no pasa, y se dice cuál",
+        errores(sinEstado), ["El cable \"" + idCable + "\" no tiene la propiedad \"estado\": va \"up\" (activo) o \"down\" (caído)."]);
+      var sinTipo = clonar(basica);
+      delete sinTipo.enlaces[0].tipo;
+      comparar("importar: un cable sin tipo no pasa, y se dice cuál",
+        errores(sinTipo), ["El cable \"" + idCable + "\" no tiene la propiedad \"tipo\": va \"ethernet\", \"fibra\" o \"wireless\"."]);
+      var raro = clonar(basica);
+      raro.enlaces[0].estado = "arriba";
+      comparar("importar: un estado de cable que no existe no pasa", validarTopologia(raro).ok, false);
+      var caido = clonar(basica);
+      caido.enlaces[0].estado = "down";
+      comparar("importar: un cable caído pasa", validarTopologia(caido).ok, true);
+
+      function conRegistro(tipo, valor) {
+        var t = clonar(EJEMPLOS.filter(function (e) {
+          return e.topologia.dispositivos.some(function (d) { return d.tipo === "servidor"; });
+        })[0].topologia);
+        servidorDe(t).servicios = { dns: { zona: "termal.local", recursivo: true, registros: [{ nombre: "www.termal.local", tipo: tipo, valor: valor }] } };
+        return t;
+      }
+      function servidorDe(t) { return t.dispositivos.filter(function (d) { return d.tipo === "servidor"; })[0]; }
+      var conNombre = ["CNAME", "MX", "NS", "PTR"];
+      comparar("DNS: CNAME, MX, NS y PTR no aceptan una IP",
+        conNombre.filter(function (tipo) { return validarTopologia(conRegistro(tipo, "10.45.7.10")).ok; }), []);
+      comparar("DNS: CNAME, MX, NS y PTR aceptan un nombre",
+        conNombre.filter(function (tipo) { return !validarTopologia(conRegistro(tipo, "otro.termal.local")).ok; }), []);
+
+      // Recuperar el trabajo guardado: la app guarda los registros DNS mientras se escriben.
+      var aMedioEscribir = [conRegistro("A", ""), conRegistro("CNAME", "10.45.7.10")];
+      servidorDe(aMedioEscribir[0]).servicios.dns.registros[0].nombre = "";
+      comparar("recuperar: un registro DNS a medio escribir no pierde la red",
+        aMedioEscribir.map(function (t) { var r = recuperar(JSON.stringify(t)); return [importar(JSON.stringify(t)).ok, r.ok]; }),
+        [[false, true], [false, true]]);
+      var registroYCable = conRegistro("A", "");
+      delete registroYCable.enlaces[0].estado;
+      comparar("recuperar: otros errores se siguen rechazando",
+        [recuperar(JSON.stringify(registroYCable)).ok, recuperar(JSON.stringify(conEscenario({ fallas: "x" }))).ok, recuperar("{").ok],
+        [false, false, false]);
+    })();
+
     // La celda Wi-Fi del complejo en acción.
     (function () {
       function estadoComplejo(mutacion) {
@@ -4325,6 +4491,7 @@ var Escenarios = (function () {
     sugerenciasDestino: sugerenciasDestino,
     revisarEscenario: revisarEscenario,
     compararLaboratorio: compararLaboratorio,
+    recuperar: recuperar,
     verificarDiseno: verificarDiseno,
     // Las tablas del formato de archivo, para generar su esquema JSON (herramientas/esquema.js).
     FORMATO: {

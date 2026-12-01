@@ -8572,7 +8572,7 @@ var UI = (function () {
     catch (e) { /* sin almacenamiento: se sigue igual */ }
     if (previa && (!S.topologia || !(S.topologia.dispositivos || []).length)) {
       var imp = null;
-      try { imp = Escenarios.importar(previa); } catch (e1) { /* se trata como ilegible */ }
+      try { imp = Escenarios.recuperar(previa); } catch (e1) { /* se trata como ilegible */ }
       if (!imp || !imp.ok) { S.guardadoIlegible = true; }
       else if ((imp.topologia.dispositivos || []).length) { S.trabajoPrevio = imp.topologia; }
     }
@@ -8594,9 +8594,13 @@ var UI = (function () {
     lector.onload = function () {
       var res;
       try { res = Escenarios.importar(String(lector.result)); }
-      catch (e) { registrar("importar", "Archivo inválido: " + e.message); return; }
+      catch (e) { registrar("importar", "Archivo inválido: " + e.message); avisar("No se pudo abrir el archivo: " + e.message); return; }
       if (!res.ok) {
         registrar("importar", "El archivo no pasó la validación: " + res.errores.map(function (x) { return x.mensaje; }).join(" | "));
+        // En pantalla, el primer problema y cuántos más hay: el resto queda en el registro.
+        var otros = res.errores.length - 1;
+        avisar("No se pudo abrir el archivo. " + res.errores[0].mensaje +
+          (otros ? " (Y " + otros + (otros === 1 ? " problema más.)" : " problemas más.)") : ""));
         return;
       }
       cargarTopologiaAjustada(res.topologia);

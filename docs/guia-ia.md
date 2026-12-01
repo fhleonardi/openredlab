@@ -19,19 +19,49 @@ Preguntá lo que falte, de a pocas preguntas, y no inventes datos que cambien el
 - `"version": 1` y un `"nombre"` para la red.
 - **Equipos** (`dispositivos`): cada uno con `id` (único, en minúsculas y con guiones, por ejemplo `pc-admin`), `tipo`, `nombre` (el que se ve), `x`, `y`, `"encendido": true` e `interfaces`.
 - **Posición:** repartí los equipos en filas, cada 190 en `x` y cada 170 en `y` (internet arriba, después los routers, los switches y los equipos). No hace falta que quede perfecto: el botón **Ordenar** del simulador la acomoda.
-- **Puertos** (`interfaces`): cada tipo de equipo tiene **exactamente** los puertos de la tabla de abajo, ni más ni menos, con el mismo `id` y `medio`. Cada puerto lleva `id`, `nombre` (igual al `id`), `medio`, `habilitada`, `modo` (`"estatico"` o `"dhcp"`), `ip` (o `null`), `prefijo` (por ejemplo 24) y `"mac": null` (el simulador la asigna). Un puerto sin usar va con `"ip": null`.
+- **Puertos** (`interfaces`): los de la tabla de abajo, con el mismo `id` y `medio` (el router admite otros). Cada puerto lleva `id`, `nombre` (igual al `id`), `medio`, `habilitada`, `modo` (`"estatico"` o `"dhcp"`), `ip` (o `null`), `prefijo` (por ejemplo 24, también sin IP) y `"mac": null` (el simulador la asigna). Un puerto sin usar va con `"ip": null`.
 - **Puerta de enlace y DNS:** `gateway` y `dns` en cada equipo que los use, con una IP o `null`. La puerta de enlace tiene que estar en la red del equipo: es la IP del router en esa red.
 - **Routers:** una IP por cada red que conectan, `rutas` hacia las redes que no tienen conectadas (o una ruta por defecto `0.0.0.0/0` hacia el siguiente router), y `"nat": true` en el puerto que va a internet.
 - **Internet:** el equipo de tipo `internet` es la nube. Su único puerto `eth0` lleva una IP pública en la misma red que el puerto del router que la conecta (por ejemplo 200.45.7.1/30 y el router 200.45.7.2/30). Cualquier IP pública que no sea de un equipo de la red la contesta la nube, y el DNS 8.8.8.8 resuelve nombres como google.com.
-- **Cables** (`enlaces`): cada uno con `id` único, `a` y `b` (`{ "dispositivo": id, "interfaz": puerto }`), `tipo` igual al `medio` de los dos puertos, `"estado": "up"`, `velocidadMbps` y `retardoMs`. Un puerto de cobre o de fibra lleva un solo cable. En un enlace inalámbrico, un extremo está en modo `"ap"` (`modoRadio` del puerto) y el otro en `"cliente"`, y los equipos tienen que estar a menos de 250 de distancia en el lienzo.
-- **Servidor DNS:** en `servicios.dns`, con `zona` (por ejemplo `oficina.local`), `recursivo` y `registros` (`nombre`, `tipo` A, CNAME, MX, NS o PTR, y `valor`). Los registros tienen que ser de la zona.
+- **Cables** (`enlaces`): cada uno con `id` único, `a` y `b` (`{ "dispositivo": id, "interfaz": puerto }`), `tipo` igual al `medio` de los dos puertos, `estado` (`"up"` activo o `"down"` caído), `velocidadMbps` y `retardoMs`. Un puerto de cobre o de fibra lleva un solo cable; un puerto inalámbrico en modo `"ap"` admite uno por cliente.
+- **Servidor DNS** (sólo en un `servidor`): en `servicios.dns`, con `zona` (por ejemplo `oficina.local`), `recursivo` y `registros` (`nombre`, `tipo` y `valor`). Los registros tienen que ser de la zona. En un registro **A** el valor es una IP; en **CNAME, MX, NS y PTR** es un nombre, nunca una IP. Un MX puede llevar `prioridad`. El servidor es autoritativo de su zona; con `"recursivo": true` (lo normal) resuelve además los nombres de afuera, y con `false` sólo responde por su zona.
+- **Router que reenvía DNS** (como el de una casa): `"reenviaDns": true` en el router, y en el router `dns` con el servidor al que le pregunta (por ejemplo `"8.8.8.8"`). Los equipos ponen como `dns` la IP del router. Sin `reenviaDns`, el router no contesta consultas DNS.
+
+### Qué es obligatorio
+
+| Dónde | Sin estos campos el archivo no se abre | Recomendados (el esquema pide además `nombre` en la red y en cada equipo) |
+|---|---|---|
+| La red | `version`, `dispositivos`, `enlaces` | `nombre`, `escenario` |
+| Cada equipo | `id`, `tipo`, `x`, `y`, `encendido`, `interfaces` | `nombre`, `gateway`, `dns`, `rutas`, `dhcp` |
+| Cada puerto | `id`, `medio`, `habilitada`, `prefijo` | `nombre`, `modo`, `ip`, `mac` |
+| Cada cable | `id`, `a`, `b`, `tipo`, `estado` | `velocidadMbps`, `retardoMs` |
+
+**Valores vacíos:** una IP, una puerta de enlace o un DNS sin configurar van en `null` (se acepta `""`); `rutas` en `[]`; `dhcp` y `escenario` en `null`. En un registro DNS no puede quedar nada vacío.
+
+### Redes inalámbricas
+
+- Cada puerto `wireless` tiene un modo de radio, `modoRadio`: `"ap"`, `"cliente"` o `"bridge"`. Si no se escribe, es `"ap"` en los puntos de acceso y los routers, y `"cliente"` en el resto.
+- Un enlace inalámbrico une un `ap` con un `cliente`, o dos puertos en `bridge` (un enlace punto a punto, por ejemplo entre dos edificios). No se unen dos `ap` ni dos `cliente`.
+- Los dos equipos tienen que estar a menos de 250 de distancia en el lienzo.
+
+### El bridge de un router
+
+No es el modo de radio `bridge`: es unir varios puertos de un router para que conmuten entre sí, como en MikroTik. El router lleva `"bridge": { "ip": "192.168.88.1", "prefijo": 24 }` y cada puerto miembro `"enBridge": true`. Los puertos miembro van **sin IP** y sin `nat`: la IP del bridge es la puerta de enlace de esa red.
+
+### Fibra hasta el hogar (GPON)
+
+- **OLT** (el equipo del proveedor): `"tipo": "switch-l2"`, `"modelo": "olt"`. Su puerto `up1` va por cobre al router y `pon0` a la fibra.
+- **Splitter** (divisor óptico): `"tipo": "splitter"`, 1:8, o 1:32 con `"modelo": "1x32"`.
+- **ONT** (el equipo de la casa): `"tipo": "router"`, `"modelo": "ont"`.
+- La fibra va de `pon0` de la OLT a la entrada `in` de un splitter, y de una salida `out` al puerto `pon0` de una ONT, o a la entrada `in` de otro splitter. La OLT **no** se conecta directo a una ONT.
+- La longitud de cada cable de fibra es `distanciaKm` (1 si falta). Muchos divisores o mucha distancia agotan el presupuesto óptico (28 dB) y la ONT no sincroniza.
 
 Un archivo que se abre no alcanza: comprobá con cuidado que **la red funcione**, haciendo vos el cálculo de cada máscara, puerta de enlace y ruta. En un laboratorio, la red tiene que funcionar **sin** las fallas.
 
 ### Los puertos de cada equipo
 
 <!-- puertos:inicio (la genera herramientas/esquema.js) -->
-| `tipo` | `modelo` | Puertos (`id` y `medio`), todos y sólo esos |
+| `tipo` | `modelo` | Puertos (`id` y `medio`) |
 |---|---|---|
 | `pc` (PC) | sin modelo | `eth0` (ethernet), `wlan0` (wireless) |
 | `servidor` (Servidor) | sin modelo | `eth0` (ethernet) |
@@ -51,13 +81,14 @@ Un archivo que se abre no alcanza: comprobá con cuidado que **la red funcione**
 | `splitter` (Splitter óptico) | sin modelo | `in` (fibra), `out1` (fibra), `out2` (fibra), `out3` (fibra), `out4` (fibra), `out5` (fibra), `out6` (fibra), `out7` (fibra), `out8` (fibra) |
 | `splitter` | `1x32` | `in` (fibra), `out1` (fibra) … `out31` (fibra), `out32` (fibra) (33 puertos) |
 
-Un router puede tener entre 1 y 16 puertos con cualquier nombre (los de la tabla son los que trae al agregarlo).
+En todos los equipos **menos el router** van exactamente esos puertos, ni más ni menos. Un router trae los de la tabla al agregarlo, pero puede tener entre 1 y 16 puertos, con cualquier nombre.
 <!-- puertos:fin -->
 
 ## 3. Laboratorios y desafíos
 
 Un **laboratorio** lleva `"escenario": { "modo": "docente", "fallas": [...], "objetivos": [...] }`. El archivo con las fallas es la **versión docente**: la red sana y la lista de lo que se rompe. El docente lo abre, lo revisa en la pestaña Laboratorio del modo Docente y genera la versión del alumno con **Exportar para el alumno**. Nunca le pases al alumno el archivo con la lista de fallas.
 
+- Las listas (`fallas`, `objetivos`, `requerimientos` y los `dispositivos` de cada sector) pueden estar vacías o no figurar, pero si figuran tienen que ser **listas**, y cada falla, objetivo y sector un **objeto**.
 - Cada **falla** tiene un `tipo` y sus campos, que nombran equipos, puertos y cables por su `id`: por ejemplo `{ "tipo": "gateway-incorrecto", "dispositivo": "pc-admin", "gateway": "10.45.7.200" }`. La lista completa de tipos y campos está en la [guía para docentes](guia-docente.md#5-formato-de-los-archivos) y en el esquema.
 - Cada **objetivo** dice qué tiene que pasar: `{ "tipo": "ping", "origen": "pc-admin", "destino": "10.45.7.122", "esperado": "exito" }`. También hay `"conectar"` (con `protocolo` y `puerto`) y `"resolver"` (con `nombre`). Con `"esperado": "falla"` se puede exigir la causa con `codigo`, por ejemplo `"D27"`.
 - Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS) y que cada una rompa al menos un objetivo.

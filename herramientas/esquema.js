@@ -212,8 +212,12 @@ function generar() {
                 zona: { type: "string", minLength: 1, description: "Dominio del que el servidor es autoritativo, por ejemplo oficina.local" },
                 recursivo: { type: "boolean", description: "Si resuelve también nombres de afuera de su zona." },
                 registros: { type: "array", items: { type: "object", required: ["nombre", "tipo", "valor"], additionalProperties: false,
-                  properties: { nombre: { type: "string" }, tipo: { enum: F.TIPOS_REGISTRO }, valor: { type: "string" },
-                    prioridad: { type: ["number", "null"] }, ttl: { type: ["number", "null"] } } } }
+                  properties: { nombre: { type: "string" }, tipo: { enum: F.TIPOS_REGISTRO },
+                    valor: { type: "string", description: "En un registro A, una IP; en CNAME, MX, NS y PTR, un nombre." },
+                    prioridad: { type: ["number", "null"] }, ttl: { type: ["number", "null"] } },
+                  if: { required: ["tipo"], properties: { tipo: { const: "A" } } },
+                  then: { properties: { valor: REF("ip") } },
+                  else: { properties: { valor: { not: REF("ip") } } } } }
               }
             }] }
           }
@@ -360,7 +364,7 @@ var NOMBRES = { pc: "PC", servidor: "Servidor", "switch-l2": "Switch", router: "
 
 function tablaPuertos() {
   function lista(p) { return p.map(function (x) { return "`" + x.id + "` (" + x.medio + ")"; }).join(", "); }
-  var filas = ["| `tipo` | `modelo` | Puertos (`id` y `medio`), todos y sólo esos |", "|---|---|---|"];
+  var filas = ["| `tipo` | `modelo` | Puertos (`id` y `medio`) |", "|---|---|---|"];
   F.TIPOS.forEach(function (t) {
     if (t === "router") {
       filas.push("| `router` | sin modelo | " + lista(F.INTERFACES.router) + " |");
@@ -375,8 +379,9 @@ function tablaPuertos() {
       filas.push("| `" + t + "` | `" + m + "` | " + texto + " |");
     });
   });
-  return filas.join("\n") + "\n\nUn router puede tener entre " + F.PUERTOS_ROUTER_MIN + " y " + F.PUERTOS_ROUTER_MAX +
-    " puertos con cualquier nombre (los de la tabla son los que trae al agregarlo).";
+  return filas.join("\n") + "\n\nEn todos los equipos **menos el router** van exactamente esos puertos, ni más ni menos. " +
+    "Un router trae los de la tabla al agregarlo, pero puede tener entre " + F.PUERTOS_ROUTER_MIN + " y " + F.PUERTOS_ROUTER_MAX +
+    " puertos, con cualquier nombre.";
 }
 
 function guiaConTabla(texto) {
@@ -438,6 +443,11 @@ redes.forEach(function (r) {
 
 // Y el esquema rechaza los errores típicos de quien escribe el archivo a mano.
 var base = JSON.parse(JSON.stringify(Escenarios.EJEMPLOS.filter(function (e) { return e.id === "oficina-dns"; })[0].topologia));
+// Un servidor DNS con un solo registro, para probar que el esquema revise su valor.
+function servidorCon(registro) {
+  return { id: "srv", tipo: "servidor", nombre: "Servidor", x: 0, y: 0, encendido: true,
+    interfaces: [{ id: "eth0", medio: "ethernet", habilitada: true, prefijo: 24 }], servicios: { dns: { zona: "oficina.local", registros: [registro] } } };
+}
 var malos = {
   "un tipo que no existe": function (t) { t.dispositivos[0].tipo = "notebook"; },
   "una PC sin su puerto wlan0": function (t) { var pc = t.dispositivos.filter(function (d) { return d.tipo === "pc"; })[0]; pc.interfaces = pc.interfaces.slice(0, 1); },
@@ -448,6 +458,8 @@ var malos = {
   "una falla sin su campo obligatorio": function (t) { t.escenario = { fallas: [{ tipo: "gateway-incorrecto", dispositivo: "pc1" }] }; },
   "un campo que no existe": function (t) { t.dispositivos[0].color = "rojo"; },
   "un modelo de otro tipo": function (t) { var pc = t.dispositivos.filter(function (d) { return d.tipo === "pc"; })[0]; pc.modelo = "hub"; },
+  "un registro MX con una IP": function (t) { t.dispositivos.push(servidorCon({ nombre: "oficina.local", tipo: "MX", valor: "192.168.10.5" })); },
+  "un registro A con un nombre": function (t) { t.dispositivos.push(servidorCon({ nombre: "www.oficina.local", tipo: "A", valor: "web.oficina.local" })); },
   "una regla agregada con puerto e ICMP": function (t) {
     t.escenario = { fallas: [{ tipo: "regla-agregada", dispositivo: "r1", regla: { accion: "bloquear", origen: "0.0.0.0/0", destino: "0.0.0.0/0", protocolo: "icmp", puerto: 80 } }] };
   }

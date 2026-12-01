@@ -380,7 +380,8 @@
                             ]
                           },
                           "valor": {
-                            "type": "string"
+                            "type": "string",
+                            "description": "En un registro A, una IP; en CNAME, MX, NS y PTR, un nombre."
                           },
                           "prioridad": {
                             "type": [
@@ -393,6 +394,32 @@
                               "number",
                               "null"
                             ]
+                          }
+                        },
+                        "if": {
+                          "required": [
+                            "tipo"
+                          ],
+                          "properties": {
+                            "tipo": {
+                              "const": "A"
+                            }
+                          }
+                        },
+                        "then": {
+                          "properties": {
+                            "valor": {
+                              "$ref": "#/$defs/ip"
+                            }
+                          }
+                        },
+                        "else": {
+                          "properties": {
+                            "valor": {
+                              "not": {
+                                "$ref": "#/$defs/ip"
+                              }
+                            }
                           }
                         }
                       }
