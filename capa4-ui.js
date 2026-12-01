@@ -137,7 +137,7 @@ var UI = (function () {
   function escapar(texto) {
     return String(texto === undefined || texto === null ? "" : texto)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   function buscarDisp(id) {
@@ -843,7 +843,7 @@ var UI = (function () {
     ".tooltip{position:absolute;pointer-events:none;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:6px;padding:6px 8px;font-size:12px;max-width:260px;box-shadow:0 2px 8px rgba(0,0,0,.2);z-index:5;}",
     // La ficha del equipo imita al aparato: una carpeta con pestaña del color de su tipo, el ícono con
     // sus direcciones y un frente con las bocas (cobre, fibra o antena) y sus luces.
-    ".fichaequipo{--tipo:var(--tipo-claro);--chapa:#dde3ec;--chapa-borde:#9aa6b8;--frente:#eef1f6;position:absolute;pointer-events:none;box-sizing:border-box;width:max-content;overflow:hidden;padding:0 0 6px;font-size:12px;line-height:1.35;filter:drop-shadow(0 6px 10px rgba(0,0,0,.28));z-index:6;}",
+    ".fichaequipo{--tipo:var(--tipo-claro);--chapa:#dde3ec;--chapa-borde:#9aa6b8;--frente:#eef1f6;position:absolute;pointer-events:auto;box-sizing:border-box;width:max-content;overflow:hidden;padding:0 0 6px;font-size:12px;line-height:1.35;filter:drop-shadow(0 6px 10px rgba(0,0,0,.28));z-index:6;}",
     ".simraiz.oscuro .fichaequipo{--tipo:var(--tipo-oscuro);--chapa:#1e293b;--chapa-borde:#475569;--frente:#0a101c;}",
     ".fichaequipo .pestana{position:relative;z-index:1;display:inline-flex;align-items:baseline;gap:6px;margin:0 24px -1.5px 0;padding:5px 2px 4px 12px;background:var(--sim-panel);border:1.5px solid var(--tipo);border-width:1.5px 0 0 1.5px;border-radius:11px 0 0 0;white-space:nowrap;max-width:calc(100% - 24px);min-width:0;box-sizing:border-box;}",
     ".fichaequipo .pestana b{font-size:1.3em;min-width:0;overflow:hidden;text-overflow:ellipsis;}",
@@ -898,6 +898,15 @@ var UI = (function () {
     ".fichaequipo .franja{width:2.4em;height:4px;border-radius:2px;margin-bottom:2px;}",
     ".fichaequipo .cortados{font-size:.92em;color:var(--sim-mal);font-weight:600;}",
     ".fichaequipo .resto{margin-top:4px;}",
+    // Las bocas se eligen con el puntero, como los puertos del lienzo.
+    ".fichaequipo .boca{cursor:pointer;border-radius:8px;padding:2px 0;}",
+    // Cableando, el resto de la ficha deja pasar el puntero a lo que haya abajo.
+    ".fichaequipo.cableando{pointer-events:none;}",
+    ".fichaequipo.cableando .boca{pointer-events:auto;}",
+    ".fichaequipo .boca:hover{background:rgba(127,127,127,.18);}",
+    ".fichaequipo .boca.nosirve{opacity:.35;cursor:not-allowed;}",
+    ".fichaequipo .boca.origen .conector{outline:2px dashed var(--sim-acento);outline-offset:2px;border-radius:7px;}",
+    ".fichaequipo .ayudaboca{margin-top:5px;font-size:.92em;color:var(--sim-tenue);}",
     // Con el frente en otro renglón, la carpeta toma el ancho de lo más ancho.
     ".fichaequipo.apilada .cuerpo{flex-direction:column;}",
     // Donde la ficha entera no entra: sin el dibujo del equipo y con letra más chica.
@@ -1584,6 +1593,16 @@ var UI = (function () {
     ficha.setAttribute("aria-hidden", "true");
     zona.appendChild(ficha);
     S.ficha = ficha;
+    // Apretar una boca no le quita el foco al equipo (al perderlo, la ficha se cerraría). El
+    // resto de la ficha se puede seleccionar, para copiar una dirección.
+    ficha.addEventListener("mousedown", function (ev) { if (ev.target.closest && ev.target.closest(".boca")) { ev.preventDefault(); } });
+    ficha.addEventListener("click", clicBoca);
+    // La rueda sobre la ficha la cierra y hace el zoom del lienzo, como en cualquier otro lugar.
+    ficha.addEventListener("wheel", function (ev) {
+      ev.preventDefault();
+      ocultarFicha();
+      svg.dispatchEvent(new WheelEvent("wheel", { deltaY: ev.deltaY, deltaX: ev.deltaX, clientX: ev.clientX, clientY: ev.clientY, bubbles: true, cancelable: true }));
+    }, { passive: false });
     // Si el lienzo cambia de tamaño, la ficha quedaría fuera de lugar.
     if (window.ResizeObserver) { new ResizeObserver(ocultarFicha).observe(zona); }
     cuerpo.appendChild(zona);
@@ -2771,6 +2790,7 @@ var UI = (function () {
 
   var DEMORA_FICHA = 350;
   var FICHA_MAX_BOCAS = 16;
+  var FICHA_BOCAS_LIBRES = 4;
   var TIPOS_CON_PUERTA = ["pc", "servidor", "camara", "iot"];
 
   // Las direcciones cargadas: [interfaz, dirección, es por DHCP].
@@ -2792,8 +2812,14 @@ var UI = (function () {
   // Con muchos puertos van los que tienen cable o IP; el resto se cuenta.
   function bocasDe(d) {
     var todas = d.interfaces || [];
+    // Cableando se suman, además, las primeras bocas que sirven para el cable.
+    var utiles = 0;
     var visibles = todas.length > FICHA_MAX_BOCAS
-      ? todas.filter(function (f) { return extremosDe(d, f).length || f.ip; }) : todas;
+      ? todas.filter(function (f) {
+        if (extremosDe(d, f).length || f.ip) { return true; }
+        if (utiles < FICHA_BOCAS_LIBRES && bocaDisponible(d, f) === true) { utiles += 1; return true; }
+        return false;
+      }) : todas;
     var libres = 0, deshabilitados = 0;
     todas.forEach(function (f) {
       if (visibles.indexOf(f) >= 0) { return; }
@@ -2852,12 +2878,37 @@ var UI = (function () {
     });
     var sinSenal = !conLuz && activos.some(function (x) { return !!sinSenalPon(x.enlace); });
     var punta = redes && redes.porMiembro[d.id + "|" + f.id];
+    var sirve = bocaDisponible(d, f);
+    var origen = S.cableOrigen && S.cableOrigen.dispositivo === d.id && S.cableOrigen.interfaz === f.id;
     return "<div class='boca " + (estado === "AP activo" ? "ap" : estado) + (enElBridge(d, f) ? " enbridge" : "") +
+      (sirve === false ? " nosirve" : "") + (origen ? " origen" : "") +
       (conLuz ? " conluz" : "") + (sinSenal ? " sinsenal" : "") + (sinEnergia ? " sinenergia" : "") +
-      (punta ? " conred' style='--red:" + punta.red.color : "") + "'>" +
+      (punta ? " conred' style='--red:" + punta.red.color : "") + "' data-puerto='" + escapar(f.id) + "'>" +
       "<span class='nombre mono'>" + escapar(f.id) + "</span><span class='conector'>" + dibujoBoca(d, f) + "</span>" +
       (punta ? "<span class='franja' style='background:" + punta.red.color + "'></span>" : "") +
       "<span class='vecino'>" + escapar(vecino) + "</span>" + aparte + "</div>";
+  }
+
+  // Si una boca sirve para el cable que se está armando o la punta que se está moviendo;
+  // null fuera de esos modos. Como en el lienzo, pero además descarta el puerto deshabilitado,
+  // que daría D01.
+  function bocaDisponible(d, f) {
+    if (S.moviendoExtremo) {
+      var em = buscarEnlace(S.moviendoExtremo.enlace);
+      return !!em && !motivoPuertoInvalido(em, S.moviendoExtremo.lado, d, f);
+    }
+    if (!S.herramientaCable && !S.cableOrigen) { return null; }
+    var o = S.cableOrigen;
+    if (o && o.dispositivo === d.id && o.interfaz === f.id) { return true; }
+    var libre = !enlaceEnPuerto(d.id, f.id) || puertoAdmiteMultiplesEnlaces(d, f);
+    return f.habilitada && libre && (!o || f.medio === S.cableTipo);
+  }
+
+  function ayudaBocas() {
+    if (S.moviendoExtremo) { return "Elegí la boca nueva para la punta del cable."; }
+    if (S.cableOrigen) { return "Elegí la boca donde termina el cable."; }
+    if (S.herramientaCable) { return "Elegí la boca donde empieza el cable."; }
+    return "Clic en una boca libre para conectar un cable, o en una ocupada para ver el cable.";
   }
 
   function fichaHtml(d, columnas) {
@@ -2897,6 +2948,7 @@ var UI = (function () {
           bocas.visibles.map(function (f) { return bocaHtml(d, f, redes); }).join("") + "</div>";
       }
       if (bocas.resto) { h += "<div class='resto tenue'>" + (bocas.visibles.length ? "y " : "") + bocas.resto + "</div>"; }
+      if (bocas.visibles.length) { h += "<div class='ayudaboca'>" + escapar(ayudaBocas()) + "</div>"; }
       h += "</div>";
     }
     return h + "</div>";
@@ -2964,10 +3016,10 @@ var UI = (function () {
     return false;
   }
 
-  // Mientras se cablea, se mueve una punta, se coloca un equipo o se corta algo, la
-  // ficha taparía el destino. En el celular no hay lugar.
+  // Mientras se coloca un equipo o se corta algo, la ficha taparía el destino. Cableando sí
+  // aparece: sus bocas se eligen más fácil que los puertos del lienzo. En el celular no hay lugar.
   function fichaPermitida() {
-    return !(S.herramientaCable || S.cableOrigen || S.moviendoExtremo || S.colocando || S.herramientaFalla) && !esCelular() &&
+    return !(S.colocando || S.herramientaFalla) && !esCelular() &&
       !S.raiz.querySelector("dialog[open]");
   }
 
@@ -2984,12 +3036,61 @@ var UI = (function () {
     ocultarFicha();
     var d = buscarDisp(id), g = d && nodoDe(id);
     if (!g || !fichaPermitida() || !ubicarFicha(d, g)) { return false; }
+    S.fichaDe = id;
+    S.ficha.classList.toggle("cableando", enModoCable());
     ocultarTip();
     return true;
   }
 
+  function enModoCable() { return !!(S.herramientaCable || S.cableOrigen || S.moviendoExtremo); }
+
+  // La ficha sigue abierta mientras el puntero esté sobre su equipo o sobre ella; cableando,
+  // sobre sus bocas, para no tapar los puertos de otros equipos.
+  function punteroSobreFicha(ev) {
+    if (!fichaVisible() || typeof ev.clientX !== "number") { return false; }
+    var zona = enModoCable() ? S.ficha.querySelector(".frente") : S.ficha;
+    if (!zona) { return false; }
+    var r = zona.getBoundingClientRect();
+    return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+  }
+
+  function fichaVisible() { return !!S.ficha && S.ficha.style.display !== "none"; }
+
+  // Al salir del equipo la ficha espera un momento: así se llega a ella con el puntero.
+  var GRACIA_FICHA = 300;
+  function programarCierre() {
+    if (S.cierreTemporizador) { clearTimeout(S.cierreTemporizador); }
+    S.cierreTemporizador = setTimeout(ocultarFicha, GRACIA_FICHA);
+  }
+
+  function cancelarCierre() {
+    if (S.cierreTemporizador) { clearTimeout(S.cierreTemporizador); }
+    S.cierreTemporizador = null;
+  }
+
+  // Si la ficha está por cerrarse porque el puntero salió (lo usa el Autotest).
+  function fichaCerrando() { return fichaVisible() && !!S.cierreTemporizador; }
+
+  // Clic en una boca: la libre empieza o termina un cable, como el puerto del lienzo; la ocupada,
+  // fuera de esos modos, elige su cable.
+  function clicBoca(ev) {
+    var b = ev.target && ev.target.closest ? ev.target.closest(".boca") : null;
+    var d = b && buscarDisp(S.fichaDe), f = d && buscarIface(d, b.getAttribute("data-puerto"));
+    if (!f) { return; }
+    ev.stopPropagation();
+    var cables = extremosDe(d, f);
+    var enModo = S.herramientaCable || S.cableOrigen || S.moviendoExtremo;
+    ocultarFicha();
+    if (!enModo && cables.length && !puertoAdmiteMultiplesEnlaces(d, f)) {
+      seleccionarEnlace(cables[0].enlace.id);
+      return;
+    }
+    clicPuerto(d, f);
+  }
+
   // Oculta la ficha y anula la que estaba por salir.
   function ocultarFicha() {
+    cancelarCierre();
     if (S.fichaTemporizador) { clearTimeout(S.fichaTemporizador); }
     S.fichaTemporizador = null;
     S.fichaPendiente = null;
@@ -3023,14 +3124,17 @@ var UI = (function () {
   // ese orden: el cartel anula la ficha pendiente.
   function entrarAlEquipo(ev, d) {
     S.punteroEn = d.id;
+    // Volvió desde su propia ficha: queda abierta.
+    if (fichaVisible() && S.fichaDe === d.id) { cancelarCierre(); return; }
     mostrarTipNodo(ev, d);
     // Con un dedo, o arrastrando, no hay ficha.
     if (ev.pointerType !== "touch" && !ev.buttons) { programarFicha(d.id); }
   }
 
-  function salirDelEquipo() {
-    ocultarFicha();
+  function salirDelEquipo(ev) {
     ocultarTip();
+    if (ev && ev.type === "pointerleave" && fichaVisible()) { programarCierre(); return; }
+    ocultarFicha();
   }
 
   function equipoBajo(ev) {
@@ -3046,12 +3150,14 @@ var UI = (function () {
     S.fichaDescartada = S.punteroEn || null;
     // Con la ficha a la vista, Esc sólo la cierra: si siguiera de largo, el redibujado le
     // sacaría el foco a quien llegó con el teclado.
-    if (S.ficha.style.display !== "none") { ev.preventDefault(); ev.stopPropagation(); }
+    if (fichaVisible() && !enModoCable()) { ev.preventDefault(); ev.stopPropagation(); }
     ocultarFicha();
   }
 
   function botonParaFicha(ev) {
     S.navegando = false;
+    // Lo que se aprieta en la ficha es suyo: no la cierra.
+    if (S.ficha && S.ficha.contains(ev.target)) { return; }
     S.fichaDescartada = equipoBajo(ev);
     ocultarFicha();
   }
@@ -3059,6 +3165,10 @@ var UI = (function () {
   // Se escucha en el documento: el nodo se recrea al redibujar y el viejo no avisa que el puntero salió.
   function punteroParaFicha(ev) {
     S.punteroEn = equipoBajo(ev);
+    if (fichaVisible()) {
+      if (S.punteroEn === S.fichaDe || punteroSobreFicha(ev)) { cancelarCierre(); }
+      else if (!S.cierreTemporizador) { programarCierre(); }
+    }
     if (S.fichaDescartada && S.punteroEn !== S.fichaDescartada) { S.fichaDescartada = null; }
   }
 
@@ -9668,6 +9778,7 @@ var UI = (function () {
     mostrarFicha: mostrarFicha,
     ocultarFicha: ocultarFicha,
     fichaPendiente: fichaPendiente,
+    fichaCerrando: fichaCerrando,
     htmlFicha: htmlFicha,
     vista: vista,
     escalaPng: escalaPng,

@@ -3621,7 +3621,6 @@ var Autotest = (function () {
           ["un redibujado", function () { UI.seleccionar(id); }],
           ["el cartel de un puerto", function () { evento(puerto(id), "pointerenter"); }],
           ["el cartel de un cable", function () { evento(document.querySelector("svg.lienzo g.enlace"), "pointerenter"); }],
-          ["la salida del puntero", function () { evento(nodo(id), "pointerleave"); }],
           ["la pérdida del foco", function () { evento(nodo(id), "blur"); }]].forEach(function (caso) {
           UI.seleccionar(null);
           document.querySelector(".simtools button[data-h=ajustar]").click();
@@ -3630,8 +3629,112 @@ var Autotest = (function () {
           caso[1]();
           if (visible(ficha())) { prob.push("no se oculta con " + caso[0]); }
         });
+        // Al salir del equipo espera un momento, para poder llegar a ella; entrar la conserva.
         UI.seleccionar(null);
         document.querySelector(".simtools button[data-h=ajustar]").click();
+        if (UI.mostrarFicha(id)) {
+          evento(nodo(id), "pointerleave");
+          if (!UI.fichaCerrando()) { prob.push("al salir del equipo la ficha no espera para que se llegue a ella"); }
+          var rf = ficha().getBoundingClientRect();
+          evento(ficha(), "pointermove", { clientX: rf.left + rf.width / 2, clientY: rf.top + rf.height / 2 });
+          if (UI.fichaCerrando() || !visible(ficha())) { prob.push("con el puntero sobre la ficha no queda abierta"); }
+          ficha().dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+          if (!visible(ficha())) { prob.push("apretar dentro de la ficha la cierra"); }
+          evento(document.body, "pointermove", { clientX: 1, clientY: 1 });
+          if (!UI.fichaCerrando()) { prob.push("al salir de la ficha no se cierra"); }
+          evento(nodo(id), "pointerenter");
+          if (UI.fichaCerrando() || !visible(ficha())) { prob.push("al volver al equipo la ficha no queda abierta"); }
+          UI.ocultarFicha();
+        }
+        // Las bocas se eligen: la libre empieza un cable y la del otro equipo lo termina; la ocupada elige su cable.
+        function bocaDe(puertoId) { return ficha().querySelector(".boca[data-puerto='" + puertoId + "']"); }
+        function clic(n) { n.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); }
+        var topoB = UI.topologiaActual();
+        var conCable = {};
+        topoB.enlaces.forEach(function (e) { conCable[e.a.dispositivo + "|" + e.a.interfaz] = e; conCable[e.b.dispositivo + "|" + e.b.interfaz] = e; });
+        // Dos equipos con una boca libre del mismo medio.
+        var medio = null, dA = null, dB = null;
+        function libreDe(dev) {
+          return (dev.interfaces || []).filter(function (f) { return f.habilitada && f.medio === medio && !conCable[dev.id + "|" + f.id]; })[0];
+        }
+        ["ethernet", "fibra"].forEach(function (m) {
+          if (dB) { return; }
+          medio = m;
+          var conLibres = topoB.dispositivos.filter(function (dev) { return libreDe(dev) && (dev.interfaces || []).length <= 16; });
+          if (conLibres.length > 1) { dA = conLibres[0]; dB = conLibres[1]; }
+        });
+        var ocupada = topoB.dispositivos.filter(function (dev) { return (dev.interfaces || []).some(function (f) { return conCable[dev.id + "|" + f.id] && f.medio === "ethernet"; }); })[0];
+        // Sólo donde las tres fichas entran: en una ventana chica queda el cartel corto.
+        var entran = !!dA && !!dB && !!ocupada && [dA, dB, ocupada].every(function (dev) { var ok = UI.mostrarFicha(dev.id); UI.ocultarFicha(); return ok; });
+        if (!dA || !dB || !ocupada) { prob.push("no hay equipos para probar las bocas"); }
+        else if (!entran) { notas.push("bocas NO probadas: en esta ventana no entran las fichas"); }
+        else {
+          var fOcupada = ocupada.interfaces.filter(function (f) { return conCable[ocupada.id + "|" + f.id] && f.medio === "ethernet"; })[0];
+          if (!UI.mostrarFicha(ocupada.id) || !bocaDe(fOcupada.id)) { prob.push("no se pudo mostrar la boca ocupada"); }
+          else {
+            clic(bocaDe(fOcupada.id));
+            var cab = document.querySelector(".simprop h2");
+            if (!cab || !/^El cable entre/.test(cab.textContent)) { prob.push("clic en una boca ocupada no elige su cable"); }
+          }
+          UI.seleccionar(null);
+          var cuantos = UI.topologiaActual().enlaces.length;
+          if (!UI.mostrarFicha(dA.id) || !bocaDe(libreDe(dA).id)) { prob.push("no se pudo mostrar la boca libre"); }
+          else {
+            clic(bocaDe(libreDe(dA).id));
+            if (!UI.mostrarFicha(dB.id)) { prob.push("cableando no aparece la ficha del otro equipo"); }
+            else {
+              var ocupadaB = (dB.interfaces || []).filter(function (f) { return conCable[dB.id + "|" + f.id] && !(f.medio === "wireless"); })[0];
+              if (ocupadaB && bocaDe(ocupadaB.id) && !bocaDe(ocupadaB.id).classList.contains("nosirve")) { prob.push("cableando, una boca ocupada no se ve atenuada"); }
+              if (!bocaDe(libreDe(dB).id)) { prob.push("cableando, la boca libre del otro equipo no está"); }
+              else {
+                clic(bocaDe(libreDe(dB).id));
+                if (UI.topologiaActual().enlaces.length !== cuantos + 1) { prob.push("elegir dos bocas libres no conecta el cable"); }
+              }
+              // Esc cancela el cable aunque la ficha esté abierta.
+              if (UI.mostrarFicha(dA.id)) {
+                clic(bocaDe(libreDe(dA).id) || ficha());
+                UI.mostrarFicha(dB.id);
+                tecla("Escape");
+                var cancelado = UI.mostrarFicha(dB.id) && !ficha().querySelector(".boca.nosirve");
+                UI.ocultarFicha();
+                if (!cancelado) { prob.push("con la ficha abierta, Esc no cancela el cable"); }
+              }
+            }
+          }
+          tecla("Escape");
+          UI.cargarTopologia(clonar(topoB));
+          document.querySelector(".simtools button[data-h=ajustar]").click();
+        }
+        // Con muchos puertos, cableando aparecen bocas libres para elegir.
+        var grande = clonar(topoB);
+        var swG = grande.dispositivos.filter(function (dev) { return dev.tipo === "switch-l2"; })[0];
+        if (swG) {
+          Escenarios.cambiarModelo(grande, swG.id, "48-puertos");
+          UI.cargarTopologia(grande);
+          document.querySelector(".simtools button[data-h=ajustar]").click();
+          // Un puerto libre de otro equipo, de un medio que el switch también tenga libre.
+          var mediosSw = {};
+          UI.topologiaActual().dispositivos.filter(function (dev) { return dev.id === swG.id; })[0].interfaces.forEach(function (f) { mediosSw[f.medio] = true; });
+          var palabras = { ethernet: "de cobre", fibra: "de fibra" };
+          var libreLienzo = Array.prototype.filter.call(document.querySelectorAll("svg.lienzo g.nodo:not([data-id='" + swG.id + "']) rect.puerto"), function (p) {
+            return Object.keys(palabras).some(function (m) { return mediosSw[m] && p.getAttribute("aria-label").indexOf(palabras[m] + ", libre") >= 0; });
+          })[0];
+          if (!libreLienzo) { prob.push("no hay un puerto libre para cablear hacia el switch de 48"); }
+          else if (!UI.mostrarFicha(swG.id)) { notas.push("switch de 48 NO probado: su ficha no entra"); }
+          else {
+            UI.ocultarFicha();
+            // Una pulsación entera, como la del mouse: el clic solo no alcanza si quedó marcado un arrastre anterior.
+            libreLienzo.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+            window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+            libreLienzo.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+            UI.mostrarFicha(swG.id);
+            if (!ficha().querySelector(".boca:not(.nosirve):not(.ocupado)")) { prob.push("cableando hacia un switch de 48, la ficha no ofrece bocas libres"); }
+            UI.ocultarFicha();
+            tecla("Escape");
+          }
+          UI.cargarTopologia(clonar(topoB));
+          document.querySelector(".simtools button[data-h=ajustar]").click();
+        }
         // Descartada con Esc o con un clic, no vuelve hasta que el puntero salga.
         [["Esc", function () { tecla("Escape"); }], ["un clic", function () { apretar(nodo(id)); }]].forEach(function (caso) {
           fuera();
@@ -3690,7 +3793,11 @@ var Autotest = (function () {
         UI.vista({ x: -20000, y: enPantalla.y, k: enPantalla.k });
         if (UI.mostrarFicha(id)) { prob.push("muestra la ficha de un equipo fuera de la vista"); }
         UI.vista(enPantalla);
-        // Cableando, moviendo una punta o con una herramienta de falla, queda el cartel corto.
+        // Cableando y moviendo una punta aparece; con una herramienta de falla queda el cartel corto.
+        function conFichaCableando(que) {
+          if (!UI.mostrarFicha(id) || !ficha().classList.contains("cableando")) { prob.push(que + " no aparece la ficha para elegir la boca"); }
+          UI.ocultarFicha();
+        }
         function sinFicha(que) {
           fuera();
           evento(nodo(id), "pointerenter");
@@ -3701,8 +3808,10 @@ var Autotest = (function () {
         var libre = Array.prototype.filter.call(document.querySelectorAll("svg.lienzo rect.puerto"), function (p) { return /, libre/.test(p.getAttribute("aria-label")); })[0];
         if (!libre) { prob.push("no hay un puerto libre para cablear"); }
         else {
+          libre.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+          window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
           libre.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-          sinFicha("cableando,");
+          conFichaCableando("cableando,");
           tecla("Escape");
         }
         UI.seleccionarEnlace(UI.topologiaActual().enlaces[0].id);
@@ -3710,7 +3819,7 @@ var Autotest = (function () {
         if (!asa) { prob.push("no hay asa para mover un cable"); }
         else {
           asa.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-          sinFicha("moviendo una punta");
+          conFichaCableando("moviendo una punta,");
           tecla("Escape");
         }
         var falla = document.querySelector(".simpaleta .filafallas button");
