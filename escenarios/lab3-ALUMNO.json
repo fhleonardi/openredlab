@@ -1,6 +1,8 @@
 {
   "version": 1,
   "nombre": "Lab 3 — El problema invisible",
+
+  "enunciado": "Situación: después de un mantenimiento en el complejo turístico, CAM-Entrada y PC-Admin no llegan al Servidor (10.45.7.122), y PC-Huéspedes no llega a IOT-Huéspedes (10.45.7.20).\nQué hacer:\n1. Apretá Verificar para ver el estado de los objetivos.\n2. Revisá cada comunicación: no todos los problemas se notan a simple vista ni están en el equipo que reclama.\n3. Corregí un problema por vez, sin cambiar el plan de direcciones, y volvé a verificar.\nCómo comprobarlo: Verificar muestra todos los objetivos cumplidos. Anotá qué estaba mal en cada caso.",
   "dispositivos": [
     {
       "id": "pc-wifi",

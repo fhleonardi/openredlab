@@ -30,6 +30,7 @@ No hace falta instalar nada: es un único archivo HTML, sin dependencias y sin c
 - **Ver las colisiones (CSMA/CD):** con *Transmitir a la vez*, dos equipos mandan una trama en el mismo instante. En un hub se ven la colisión, la señal de atasco, la espera al azar y el reintento; con un switch no hay choque. En Wi-Fi se explica CSMA/CA.
 - **Leer los puertos:** al pasar sobre un puerto, un cartel dice si está libre u ocupado y a qué equipo y puerto lleva; el selector *Puertos* además escribe el nombre de cada uno sobre el dibujo.
 - **Ver los dominios de colisión y de broadcast:** la cuenta está siempre abajo a la izquierda del lienzo, y un clic en ella (o el selector *Dominios*) pinta cada dominio con un color. El hub repite cada trama por todos sus puertos; el switch separa un dominio de colisión por puerto; el router corta el broadcast.
+- **Leer el enunciado:** cada ejemplo, laboratorio y desafío trae su consigna (la situación, qué hacer y cómo comprobarlo) en el panel derecho. En modo Docente se escribe la propia, y viaja con el archivo.
 - **Con una IA:** la guía [Armar una red con una IA](docs/guia-ia.md) y el [esquema JSON](schema/openredlab.schema.json) del formato permiten pedirle a un asistente el archivo de una red o de un laboratorio.
 - **Edición ágil:** elegir varios equipos, moverlos juntos, copiar, pegar y duplicar (las copias salen sin IP), **Ordenar** la red por niveles y la tecla **?** con todos los atajos.
 - **Exportar imagen:** la red entera en PNG o SVG, sin los paneles, para informes y enunciados.

@@ -1,6 +1,8 @@
 {
   "version": 1,
   "nombre": "Desafío — Complejo Termal Río Verde",
+
+  "enunciado": "Situación: el complejo está cableado pero sin direccionar. Tenés el bloque 10.45.7.0/24.\nHosts por sector: Wi-Fi de huéspedes 60, Administración 25, Cámaras 12, Servidores 3 y enlace R1 — R2 2.\nQué hacer:\n1. Diseñá el VLSM, empezando por el sector más grande.\n2. Cargá direcciones y máscaras en los puertos de R1 y R2 y en los equipos, con su puerta de enlace.\n3. Agregá en cada router las rutas a las redes que no tiene conectadas.\nCómo comprobarlo: Verificar diseño VLSM no informa errores y un ping de PC-Admin a la dirección del Servidor llega.",
   "dispositivos": [
     {
       "id": "pc-wifi",

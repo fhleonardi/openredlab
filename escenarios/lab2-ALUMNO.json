@@ -1,6 +1,8 @@
 {
   "version": 1,
   "nombre": "Lab 2 — Tres problemas",
+
+  "enunciado": "Situación: en el complejo turístico, CAM-Entrada y PC-Admin no logran comunicarse con el Servidor (10.45.7.122), y el Servidor tampoco llega a PC-Admin (10.45.7.66). Hay tres problemas.\nQué hacer:\n1. Apretá Verificar para ver el estado de los tres objetivos.\n2. Seguí el recorrido de cada ping para ubicar dónde se corta.\n3. Corregí un problema por vez, sin cambiar el plan de direcciones, y volvé a verificar.\nCómo comprobarlo: Verificar muestra los tres objetivos cumplidos. Anotá qué estaba mal en cada caso.",
   "dispositivos": [
     {
       "id": "pc-wifi",

@@ -150,6 +150,7 @@ footer{color:var(--tenue)}
 <li><strong>Cargá las fallas</strong> (sección <em>Fallas</em>): elegí el tipo en <em>+ Agregar falla…</em> y, a la derecha, el equipo, el puerto, el cable, la ruta, el registro o el servicio, de listas armadas con tu red. La red que ves <strong>sigue sana</strong>: las fallas se aplican recién al exportar para el alumno.</li>
 <li><strong>Cargá los objetivos</strong> (sección <em>Objetivos</em>): ping, conectar a un servicio o resolver un nombre; si se espera que funcione o que falle (y, si falla, por qué causa); y una descripción para el alumno.</li>
 <li><strong>Verificá el laboratorio</strong> (sección <em>Verificar</em>): cada objetivo aparece en dos columnas, <strong>Sana</strong> (tu solución) y <strong>Alumno</strong> (con las fallas aplicadas), y debajo qué objetivos rompe cada falla. Un buen laboratorio da todo ✓ en la sana y algún ✗ en la del alumno; si no, la sección te avisa (un objetivo que no se cumple en tu solución, una falla que no rompe nada, fallas sin objetivos).</li>
+<li><strong>Escribí el enunciado</strong> (sección <em>Enunciado</em>): la situación, qué tiene que hacer el alumno y cómo comprobarlo. Describí los síntomas, nunca las fallas. Si partiste de un ejemplo, ya trae el suyo: cambialo o borralo.</li>
 <li><strong>Cambiá el nombre de la red</strong> (se usa para nombrar el archivo del alumno), <strong>exportá la versión docente</strong> con <em>Exportar</em> y guardala: es la solución.</li>
 <li><strong>Apretá Exportar para el alumno.</strong> Se descarga <code>&lt;nombre-de-la-red&gt;-ALUMNO.json</code>, con las fallas ya aplicadas y sin la lista. Repartí ese.</li>
 </ol>
@@ -173,6 +174,7 @@ footer{color:var(--tenue)}
 <li><strong>Exportá la versión docente</strong> (es la solución) y después <strong>Exportar para el alumno</strong>: el archivo del alumno sale <strong>sin direccionar</strong> (se borran IP, máscaras, puertas de enlace, rutas, DHCP y DNS; la nube de Internet queda como está), con los sectores y el bloque.</li>
 <li>Comprobá la versión del alumno: importala y apretá <strong>Verificar diseño VLSM</strong>; todos los sectores tienen que decir «Ningún equipo de este sector tiene IP todavía».</li>
 </ol>
+<p>El <strong>enunciado</strong> (sección <em>Enunciado</em>) viaja en el archivo del alumno. Si partiste de un ejemplo, cambiá el que trae antes de exportar. Una práctica que sólo tiene enunciado (sin fallas, objetivos ni sectores) se reparte con <strong>Exportar</strong>.</p>
 <p>Un desafío puede llevar también objetivos (por ejemplo, «el huésped llega al servidor»): el alumno los cumple cuando termina de direccionar.</p>
 <p><strong>Qué controla el verificador</strong>, sector por sector, sin decir nunca cuál sería la dirección correcta:</p>
 <ul>
@@ -186,7 +188,7 @@ footer{color:var(--tenue)}
 </ul>
 <p><strong>Sin archivo de desafío.</strong> Un alumno también puede verificar una red que armó por su cuenta: el botón <strong>Verificar diseño</strong> detecta los sectores solo (cada puerto de router con lo que cuelga de sus switches) y hace los mismos controles. Si en el resultado carga los hosts de cada sector y el bloque, se suman los de capacidad. Sirve para ejercicios de enunciado en papel: el alumno resuelve a mano, lo arma y lo comprueba.</p>
 <h2 id="5-formato-de-los-archivos">5. Formato de los archivos</h2>
-<p>Un escenario es el mismo <code>.json</code> que produce <em>Exportar</em>: la red (<code>dispositivos</code> y <code>enlaces</code>) más un objeto <code>"escenario"</code>. Las fallas, los objetivos y los sectores se refieren a los equipos por su <strong><code>id</code></strong> (no por el nombre que se ve en pantalla) y a los puertos por su nombre (<code>g0/0</code>, <code>eth0</code>, <code>ether2</code>…). Los <code>id</code> están en el mismo archivo exportado, en cada dispositivo y cada enlace.</p>
+<p>Un escenario es el mismo <code>.json</code> que produce <em>Exportar</em>: la red (<code>dispositivos</code> y <code>enlaces</code>) más un objeto <code>"escenario"</code> y, si lo tiene, el texto <code>"enunciado"</code> (fuera de <code>escenario</code>, con <code>\n</code> entre renglones). Las fallas, los objetivos y los sectores se refieren a los equipos por su <strong><code>id</code></strong> (no por el nombre que se ve en pantalla) y a los puertos por su nombre (<code>g0/0</code>, <code>eth0</code>, <code>ether2</code>…). Los <code>id</code> están en el mismo archivo exportado, en cada dispositivo y cada enlace.</p>
 <h3 id="laboratorio">Laboratorio</h3>
 <pre><code>"escenario": {
   "modo": "docente",

@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.23.1";
+  var VERSION_APP = "1.24.0";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -1068,6 +1068,9 @@ var Escenarios = (function () {
     });
 
     validarEscenario(obj.escenario, anotar);
+    if (obj.enunciado !== undefined && obj.enunciado !== null && typeof obj.enunciado !== "string") {
+      anotar("enunciado", "El campo \"enunciado\" tiene que ser un texto entre comillas.");
+    }
 
     return { ok: errores.length === 0, errores: errores };
   }
@@ -1162,6 +1165,7 @@ var Escenarios = (function () {
       return contenedor[clave];
     }
     if (!esObjeto(topo)) { return; }
+    if (topo.enunciado !== undefined && typeof topo.enunciado !== "string") { delete topo.enunciado; }
     (Array.isArray(topo.enlaces) ? topo.enlaces : []).forEach(function (e) {
       if (esObjeto(e) && e.estado !== "up") { e.estado = "down"; }
     });
@@ -3272,6 +3276,142 @@ var Escenarios = (function () {
     }
   ];
 
+  /* Enunciado de cada ejemplo, por su id: viaja con la red al guardar y al exportar. Cada texto
+   * de la lista es un renglón; los que empiezan con «1. » se muestran como lista numerada. */
+  var ENUNCIADOS = {
+    basica: [
+      "Situación: dos PC conectadas a un switch, las dos en la red 192.168.1.0/24.",
+      "Qué hacer:",
+      "1. Calculá la dirección de red y la de broadcast de PC-1 y PC-2.",
+      "2. En Simulación, hacé un ping de PC-1 a 192.168.1.20. Mirá en la pestaña Estado la tabla ARP de PC-1 y la tabla MAC de SW1.",
+      "3. Cambiá la dirección de PC-2 a 192.168.2.20 y hacé un ping a esa dirección. Antes de leer el diagnóstico, pensá por qué no llega.",
+      "Cómo comprobarlo: al volver a la dirección original (Deshacer), el ping a 192.168.1.20 llega."
+    ],
+    "dos-subredes": [
+      "Situación: R1 une dos subredes /25 de 192.168.1.0/24: PC-1 y PC-2 en una, PC-3 y PC-4 en la otra.",
+      "Qué hacer:",
+      "1. Calculá red, broadcast y rango de hosts de cada subred.",
+      "2. Hacé un ping de PC-1 a 192.168.1.20 y otro a 192.168.1.140. Compará los recorridos: ¿en cuál interviene R1?",
+      "3. Borrá la puerta de enlace de PC-1 y repetí los dos pings. Explicá por qué uno sigue llegando y el otro no.",
+      "Cómo comprobarlo: al reponer la puerta de enlace 192.168.1.1, los dos pings llegan."
+    ],
+    complejo: [
+      "Situación: un complejo turístico repartió el bloque 10.45.7.0/24 entre Wi-Fi de huéspedes, administración, cámaras, servidores y el enlace entre R1 y R2.",
+      "Qué hacer:",
+      "1. Anotá la subred de cada sector (red, prefijo, broadcast y hosts) y comprobala en Cálculo de subred.",
+      "2. Explicá por qué cada sector tiene ese tamaño y qué parte del bloque quedó libre.",
+      "3. Hacé un ping de PC-Admin al Servidor (10.45.7.122) y anotá por qué routers pasa y qué ruta usa cada uno.",
+      "Cómo comprobarlo: Verificar diseño no informa errores."
+    ],
+    "complejo-roto": [
+      "Situación: en el complejo turístico, PC-Admin e IOT-Huéspedes necesitan llegar al Servidor (10.45.7.122).",
+      "Qué hacer:",
+      "1. Apretá Verificar. Si se cumple todo, tenés abierta la red sana: pasá a modo Docente, usá Exportar para el alumno e importá ese archivo, que trae las fallas.",
+      "2. Seguí el recorrido de cada ping que falle para ubicar dónde se corta. Puede haber más de una falla.",
+      "3. Corregí una falla por vez y volvé a verificar.",
+      "Cómo comprobarlo: Verificar muestra todos los objetivos cumplidos."
+    ],
+    "desafio-complejo": [
+      "Situación: el complejo turístico está cableado pero sin direccionar. Tenés el bloque 10.45.7.0/24.",
+      "Hosts por sector: Wi-Fi de huéspedes 60, Administración 25, Cámaras 12, Servidores 3 y enlace R1 — R2 2.",
+      "Qué hacer:",
+      "1. Diseñá el VLSM, empezando por el sector más grande.",
+      "2. Cargá direcciones y máscaras en los puertos de R1 y R2 y en los equipos, con su puerta de enlace.",
+      "3. Agregá en cada router las rutas a las redes que no tiene conectadas.",
+      "Cómo comprobarlo: Verificar diseño VLSM no informa errores y un ping de PC-Admin a la dirección del Servidor llega."
+    ],
+    "router-8": [
+      "Situación: R-Oficina tiene tres puertos en uso, cada uno con su propia red.",
+      "Qué hacer:",
+      "1. Hacé un ping de PC-Administración a 192.168.30.11 y seguí el recorrido.",
+      "2. Contá los dominios de broadcast y de colisión, y compará tu cuenta con la de abajo a la izquierda del lienzo.",
+      "3. Agregá una PC en el puerto ether5, en una red nueva (192.168.40.0/24): configurá el puerto del router y la PC.",
+      "Cómo comprobarlo: un ping de PC-Administración a la PC nueva llega."
+    ],
+    mikrotik: [
+      "Situación: un router como sale de fábrica. ether1 va a internet con NAT; ether2 a ether5 y el Wi-Fi forman un bridge con la red 192.168.88.0/24; ether6 tiene su propia red, con un servidor.",
+      "Qué hacer:",
+      "1. Desde PC-1 hacé ping a 192.168.88.12, a 10.0.6.10 y a 8.8.8.8.",
+      "2. En cada caso decidí si el router sólo conmuta, si enruta o si además traduce la dirección, y comprobalo en las tramas.",
+      "3. Desmarcá el NAT de ether1, repetí el ping a 8.8.8.8 y explicá el diagnóstico.",
+      "Cómo comprobarlo: con el NAT otra vez, el ping a 8.8.8.8 llega."
+    ],
+    "oficina-dns": [
+      "Situación: la oficina tiene su servidor DNS (SRV-DNS) con la zona oficina.local, que además resuelve los nombres de internet.",
+      "Qué hacer:",
+      "1. Desde PC-1 hacé ping a intranet.oficina.local. Identificá el alias (CNAME) y la dirección que responde.",
+      "2. Hacé ping a google.com y seguí las consultas: ¿a quién le pregunta la PC y a quiénes le pregunta SRV-DNS?",
+      "3. Repetí ese ping y explicá qué cambió.",
+      "4. Con Consultar DNS, pedí el registro MX de oficina.local.",
+      "Cómo comprobarlo: podés decir en cada caso qué servidor es autoritativo para el nombre."
+    ],
+    estrella: [
+      "Situación: cuatro PC en una LAN en estrella, con un switch en el centro.",
+      "Qué hacer:",
+      "1. Hacé un ping de PC-1 a 192.168.1.13.",
+      "2. Con Cortar cable, cortá el de PC-2 y probá qué pings siguen llegando.",
+      "3. Con Restaurar todo reponé el cable y después apagá SW-Centro con Apagar equipo. ¿Qué cambia?",
+      "Cómo comprobarlo: explicá la ventaja y el punto débil de esta topología. Restaurar todo deja la red como estaba."
+    ],
+    "bus-hub": [
+      "Situación: cuatro PC comparten el medio a través de un hub, como en un bus.",
+      "Qué hacer:",
+      "1. Antes de mirar el lienzo, decí cuántos dominios de colisión y de broadcast hay.",
+      "2. Con Transmitir a la vez, hacé que PC-1 y PC-2 manden juntas y seguí los pasos de CSMA/CD.",
+      "3. Reemplazá el hub por un switch (volvé a poner los cables) y repetí la prueba.",
+      "Cómo comprobarlo: explicá por qué cambiaron la cuenta de dominios y el resultado."
+    ],
+    malla: [
+      "Situación: tres routers unidos todos con todos, cada uno con su red, usando rutas estáticas.",
+      "Qué hacer:",
+      "1. Hacé un ping de PC-A a 192.168.20.10 y anotá por dónde va.",
+      "2. Cortá el cable entre R-A y R-B con Cortar cable y repetí. ¿Por qué no usa el camino por R-C?",
+      "3. Cambiá una ruta en R-A y otra en R-B para que ese tráfico pase por R-C.",
+      "Cómo comprobarlo: con el cable todavía cortado, el ping de PC-A a PC-B llega."
+    ],
+    "lan-wan": [
+      "Situación: dos sedes, Centro y Norte, cada una con su LAN, unidas por un enlace de fibra entre sus routers.",
+      "Qué hacer:",
+      "1. Identificá las tres redes y su prefijo.",
+      "2. Hacé un ping de PC-Centro1 a 192.168.200.11 y mirá en las tramas qué direcciones MAC cambian en cada salto y cuáles IP no.",
+      "3. Borrá la ruta de R-Norte, repetí el ping y decí hasta dónde llegó el paquete.",
+      "Cómo comprobarlo: al reponer la ruta (Deshacer), el ping vuelve a llegar."
+    ],
+    "isp-peering": [
+      "Situación: ISP-A e ISP-B intercambian el tráfico de sus clientes por peering y compran tránsito a un proveedor mayor.",
+      "Qué hacer:",
+      "1. Hacé un ping de Cliente-A a 203.0.113.10 y otro a 8.8.8.8. ¿Por qué camino va cada uno?",
+      "2. Cortá el cable de peering con Cortar cable y repetí el ping a Cliente-B.",
+      "3. Cambiá una ruta en ISP-A y otra en ISP-B para que ese tráfico vaya por el tránsito.",
+      "Cómo comprobarlo: con el peering cortado, Cliente-A llega a Cliente-B. ¿Qué protocolo haría ese cambio solo?"
+    ],
+    gpon: [
+      "Situación: la OLT del proveedor atiende tres casas por un solo hilo de fibra y un splitter 1:8.",
+      "Qué hacer:",
+      "1. Hacé un ping de PC-Casa1 a 8.8.8.8. Seguí la subida y la bajada por la fibra.",
+      "2. Las tres PC usan 192.168.1.20: explicá por qué no hay conflicto.",
+      "3. Calculá cuántos kilómetros puede medir como máximo el cable entre la OLT y el splitter sin que PC-Casa1 pierda la conexión (presupuesto: 28 dB).",
+      "Cómo comprobarlo: cargá en ese cable el largo que calculaste y después uno mayor, y repetí el ping."
+    ],
+    "dos-sitios": [
+      "Situación: PC-Casa, detrás de un router con NAT, usa un servidor web de la oficina que tiene IP pública.",
+      "Qué hacer:",
+      "1. Con Conectar, abrí HTTP (TCP 80) desde PC-Casa a 203.0.113.10.",
+      "2. En las tramas, anotá la dirección de origen antes y después de R-Casa.",
+      "3. Desmarcá el NAT de R-Casa, repetí y explicá el diagnóstico.",
+      "Cómo comprobarlo: con el NAT otra vez, la conexión se establece."
+    ],
+    "servidor-publicado": [
+      "Situación: SRV-Web tiene una IP privada detrás de R-Oficina, que publica sus puertos web con una redirección.",
+      "Qué hacer:",
+      "1. Con Conectar, probá HTTP desde PC-Casa a 192.168.50.10 y a 200.51.3.2. Explicá la diferencia.",
+      "2. En las tramas, identificá dónde cambian la dirección de origen y la de destino.",
+      "3. Quitá la redirección del puerto 443 en la pestaña NAT de R-Oficina y probá HTTPS y HTTP.",
+      "Cómo comprobarlo: al reponerla (Deshacer), las dos conexiones a 200.51.3.2 se establecen."
+    ]
+  };
+  EJEMPLOS.forEach(function (ej) { ej.topologia.enunciado = ENUNCIADOS[ej.id].join("\n"); });
+
   function ejemploPorId(id) {
     for (var i = 0; i < EJEMPLOS.length; i++) {
       if (EJEMPLOS[i].id === id) {
@@ -4576,6 +4716,32 @@ var Escenarios = (function () {
       comparar("versionado: exportar para el alumno también anota el generador",
         JSON.parse(exportarParaAlumno(basica)).generador, "OpenRedLab " + VERSION_APP);
       comparar("versionado: VERSION_APP es semver", /^\d+\.\d+\.\d+$/.test(VERSION_APP), true);
+    })();
+
+    (function () {
+      comparar("enunciado: todos los ejemplos traen situación, tarea y comprobación",
+        EJEMPLOS.filter(function (e) {
+          return !/^Situación: [\s\S]*\nQué hacer:\n1\. [\s\S]*\nCómo comprobarlo: /.test(e.topologia.enunciado || "");
+        }).map(function (e) { return e.id; }), []);
+      var roto = clonar(ejemploPorId("complejo-roto").topologia);
+      comparar("enunciado: un ejemplo que se abre sano dice que las fallas están en la versión del alumno",
+        EJEMPLOS.filter(function (e) {
+          var esc = e.topologia.escenario;
+          return !!(esc && esc.fallas && esc.fallas.length) && !/Exportar para el alumno/.test(e.topologia.enunciado);
+        }).map(function (e) { return e.id; }), []);
+      comparar("enunciado: viaja al exportar e importar", importar(exportar(roto)).topologia.enunciado, roto.enunciado);
+      comparar("enunciado: lo conserva la versión del alumno", JSON.parse(exportarParaAlumno(roto)).enunciado, roto.enunciado);
+      var desafio = clonar(ejemploPorId("desafio-complejo").topologia);
+      comparar("enunciado: lo conserva la versión del alumno de un desafío", JSON.parse(exportarParaAlumno(desafio)).enunciado, desafio.enunciado);
+      var sin = clonar(roto); delete sin.enunciado;
+      comparar("enunciado: es opcional", importar(exportar(sin)).ok, true);
+      var malo = clonar(roto); malo.enunciado = ["un renglón"];
+      comparar("enunciado: si no es un texto, el archivo se rechaza",
+        importar(JSON.stringify(malo)).errores.map(function (e) { return e.campo; }), ["enunciado"]);
+      var rec = recuperar(JSON.stringify(malo));
+      comparar("enunciado: al recuperar el trabajo guardado se descarta sólo el que no sirve",
+        [rec.ok, rec.topologia && rec.topologia.enunciado, rec.topologia && rec.topologia.dispositivos.length],
+        [true, undefined, roto.dispositivos.length]);
     })();
 
     return { total: total, pasadas: pasadas, fallos: fallos };

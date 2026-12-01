@@ -150,6 +150,7 @@ function generar() {
       version: { const: Escenarios.VERSION_FORMATO, description: "Versión del formato de archivo." },
       nombre: { type: "string", minLength: 1, description: "Nombre de la red; se usa como título y para nombrar archivos." },
       generador: { type: "string", description: "Con qué versión del simulador se exportó. Informativo." },
+      enunciado: { anyOf: [{ type: "null" }, { type: "string" }], description: "Consigna que se muestra al abrir la red. Un renglón por párrafo (\\n); los que empiezan con «1. » se ven como lista." },
       dispositivos: { type: "array", items: REF("dispositivo") },
       enlaces: { type: "array", items: REF("enlace") },
       escenario: { anyOf: [{ type: "null" }, REF("escenario")] }

@@ -642,6 +642,16 @@ var UI = (function () {
     ".formlab .campolab input[type=number]{width:80px;}",
     ".formlab .campolab.ancho input{max-width:none;width:100%;box-sizing:border-box;}",
     ".formlab p{margin:4px 0;}",
+    ".simenunciado{font-size:13px;line-height:1.45;overflow-wrap:anywhere;}",
+    ".simenunciado p{margin:6px 0;}",
+    ".simenunciado ol{margin:6px 0;padding-left:20px;}",
+    ".simenunciado li{margin:3px 0;}",
+    ".simhoja .simenunciado h2{display:none;}",
+    ".simprop .verenunciado{margin-bottom:8px;}",
+    ".siminf .editorenunciado{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0;}",
+    ".siminf .editorenunciado label{font-size:12px;color:var(--sim-tenue);}",
+    ".siminf .editorenunciado textarea{flex:1;min-height:90px;width:100%;box-sizing:border-box;resize:vertical;font:inherit;font-size:13px;padding:6px 8px;" +
+      "background:var(--sim-panel);color:var(--sim-texto);border:1px solid var(--sim-borde);border-radius:6px;}",
     ".avisolab{color:var(--sim-mal);font-size:12px;}",
     ".tablalab{width:100%;border-collapse:collapse;font-size:12px;}",
     ".tablalab th{text-align:left;position:sticky;top:0;background:var(--sim-panel);border-bottom:1px solid var(--sim-borde);padding:2px 6px;}",
@@ -2884,7 +2894,7 @@ var UI = (function () {
     } else if (tipo === "configurar") {
       var d = S.seleccionado ? buscarDisp(S.seleccionado) : null;
       var eHoja = !d && S.enlaceSel ? buscarEnlace(S.enlaceSel) : null;
-      S.hojaTitulo.textContent = d ? (d.nombre || d.id) : (eHoja ? mayus(cableTexto(eHoja)) : "Configurar");
+      S.hojaTitulo.textContent = d ? (d.nombre || d.id) : (eHoja ? mayus(cableTexto(eHoja)) : (textoEnunciado() ? "Enunciado" : "Configurar"));
       S.hojaCuerpo.appendChild(S.prop);
       renderPropiedades();
     } else {
@@ -3404,6 +3414,54 @@ var UI = (function () {
     registrar("topologia", "Se agregó " + nombre + " (" + tipo + ").");
   }
 
+  /* ---------------- Enunciado ---------------- */
+
+  function textoEnunciado() {
+    var t = S.topologia && S.topologia.enunciado;
+    return typeof t === "string" ? t.trim() : "";
+  }
+
+  // En el celular el panel no está a la vista: se dice dónde leerlo. Quien avisa otra cosa al abrir
+  // una red lo agrega al final.
+  function avisoEnunciado() {
+    return textoEnunciado() && esCelular() ? "Esta red tiene un enunciado: tocá Configurar para leerlo." : "";
+  }
+
+  // Un renglón es un párrafo; los seguidos que empiezan con «1. » arman una lista numerada. El texto
+  // viene de un archivo: va siempre escapado.
+  function bloqueEnunciado(texto) {
+    var caja = el("section", "simenunciado");
+    caja.setAttribute("aria-label", "Enunciado");
+    caja.appendChild(el("h2", "", "Enunciado"));
+    var lista = null;
+    texto.split(/\r?\n/).forEach(function (renglon) {
+      var linea = renglon.trim();
+      if (!linea) { lista = null; return; }
+      var item = /^(\d{1,3})[.)]\s+(.*)$/.exec(linea);
+      if (item) {
+        if (!lista) { lista = el("ol", ""); lista.setAttribute("start", item[1]); caja.appendChild(lista); }
+        lista.appendChild(el("li", "", escapar(item[2])));
+        return;
+      }
+      lista = null;
+      var rotulo = /^(Situación|Qué hacer|Cómo comprobarlo):(.*)$/.exec(linea);
+      caja.appendChild(el("p", "", rotulo ? "<b>" + rotulo[1] + ":</b>" + escapar(rotulo[2]) : escapar(linea)));
+    });
+    return caja;
+  }
+
+  // El panel muestra una cosa por vez: para volver al enunciado se suelta la selección.
+  function verEnunciado() {
+    cancelarMovimiento();
+    S.seleccionado = null; S.enlaceSel = null; S.seleccion = [];
+    renderLienzo(); renderPropiedades(); refrescarCalculo();
+    S.prop.scrollTop = 0;
+    if (S.hoja === "configurar") { S.hojaTitulo.textContent = "Enunciado"; S.hojaCuerpo.scrollTop = 0; }
+    // El botón desaparece al redibujar: el foco pasa a lo que se vino a leer.
+    var caja = S.prop.querySelector(".simenunciado");
+    if (caja) { caja.tabIndex = -1; try { caja.focus({ preventScroll: true }); } catch (e) { /* sin foco: se sigue igual */ } }
+  }
+
   /* ---------------- Guía de configuración ---------------- */
 
   // En un laboratorio, un desafío o el modo Docente la guía no aparece: encontrar qué falta es el ejercicio.
@@ -3698,6 +3756,12 @@ var UI = (function () {
     if (S.prefijoPrueba && S.prefijoPrueba.dispositivo !== S.seleccionado) { S.prefijoPrueba = null; }
     var c = S.prop;
     c.innerHTML = "";
+    var enunciado = textoEnunciado();
+    if (enunciado && (S.seleccionado || S.enlaceSel || S.seleccion.length > 1)) {
+      var bEnun = boton("← Ver el enunciado", "verenunciado");
+      bEnun.addEventListener("click", verEnunciado);
+      c.appendChild(bEnun);
+    }
     if (S.enlaceSel && !S.seleccionado) {
       var e = buscarEnlace(S.enlaceSel);
       if (!e) { S.enlaceSel = null; }
@@ -3771,7 +3835,10 @@ var UI = (function () {
     if (seleccionados().length > 1) { panelVarios(c); return; }
     var d = S.seleccionado ? buscarDisp(S.seleccionado) : null;
     if (!d) {
-      c.innerHTML = "<h2>Propiedades</h2><p style='font-size:13px'>Seleccioná un equipo o un cable del lienzo para configurarlo. Con el teclado: Tab hasta el equipo y Enter.</p>";
+      c.innerHTML = "";
+      if (enunciado) { c.appendChild(bloqueEnunciado(enunciado)); }
+      c.appendChild(el("div", "", (enunciado ? "" : "<h2>Propiedades</h2>") +
+        "<p style='font-size:13px'>Seleccioná un equipo o un cable del lienzo para configurarlo. Con el teclado: Tab hasta el equipo y Enter.</p>"));
       return;
     }
     var guia = bloqueGuia(d);
@@ -6832,7 +6899,7 @@ var UI = (function () {
     secs.setAttribute("aria-label", "Parte del laboratorio");
     var actual = S.seccionLab || "fallas";
     [["fallas", "Fallas (" + (esc.fallas || []).length + ")"], ["objetivos", "Objetivos (" + (esc.objetivos || []).length + ")"],
-      ["desafio", "Desafío VLSM (" + sectoresLab(false).length + ")"], ["verificar", "Verificar"]].forEach(function (s) {
+      ["desafio", "Desafío VLSM (" + sectoresLab(false).length + ")"], ["enunciado", "Enunciado"], ["verificar", "Verificar"]].forEach(function (s) {
       var b = boton(s[1], actual === s[0] ? "activo" : "");
       b.setAttribute("aria-pressed", String(actual === s[0]));
       b.setAttribute("data-foco", "lab-" + s[0]);
@@ -6855,9 +6922,32 @@ var UI = (function () {
         "Objetivos que el alumno verifica", "objetivo");
     } else if (actual === "desafio") {
       editorDesafio(cuerpo, rev);
+    } else if (actual === "enunciado") {
+      editorEnunciado(cuerpo);
     } else {
       verificarLaboratorio(cuerpo, rev);
     }
+  }
+
+  // El texto que lee quien abre la red: viaja con el archivo, también en el del alumno.
+  function editorEnunciado(cuerpo) {
+    var caja = el("div", "editorenunciado");
+    var area = document.createElement("textarea");
+    area.value = typeof S.topologia.enunciado === "string" ? S.topologia.enunciado : "";
+    area.setAttribute("data-foco", "enunciado");
+    area.placeholder = "Situación: …\nQué hacer:\n1. …\nCómo comprobarlo: …";
+    area.addEventListener("change", function () {
+      empujarHistorial();
+      var hay = !!area.value.trim();
+      if (hay) { S.topologia.enunciado = area.value; } else { delete S.topologia.enunciado; }
+      renderPropiedades();
+      registrar("laboratorio", hay ? "Se cambió el enunciado." : "Se quitó el enunciado.");
+    });
+    caja.appendChild(etiqueta("Enunciado que lee el alumno al abrir la red (también en su versión exportada). " +
+      "Un renglón por párrafo; los que empiezan con «1. » se ven como lista. " +
+      "Si la red no tiene fallas, objetivos ni sectores, repartí el archivo de Exportar.", area));
+    caja.appendChild(area);
+    cuerpo.appendChild(caja);
   }
 
   // Lista numerada a la izquierda; formulario del elegido a la derecha.
@@ -8778,15 +8868,17 @@ var UI = (function () {
     if (!d || confirmarAbierto()) { return; }
     var equipos = (S.topologia.dispositivos || []).length;
     var hayEjercicio = tieneDatos(S.topologia.escenario);
-    if (!equipos && !hayEjercicio) { avisar("El lienzo ya está vacío."); return; }
+    var hayEnunciado = !!textoEnunciado();
+    if (!equipos && !hayEjercicio && !hayEnunciado) { avisar("El lienzo ya está vacío."); return; }
     var partes = [];
     if (equipos) {
       partes.push((equipos === 1 ? "Se quita el equipo del lienzo" : "Se quitan los " + equipos + " equipos del lienzo") +
         ((S.topologia.enlaces || []).length ? " y sus cables." : "."));
     }
-    if (hayEjercicio) {
-      partes.push((equipos ? "También se quita" : "Se quita") + " lo cargado para el ejercicio de esta red (objetivos, fallas, sectores o bloque).");
-    }
+    var extras = [];
+    if (hayEnunciado) { extras.push("el enunciado"); }
+    if (hayEjercicio) { extras.push("lo cargado para el ejercicio de esta red (objetivos, fallas, sectores o bloque)"); }
+    if (extras.length) { partes.push((equipos ? "También se quita " : "Se quita ") + extras.join(" y ") + "."); }
     partes.push("Lo podés recuperar con Deshacer.");
     d.querySelector("p").textContent = partes.join(" ");
     ocultarTip();
@@ -8876,7 +8968,7 @@ var UI = (function () {
       return;
     }
     abrirEjemplo(ej);
-    if (habia) { avisar("Se abrió el ejemplo «" + ej.nombre + "». Con Deshacer volvés a la red anterior."); }
+    if (habia) { avisar(("Se abrió el ejemplo «" + ej.nombre + "». Con Deshacer volvés a la red anterior. " + avisoEnunciado()).trim()); }
   }
 
   /* ---------------- Registro, persistencia, importar/exportar ---------------- */
@@ -8934,7 +9026,7 @@ var UI = (function () {
       var n = (S.trabajoPrevio.dispositivos || []).length;
       var caja = el("div", "recuperar", "Hay una red guardada de la sesión anterior" +
         (S.trabajoPrevio.nombre ? ", «" + escapar(S.trabajoPrevio.nombre) + "»" : "") +
-        " (" + n + (n === 1 ? " equipo" : " equipos") + ").");
+        " (" + (n ? n + (n === 1 ? " equipo" : " equipos") : "sólo el enunciado") + ").");
       var fila = el("div", "");
       var bRec = boton("Recuperar el trabajo anterior", "primario");
       bRec.addEventListener("click", function () {
@@ -8942,7 +9034,7 @@ var UI = (function () {
         S.trabajoPrevio = null;
         cargarTopologiaAjustada(previo);
         registrar("guardado", "Se recuperó el trabajo de la sesión anterior.");
-        avisar("Se recuperó el trabajo de la sesión anterior.");
+        avisar(("Se recuperó el trabajo de la sesión anterior. " + avisoEnunciado()).trim());
       });
       var bDes = boton("Descartar");
       bDes.addEventListener("click", function () {
@@ -8957,9 +9049,14 @@ var UI = (function () {
     }
   }
 
+  // Equipos o un enunciado escrito: cualquiera de los dos es trabajo que no se tiene que perder.
+  function hayQueGuardar(t) {
+    return !!((t.dispositivos || []).length || (typeof t.enunciado === "string" && t.enunciado.trim()));
+  }
+
   function guardarRed() {
     // Un lienzo vacío no pisa lo guardado: sigue disponible para recuperarlo.
-    if (!(S.topologia.dispositivos || []).length) { return; }
+    if (!hayQueGuardar(S.topologia)) { return; }
     try {
       localStorage.setItem("simuladorRedes.topologia", JSON.stringify(S.topologia));
     } catch (e) {
@@ -8974,11 +9071,11 @@ var UI = (function () {
     var previa = null;
     try { previa = localStorage.getItem("simuladorRedes.topologia"); }
     catch (e) { /* sin almacenamiento: se sigue igual */ }
-    if (previa && (!S.topologia || !(S.topologia.dispositivos || []).length)) {
+    if (previa && (!S.topologia || !hayQueGuardar(S.topologia))) {
       var imp = null;
       try { imp = Escenarios.recuperar(previa); } catch (e1) { /* se trata como ilegible */ }
       if (!imp || !imp.ok) { S.guardadoIlegible = true; }
-      else if ((imp.topologia.dispositivos || []).length) { S.trabajoPrevio = imp.topologia; }
+      else if (hayQueGuardar(imp.topologia)) { S.trabajoPrevio = imp.topologia; }
     }
     setInterval(guardarRed, 30000);
     window.addEventListener("beforeunload", guardarRed);
@@ -9086,10 +9183,12 @@ var UI = (function () {
     anotarEnlaceEjemplo(idEjemplo);
     // Abrir otra red se puede deshacer: la que había queda en el historial.
     var historial = S.deshacer;
-    if ((S.topologia.dispositivos || []).length || S.topologia.escenario) { historial = historial.concat([pasoActual()]).slice(-60); }
+    if ((S.topologia.dispositivos || []).length || S.topologia.escenario || textoEnunciado()) { historial = historial.concat([pasoActual()]).slice(-60); }
     cargarTopologia(topologia);
     S.deshacer = historial;
     ajustarVista();
+    if (S.prop) { S.prop.scrollTop = 0; }
+    if (avisoEnunciado()) { avisar(avisoEnunciado()); }
   }
 
   // Cambia la red del lienzo: se corta la animación en curso, no queda una prueba que repetir sobre
