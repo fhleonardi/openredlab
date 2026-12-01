@@ -3378,7 +3378,84 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52];
+  // El enunciado de la red: se lee en el panel derecho, se escribe en modo Docente y no ejecuta HTML.
+  function crit53() {
+    var nombre = "El enunciado se lee en el panel derecho al abrir la red, se vuelve a él con un botón y se escribe en la pestaña Laboratorio, sin interpretar HTML";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    var CLAVE = "simuladorRedes.topologia", guardado = null, conAlmacen = true, seccion = null;
+    try { guardado = localStorage.getItem(CLAVE); } catch (eA) { conAlmacen = false; }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      var t = clonar(ejemploPorId("basica").topologia);
+      t.enunciado = "Situación: <img src=x onerror=alert(1)>\nQué hacer:\n1. Uno\n2. Dos\nFin";
+      UI.seleccionar(null); UI.cargarTopologia(t);
+      var caja = document.querySelector(".simprop .simenunciado");
+      if (!caja) { return fila(53, nombre, false, "Falla: no se ve el enunciado al abrir la red."); }
+      if (caja.querySelector("img") || caja.textContent.indexOf("<img") < 0) { prob.push("interpreta el HTML del archivo"); }
+      if (caja.querySelectorAll("ol li").length !== 2) { prob.push("no arma la lista numerada"); }
+      UI.seleccionar(t.dispositivos[0].id);
+      if (document.querySelector(".simprop .simenunciado")) { prob.push("con un equipo elegido sigue el enunciado"); }
+      var volver = document.querySelector(".simprop .verenunciado");
+      if (!volver) { prob.push("no está «Ver el enunciado»"); }
+      else {
+        volver.click();
+        if (!document.querySelector(".simprop .simenunciado")) { prob.push("el botón no vuelve al enunciado"); }
+      }
+      // Volver al enunciado también deja el modo de mover una punta de cable.
+      UI.seleccionarEnlace(t.enlaces[0].id);
+      var asa = document.querySelector("svg.lienzo .asa");
+      if (asa) { asa.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); }
+      var atenuado = function () { return !!document.querySelector("svg.lienzo g[opacity='0.35']"); };
+      if (!atenuado()) { prob.push("no se pudo probar el movimiento de un cable"); }
+      volver = document.querySelector(".simprop .verenunciado");
+      if (volver) { volver.click(); }
+      if (atenuado()) { prob.push("volver al enunciado deja un cable a medio mover"); }
+      UI.setModo("docente");
+      document.getElementById("sim-tab-inf-laboratorio").click();
+      var activa = document.querySelector(".siminf .modosim button[aria-pressed='true']");
+      seccion = activa ? activa.getAttribute("data-foco") : null;
+      var bSec = document.querySelector(".siminf [data-foco='lab-enunciado']");
+      if (bSec) { bSec.click(); }
+      var area = document.querySelector(".siminf textarea[data-foco='enunciado']");
+      if (!area) { prob.push("no se puede escribir en la pestaña Laboratorio"); }
+      else {
+        area.value = "Texto nuevo";
+        area.dispatchEvent(new Event("change", { bubbles: true }));
+        if (UI.topologiaActual().enunciado !== "Texto nuevo") { prob.push("lo escrito no queda en la red"); }
+        caja = document.querySelector(".simprop .simenunciado");
+        if (!caja || caja.textContent.indexOf("Texto nuevo") < 0) { prob.push("el panel no muestra lo escrito"); }
+        area = document.querySelector(".siminf textarea[data-foco='enunciado']");
+        area.value = "  ";
+        area.dispatchEvent(new Event("change", { bubbles: true }));
+        if (UI.topologiaActual().enunciado !== undefined) { prob.push("vaciarlo no lo quita"); }
+        if (document.querySelector(".simprop .simenunciado")) { prob.push("el panel sigue mostrando un enunciado quitado"); }
+      }
+      // Escrito en un lienzo sin equipos, también se autoguarda.
+      UI.cargarTopologia({ version: 1, nombre: "consigna", dispositivos: [], enlaces: [], escenario: null, enunciado: "Armá la red." });
+      window.dispatchEvent(new Event("beforeunload"));
+      if (conAlmacen && String(localStorage.getItem(CLAVE)).indexOf("Armá la red.") < 0) { prob.push("un enunciado sin equipos no se autoguarda"); }
+      if (prob.length === 0) { return fila(53, nombre, true, "Se lee, se vuelve a él, se escribe, se quita, se guarda y el HTML queda como texto."); }
+      return fila(53, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(53, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try {
+        UI.seleccionar(null);
+        var bAntes = seccion && document.querySelector(".siminf [data-foco='" + seccion + "']");
+        if (bAntes) { bAntes.click(); }
+        document.getElementById("sim-tab-inf-simulacion").click();
+      } catch (e1) { /* se sigue igual */ }
+      try { UI.cargarTopologia(antes); } catch (e2) { /* se sigue igual */ }
+      try {
+        if (conAlmacen) { if (guardado === null) { localStorage.removeItem(CLAVE); } else { localStorage.setItem(CLAVE, guardado); } }
+      } catch (eB) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

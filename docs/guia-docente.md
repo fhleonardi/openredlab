@@ -159,8 +159,9 @@ Un laboratorio es una red **sana** a la que se le plantan **fallas**, con **obje
 3. **Cargá las fallas** (sección *Fallas*): elegí el tipo en *+ Agregar falla…* y, a la derecha, el equipo, el puerto, el cable, la ruta, el registro o el servicio, de listas armadas con tu red. La red que ves **sigue sana**: las fallas se aplican recién al exportar para el alumno.
 4. **Cargá los objetivos** (sección *Objetivos*): ping, conectar a un servicio o resolver un nombre; si se espera que funcione o que falle (y, si falla, por qué causa); y una descripción para el alumno.
 5. **Verificá el laboratorio** (sección *Verificar*): cada objetivo aparece en dos columnas, **Sana** (tu solución) y **Alumno** (con las fallas aplicadas), y debajo qué objetivos rompe cada falla. Un buen laboratorio da todo ✓ en la sana y algún ✗ en la del alumno; si no, la sección te avisa (un objetivo que no se cumple en tu solución, una falla que no rompe nada, fallas sin objetivos).
-6. **Cambiá el nombre de la red** (se usa para nombrar el archivo del alumno), **exportá la versión docente** con *Exportar* y guardala: es la solución.
-7. **Apretá Exportar para el alumno.** Se descarga `<nombre-de-la-red>-ALUMNO.json`, con las fallas ya aplicadas y sin la lista. Repartí ese.
+6. **Escribí el enunciado** (sección *Enunciado*): la situación, qué tiene que hacer el alumno y cómo comprobarlo. Describí los síntomas, nunca las fallas. Si partiste de un ejemplo, ya trae el suyo: cambialo o borralo.
+7. **Cambiá el nombre de la red** (se usa para nombrar el archivo del alumno), **exportá la versión docente** con *Exportar* y guardala: es la solución.
+8. **Apretá Exportar para el alumno.** Se descarga `<nombre-de-la-red>-ALUMNO.json`, con las fallas ya aplicadas y sin la lista. Repartí ese.
 
 Si borrás o renombrás un equipo que una falla u objetivo usaba, el ítem queda marcado con ⚠ y la explicación («el equipo pc9 no está en la red»): corregilo o quitalo antes de exportar. Una falla que no cambiaría nada (quitar el NAT de un puerto que no lo tiene, una puerta de enlace igual a la que ya está) también se marca. Todo se deshace con Ctrl+Z.
 
@@ -186,6 +187,8 @@ En un desafío, el alumno recibe una red **sin direccionar**, un **bloque** para
 4. **Exportá la versión docente** (es la solución) y después **Exportar para el alumno**: el archivo del alumno sale **sin direccionar** (se borran IP, máscaras, puertas de enlace, rutas, DHCP y DNS; la nube de Internet queda como está), con los sectores y el bloque.
 5. Comprobá la versión del alumno: importala y apretá **Verificar diseño VLSM**; todos los sectores tienen que decir «Ningún equipo de este sector tiene IP todavía».
 
+El **enunciado** (sección *Enunciado*) viaja en el archivo del alumno. Si partiste de un ejemplo, cambiá el que trae antes de exportar. Una práctica que sólo tiene enunciado (sin fallas, objetivos ni sectores) se reparte con **Exportar**.
+
 Un desafío puede llevar también objetivos (por ejemplo, «el huésped llega al servidor»): el alumno los cumple cuando termina de direccionar.
 
 **Qué controla el verificador**, sector por sector, sin decir nunca cuál sería la dirección correcta:
@@ -202,7 +205,7 @@ Un desafío puede llevar también objetivos (por ejemplo, «el huésped llega al
 
 ## 5. Formato de los archivos
 
-Un escenario es el mismo `.json` que produce *Exportar*: la red (`dispositivos` y `enlaces`) más un objeto `"escenario"`. Las fallas, los objetivos y los sectores se refieren a los equipos por su **`id`** (no por el nombre que se ve en pantalla) y a los puertos por su nombre (`g0/0`, `eth0`, `ether2`…). Los `id` están en el mismo archivo exportado, en cada dispositivo y cada enlace.
+Un escenario es el mismo `.json` que produce *Exportar*: la red (`dispositivos` y `enlaces`) más un objeto `"escenario"` y, si lo tiene, el texto `"enunciado"` (fuera de `escenario`, con `\n` entre renglones). Las fallas, los objetivos y los sectores se refieren a los equipos por su **`id`** (no por el nombre que se ve en pantalla) y a los puertos por su nombre (`g0/0`, `eth0`, `ether2`…). Los `id` están en el mismo archivo exportado, en cada dispositivo y cada enlace.
 
 ### Laboratorio
 

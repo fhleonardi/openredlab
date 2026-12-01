@@ -31,7 +31,7 @@ Preguntá lo que falte, de a pocas preguntas, y no inventes datos que cambien el
 
 | Dónde | Sin estos campos el archivo no se abre | Recomendados (el esquema pide además `nombre` en la red y en cada equipo) |
 |---|---|---|
-| La red | `version`, `dispositivos`, `enlaces` | `nombre`, `escenario` |
+| La red | `version`, `dispositivos`, `enlaces` | `nombre`, `enunciado`, `escenario` |
 | Cada equipo | `id`, `tipo`, `x`, `y`, `encendido`, `interfaces` | `nombre`, `gateway`, `dns`, `rutas`, `dhcp` |
 | Cada puerto | `id`, `medio`, `habilitada`, `prefijo` | `nombre`, `modo`, `ip`, `mac` |
 | Cada cable | `id`, `a`, `b`, `tipo`, `estado` | `velocidadMbps`, `retardoMs` |
@@ -94,6 +94,8 @@ Un **laboratorio** lleva `"escenario": { "modo": "docente", "fallas": [...], "ob
 - Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS) y que cada una rompa al menos un objetivo.
 
 Un **desafío VLSM** lleva `"escenario": { "modo": "desafio", "bloqueBase": "10.45.7.0/24", "requerimientos": [{ "sector": "Administración", "hosts": 25, "dispositivos": ["pc-admin", "r1:g0/0"] }] }`. En `dispositivos`, un puerto de router se nombra `"id:puerto"`; incluí siempre el del router de cada sector.
+
+El **enunciado** es la consigna que lee el alumno al abrir la red. Va fuera de `escenario`, como un solo texto: `"enunciado": "Situación: …\nQué hacer:\n1. …\nCómo comprobarlo: …"`. Cada `\n` empieza un renglón y los que empiezan con «1. » se ven como lista. En un laboratorio describí los síntomas, nunca las fallas.
 
 ## 4. Un ejemplo completo
 

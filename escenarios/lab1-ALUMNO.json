@@ -1,6 +1,8 @@
 {
   "version": 1,
   "nombre": "Lab 1 — Un solo problema",
+
+  "enunciado": "Situación: en el complejo turístico, la cámara de la entrada (CAM-Entrada) dejó de enviar sus imágenes al Servidor (10.45.7.122). Hay un solo problema.\nQué hacer:\n1. Apretá Verificar para confirmar qué falla.\n2. Hacé el ping desde CAM-Entrada y usá el recorrido y el diagnóstico para ubicar el problema.\n3. Corregilo sin cambiar el plan de direcciones.\nCómo comprobarlo: Verificar muestra el objetivo cumplido. Anotá qué estaba mal, en qué equipo y cómo lo encontraste.",
   "dispositivos": [
     {
       "id": "pc-wifi",

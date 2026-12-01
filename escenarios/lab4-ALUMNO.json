@@ -1,6 +1,8 @@
 {
   "version": 1,
   "nombre": "Lab 4 — La oficina sin servicios",
+
+  "enunciado": "Situación: en la oficina no responde la intranet (www.oficina.local), no se resuelven los nombres de internet y no hay salida a internet.\nQué hacer:\n1. Apretá Verificar para ver el estado de los tres objetivos.\n2. Probá cada servicio con Conectar, Consultar DNS y Ping, y leé los diagnósticos.\n3. Corregí un problema por vez: una falla puede causar más de un síntoma.\nCómo comprobarlo: Verificar muestra los tres objetivos cumplidos.",
   "dispositivos": [
     {
       "id": "r1",

@@ -62,7 +62,7 @@ Las pestañas del panel derecho dependen del equipo:
 2. **Configurar un equipo:** hacé clic sobre él y completá IP, máscara y puerta de enlace en el panel derecho.
 3. **Probar:** en la pestaña **Simulación**, elegí el origen, escribí la IP de destino y apretá **Ping**.
 
-En **Ejemplos…** (barra de arriba) hay redes armadas para mirar y romper: desde una red básica hasta dos sitios conectados por internet.
+En **Ejemplos…** (barra de arriba) hay redes armadas para mirar y romper: desde una red básica hasta dos sitios conectados por internet. Cada una trae su **enunciado** (la situación, qué hacer y cómo comprobarlo), igual que los laboratorios y los desafíos: se lee en el panel derecho cuando no hay nada elegido. Con un equipo elegido, **← Ver el enunciado** lo trae de vuelta; en el celular está en **Configurar**.
 
 Para empezar de cero, **Nueva red** deja el lienzo vacío. Antes pregunta, y **Deshacer** trae la red que había.
 

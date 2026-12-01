@@ -28,6 +28,17 @@
       "type": "string",
       "description": "Con qué versión del simulador se exportó. Informativo."
     },
+    "enunciado": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "Consigna que se muestra al abrir la red. Un renglón por párrafo (\\n); los que empiezan con «1. » se ven como lista."
+    },
     "dispositivos": {
       "type": "array",
       "items": {

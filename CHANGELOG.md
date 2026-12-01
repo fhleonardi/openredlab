@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.24.0 — 2026-12-01
+
+- **Enunciados.** Los 16 ejemplos, los laboratorios y los desafíos traen su consigna: la situación, qué hacer y cómo comprobarlo. Se lee en el panel de la derecha al abrir la red (en el celular, en **Configurar**); con un equipo elegido, **Ver el enunciado** la trae de vuelta.
+- **Escribir el propio.** En modo **Docente**, la pestaña **Laboratorio** tiene la sección **Enunciado**. El texto viaja con el archivo, también en el que se exporta para el alumno.
+
 ## 1.23.1 — 2026-12-01
 
 - **Rótulos de puertos más cortos.** El selector **Puertos** queda en **sin rótulos** o **nombre**, y elegir un equipo ya no agrega textos sobre el dibujo. Quien tenía **nombre y vecino** pasa a **nombre**.

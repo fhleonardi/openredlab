@@ -64,7 +64,7 @@ footer{color:var(--tenue)}
 <div class="tabla"><table>
 <thead><tr><th>Dónde</th><th>Sin estos campos el archivo no se abre</th><th>Recomendados (el esquema pide además <code>nombre</code> en la red y en cada equipo)</th></tr></thead>
 <tbody>
-<tr><td>La red</td><td><code>version</code>, <code>dispositivos</code>, <code>enlaces</code></td><td><code>nombre</code>, <code>escenario</code></td></tr>
+<tr><td>La red</td><td><code>version</code>, <code>dispositivos</code>, <code>enlaces</code></td><td><code>nombre</code>, <code>enunciado</code>, <code>escenario</code></td></tr>
 <tr><td>Cada equipo</td><td><code>id</code>, <code>tipo</code>, <code>x</code>, <code>y</code>, <code>encendido</code>, <code>interfaces</code></td><td><code>nombre</code>, <code>gateway</code>, <code>dns</code>, <code>rutas</code>, <code>dhcp</code></td></tr>
 <tr><td>Cada puerto</td><td><code>id</code>, <code>medio</code>, <code>habilitada</code>, <code>prefijo</code></td><td><code>nombre</code>, <code>modo</code>, <code>ip</code>, <code>mac</code></td></tr>
 <tr><td>Cada cable</td><td><code>id</code>, <code>a</code>, <code>b</code>, <code>tipo</code>, <code>estado</code></td><td><code>velocidadMbps</code>, <code>retardoMs</code></td></tr>
@@ -121,6 +121,7 @@ footer{color:var(--tenue)}
 <li>Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS) y que cada una rompa al menos un objetivo.</li>
 </ul>
 <p>Un <strong>desafío VLSM</strong> lleva <code>"escenario": { "modo": "desafio", "bloqueBase": "10.45.7.0/24", "requerimientos": [{ "sector": "Administración", "hosts": 25, "dispositivos": ["pc-admin", "r1:g0/0"] }] }</code>. En <code>dispositivos</code>, un puerto de router se nombra <code>"id:puerto"</code>; incluí siempre el del router de cada sector.</p>
+<p>El <strong>enunciado</strong> es la consigna que lee el alumno al abrir la red. Va fuera de <code>escenario</code>, como un solo texto: <code>"enunciado": "Situación: …\nQué hacer:\n1. …\nCómo comprobarlo: …"</code>. Cada <code>\n</code> empieza un renglón y los que empiezan con «1. » se ven como lista. En un laboratorio describí los síntomas, nunca las fallas.</p>
 <h2 id="4-un-ejemplo-completo">4. Un ejemplo completo</h2>
 <p>Una PC, un switch, un router con NAT e internet. Es un laboratorio de una falla: sin NAT, la PC no llega a internet.</p>
 <pre><code>{
