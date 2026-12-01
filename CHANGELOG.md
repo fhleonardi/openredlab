@@ -10,6 +10,12 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.19.0 — 2026-11-30
+
+- **Puertos con nombre en el lienzo.** El selector **Puertos** de la barra muestra el nombre de cada puerto (fa0/1, ether2, eth0…) o el nombre y el equipo del otro lado del cable («fa0/2 → PC-1»). El equipo elegido muestra los suyos siempre. Sirve para leer una tabla MAC o una tabla de ruteo con el dibujo al lado.
+- **Redes IP.** El selector **Dominios** suma la opción **Redes IP**: cada segmento se pinta con el color de su red y una leyenda lista cada red con su prefijo y sus equipos. La leyenda avisa cuando una interfaz quedó en otra red que el resto del segmento (por ejemplo, con la máscara equivocada), cuando la misma red aparece en dos segmentos y cuando un equipo tomó una IP APIPA porque no le respondió ningún servidor DHCP.
+- **Exportar imagen** incluye los rótulos de puertos y la leyenda de redes, tal como se ven.
+
 ## 1.18.0 — 2026-11-30
 
 - **Armar una red o un laboratorio con una IA.** La guía nueva [Armar una red con una IA](https://fhleonardi.github.io/openredlab/docs/guia-ia.html) le explica a un asistente (ChatGPT, Claude, Gemini) qué preguntar y cómo escribir el archivo, con un ejemplo completo. Está enlazada desde la pestaña **Ayuda**, **Acerca de** y la guía para docentes, que trae un pedido de ejemplo.

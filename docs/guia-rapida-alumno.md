@@ -39,7 +39,7 @@
 |---|---|
 | **Barra de arriba** | Los cuatro modos (Topología, Subredes, Desafío, Docente), **Ejemplos…**, **Nueva red**, **Importar** y **Exportar**, tema oscuro, **Presentación** y **Acerca de** (el botón ⓘ o el logo). |
 | **Columna izquierda** | Los dispositivos que podés agregar y la herramienta de cable. Arrastrá un ítem al lienzo, o hacé clic en él y después donde lo querés poner. |
-| **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red), **Dominios**, **Ordenar** (acomoda la red por niveles) y **Exportar imagen**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
+| **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red), **Dominios** (también **Redes IP**), **Puertos** (el nombre de cada puerto y su vecino), **Ordenar** (acomoda la red por niveles) y **Exportar imagen**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
 | **Panel derecho** | La configuración del equipo seleccionado, en pestañas (las de cada equipo están en la tabla de abajo). En routers y switches también elegís el **modelo**. |
 | **Franja de abajo** | Cinco pestañas: **Simulación** (ping, consulta DNS y conexiones), **Captura**, **DHCP**, **Cálculo de subred** y **Ayuda**. **Colapsar** la achica; con la tecla **F** (modo presentación) queda reducida a una línea para proyectar. |
 
@@ -229,6 +229,18 @@ El **filtro** acepta palabras como `icmp`, `tcp`, `udp`, `dns` o `http`, y expre
 Un **hub** (en la Configuración del switch, modelo *Hub de 8 puertos*) repite cada trama por todos sus puertos: la reciben todos y sólo el destino la acepta. Un **switch** la manda sólo por el puerto del destino, gracias a su tabla MAC. Un **router** no deja pasar los broadcast de una red a otra.
 
 El selector **Dominios** de la barra del lienzo pinta y cuenta los **dominios de colisión** (los equipos que comparten el medio: todo lo que cuelga de un hub, o una celda inalámbrica; cada puerto de switch es uno) y los **dominios de broadcast** (hasta dónde llega un broadcast: los corta el router).
+
+Su tercera opción, **Redes IP**, pinta cada segmento con el color de su red y abre una leyenda con cada red (dirección y prefijo) y sus equipos. La leyenda avisa tres errores típicos:
+
+- **otra red en el mismo segmento**: una interfaz quedó en una red distinta a la del resto del segmento. Casi siempre es una máscara o una IP mal cargada.
+- **la misma red en dos segmentos**: un router tiene dos interfaces en la misma red, y no sabe por cuál entregar.
+- **APIPA**: el equipo pidió IP por DHCP, nadie le respondió y se puso una 169.254.x.x.
+
+Pasá el mouse por una fila de la leyenda para resaltar sus cables. El triángulo de arriba la pliega.
+
+### Los puertos con nombre
+
+El selector **Puertos** escribe junto a cada puerto su nombre (**nombre**) o su nombre y el equipo del otro lado del cable (**nombre y vecino**, por ejemplo «fa0/2 → PC-2»). Sirve para leer la tabla MAC de un switch o la tabla de ruteo de un router con el dibujo al lado. El equipo que tenés elegido los muestra siempre, aunque el selector diga *sin rótulos*.
 
 ### Transmitir a la vez: ¿qué pasa si dos hablan juntos?
 

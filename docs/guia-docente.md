@@ -71,10 +71,10 @@ Abrí el resultado con **Importar**, acomodalo con **Ordenar** si hace falta y r
 | Unidad | Tema | Ejemplo | Falla para un laboratorio |
 |---|---|---|---|
 | 7 | Topologías y alcance | *Estrella*, *Bus*, *Malla*, *Dos LAN unidas por una WAN* | Cable caído (D02) |
-| 7 | Dispositivos y dominios | Cualquiera, con el selector **Dominios** | Cambiar un switch por un hub |
+| 7 | Dispositivos y dominios | Cualquiera, con el selector **Dominios** y **Puertos: nombre y vecino** | Cambiar un switch por un hub |
 | 7 | Redes de acceso: fibra hasta el hogar | *Barrio con GPON* | Cable de una casa caído (D02) |
 | 8 | Modelos de capas y encapsulamiento | *Dos subredes*, *Complejo turístico* | — (se trabaja con *Cómo viaja el paquete*) |
-| 9 | Direccionamiento, subnetting y VLSM | *Complejo turístico*, *Desafío VLSM (complejo)* | Máscara incorrecta, puerta de enlace incorrecta, ruta faltante, IP duplicada |
+| 9 | Direccionamiento, subnetting y VLSM | *Complejo turístico*, *Desafío VLSM (complejo)*, con **Dominios → Redes IP** | Máscara incorrecta, puerta de enlace incorrecta, ruta faltante, IP duplicada |
 | 9 | Direcciones privadas y NAT | *Oficina con DNS propio* | Sin NAT (D28) |
 | 9 | DNS | *Oficina con DNS propio* | DNS incorrecto (D29), registro borrado (D25) |
 | 9 | Proveedores e interconexión | *Dos ISP: peering y tránsito* | Cable de peering caído |
@@ -89,7 +89,9 @@ Abrí el resultado con **Importar**, acomodalo con **Ordenar** si hace falta y r
 
 **Topologías y alcance.** Los ejemplos de estrella, bus, malla y LAN-WAN sirven para comparar: en la estrella, un cable cortado deja afuera a un solo equipo; en el bus (un hub) todos comparten el medio; en la malla cada red llega a las otras por un enlace directo (con rutas estáticas, si se corta uno hay que cambiar la ruta a mano: la redundancia la aprovecha un protocolo de ruteo dinámico, que el simulador no tiene); y la WAN une dos LAN lejanas. La tarjeta *Topologías y alcance* de la Ayuda lo resume.
 
-**Dispositivos y dominios.** Con el selector **Dominios** del lienzo se cuentan los dominios de colisión y de broadcast de cualquier red. Pasar un switch a *Hub de 8 puertos* (Configuración → Modelo) y ver cómo cambia la cuenta es un buen ejercicio: «¿cuántos dominios de colisión y de broadcast hay?» se responde a mano y se comprueba en pantalla. El recorrido de un ping por un hub dice que la trama se repite por todos los puertos.
+**Dispositivos y dominios.** Con el selector **Dominios** del lienzo se cuentan los dominios de colisión y de broadcast de cualquier red. Pasar un switch a *Hub de 8 puertos* (Configuración → Modelo) y ver cómo cambia la cuenta es un buen ejercicio: «¿cuántos dominios de colisión y de broadcast hay?» se responde a mano y se comprueba en pantalla. El recorrido de un ping por un hub dice que la trama se repite por todos los puertos. Con **Puertos: nombre y vecino** cada puerto dice a qué equipo lleva («fa0/2 → PC-2»): la tabla MAC del switch se lee contra el dibujo sin abrir nada.
+
+**Redes IP.** La opción **Redes IP** del selector **Dominios** pinta cada segmento con el color de su red y lista las redes con sus equipos. Avisa una interfaz en otra red que el resto de su segmento (lo que deja la falla *Máscara incorrecta*), una red repetida en dos interfaces del mismo router y una IP APIPA. Para la unidad 9 sirve de dos maneras: el alumno arma el direccionamiento y lo controla con la leyenda, o el docente la muestra después del laboratorio para que se vea dónde estaba la falla. En una evaluación conviene pedir que la dejen apagada, porque marca justo el error que se busca.
 
 **Bridge del router.** El ejemplo *MikroTik de fábrica* reproduce la configuración de fábrica de RouterOS: ether1 hacia internet con NAT y un bridge con ether2 a ether5 y el Wi-Fi, con 192.168.88.1/24 y DHCP; ether6 queda afuera, ruteado. Sirve para discutir conmutación contra enrutamiento en un mismo equipo:
 1. Comparar el TTL y los pasos del ping de PC-1 a PC-2 (por el bridge) con los del ping al servidor (por el router).
