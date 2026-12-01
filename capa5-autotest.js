@@ -2837,7 +2837,7 @@ var Autotest = (function () {
 
   // Rótulos de puertos y redes IP en el lienzo.
   function crit49() {
-    var nombre = "Los puertos se rotulan con su nombre y su vecino sin encimarse, y «Redes IP» muestra la red de cada segmento con sus avisos";
+    var nombre = "Los puertos se rotulan con su nombre sin encimarse y dicen a qué llevan en un solo cartel, y «Redes IP» muestra la red de cada segmento con sus avisos";
     var previo = modoActualDom();
     var selP = document.querySelector(".simtools select[aria-label='Rótulos de puertos']");
     var selD = document.querySelector(".simtools select[aria-label='Mostrar dominios']");
@@ -2875,35 +2875,64 @@ var Autotest = (function () {
       var prob = [];
       UI.setModo("topologia");
       if (!selP || !selD || typeof UI.redesIp !== "function") { return fila(49, nombre, false, "Falla: faltan los selectores o UI.redesIp."); }
-      // Nombre y vecino.
+      // Nombre.
       var dos = clonar(ejemploPorId("dos-subredes").topologia);
       UI.cargarTopologia(dos);
       UI.seleccionar(null);
       var antesTopo = JSON.stringify(UI.topologiaActual());
+      if (Array.prototype.map.call(selP.options, function (o) { return o.value; }).join() !== ",nombre") { prob.push("el selector no ofrece sólo «sin rótulos» y «nombre»"); }
       elegir(selP, "nombre");
       if (JSON.stringify(UI.topologiaActual()) !== antesTopo) { prob.push("elegir rótulos cambió la topología"); }
       if (rotulos("sw1").join(",") !== "fa0/1,fa0/2,fa0/3,fa0/4,fa0/5,fa0/6,fa0/7,fa0/8,fib0") { prob.push("con «nombre», SW1 no muestra sus puertos: " + rotulos("sw1").join(",")); }
       var guardada = null;
       try { guardada = localStorage.getItem("simuladorRedes.rotulosPuertos"); } catch (e0) { guardada = "nombre"; }
       if (guardada !== "nombre") { prob.push("la elección no queda guardada"); }
-      elegir(selP, "vecino");
-      if (rotulos("sw1").indexOf("fa0/2 → PC-2") < 0 || rotulos("pc1").indexOf("eth0 → SW1") < 0 || rotulos("sw1").indexOf("fa0/8") < 0) {
-        prob.push("con «nombre y vecino» no se ven «fa0/2 → PC-2», «eth0 → SW1» y el puerto libre fa0/8");
-      }
-      // El seleccionado, con los rótulos apagados.
+      var conNombre = rotulos().join();
+      UI.seleccionar("r1");
+      if (rotulos().join() !== conNombre) { prob.push("elegir un equipo cambia los rótulos"); }
+      // Con los rótulos apagados, elegir un equipo tampoco los muestra.
+      UI.seleccionar(null);
       elegir(selP, "");
       if (rotulos().length) { prob.push("«sin rótulos» deja rótulos"); }
       UI.seleccionar("r1");
-      var deR1 = rotulos("r1"), todos = rotulos();
-      if (!deR1.length || deR1.length !== todos.length || !deR1.some(function (t) { return /→ SW1/.test(t); })) { prob.push("el router elegido no muestra nombre y vecino, o los muestran otros"); }
+      if (rotulos().length) { prob.push("elegir un equipo muestra rótulos con «sin rótulos»"); }
       UI.seleccionar(null);
-      if (rotulos().length) { prob.push("al deseleccionar quedan rótulos"); }
-      // Un AP con varios clientes y un nombre largo.
+      // Al pasar sobre un puerto: un solo cartel, con el estado y a qué lleva.
+      function puerto(id, k) { return document.querySelectorAll("svg.lienzo g.nodo[data-id='" + id + "'] rect.puerto")[k]; }
+      function cartel(p) {
+        p.dispatchEvent(new Event("pointerenter"));
+        var n = document.querySelector(".tooltip"), visto = n.style.display === "block" ? n.textContent : "";
+        p.dispatchEvent(new Event("pointerleave"));
+        return visto;
+      }
+      var tipSw = cartel(puerto("sw1", 1));
+      if (!/SW1 · fa0\/2/.test(tipSw) || !/ocupado/.test(tipSw) || !/conectado a PC-2, puerto eth0/.test(tipSw)) { prob.push("el cartel del fa0/2 de SW1 dice: " + tipSw); }
+      if (!/libre/.test(cartel(puerto("sw1", 7)))) { prob.push("el cartel de un puerto libre no dice «libre»"); }
+      if (!/ocupado, conectado a PC-2, puerto eth0/.test(puerto("sw1", 1).getAttribute("aria-label")) || !/de cobre, libre/.test(puerto("sw1", 7).getAttribute("aria-label"))) {
+        prob.push("el puerto no se describe para el lector de pantalla");
+      }
+      if (document.querySelector("svg.lienzo rect.puerto title")) { prob.push("los puertos abren además el cartel del navegador"); }
+      // Un AP con varios clientes.
       UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
-      elegir(selP, "vecino");
-      var cx = rotulos();
-      if (!cx.some(function (t) { return /→ \d+ equipos$/.test(t); })) { prob.push("el AP con varios clientes no dice «→ N equipos»"); }
-      if (!cx.some(function (t) { return /…$/.test(t); })) { prob.push("un vecino largo no se abrevia"); }
+      var delAp = Array.prototype.map.call(document.querySelectorAll("svg.lienzo rect.puerto"), cartel).filter(function (x) { return /conectado a \d+ equipos:/.test(x); });
+      if (!delAp.length) { prob.push("el cartel de un AP con varios clientes no los lista"); }
+      // Pegado a la esquina de abajo a la derecha, el cartel queda entero dentro del lienzo.
+      var globo = document.querySelector(".tooltip"), marco = globo.parentElement.getBoundingClientRect();
+      var enEsquina = new Event("pointerenter");
+      Object.defineProperties(enEsquina, { clientX: { value: marco.right - 2 }, clientY: { value: marco.bottom - 2 } });
+      document.querySelector("svg.lienzo rect.puerto").dispatchEvent(enEsquina);
+      var cajaGlobo = globo.getBoundingClientRect();
+      if (cajaGlobo.right > marco.right + 0.5 || cajaGlobo.bottom > marco.bottom + 0.5) { prob.push("cerca del borde, el cartel se sale del lienzo"); }
+      document.querySelector("svg.lienzo rect.puerto").dispatchEvent(new Event("pointerleave"));
+      // La pestaña Interfaces dice también el puerto del otro lado.
+      UI.cargarTopologia(clonar(dos));
+      UI.seleccionar("pc2");
+      var bIf = Array.prototype.filter.call(document.querySelectorAll(".simprop button"), function (b) { return b.textContent.trim() === "Interfaces"; })[0];
+      if (bIf) { bIf.click(); }
+      if (!/conectado a SW1, puerto fa0\/2/.test((document.querySelector(".simprop .filaif .datos") || { textContent: "" }).textContent)) { prob.push("Interfaces no dice a qué puerto va PC-2"); }
+      UI.seleccionar(null);
+      UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
+      elegir(selP, "nombre");
       var enc = encimados();
       if (enc.length) { prob.push("rótulos encimados en el ejemplo Complejo: " + enc.join(", ")); }
       // Muchos puertos: switch de 48, router de 8 y splitter 1:32.
@@ -2921,7 +2950,7 @@ var Autotest = (function () {
       });
       if (enc.length) { prob.push("rótulos encimados: " + enc.join(", ")); }
       // En presentación con poco zoom, elegir un equipo no mueve sus puertos.
-      elegir(selP, "");
+      elegir(selP, "nombre");
       UI.cargarTopologia(clonar(dos));
       var bPres = null;
       document.querySelectorAll(".simbarra button").forEach(function (b) { if (/^Presentación/.test(b.textContent)) { bPres = b; } });
@@ -2931,14 +2960,12 @@ var Autotest = (function () {
       function puertosDe(id) { return Array.prototype.map.call(document.querySelectorAll("svg.lienzo g.nodo[data-id='" + id + "'] rect.puerto"), function (r) { return r.getAttribute("x"); }).join(); }
       var quietos = puertosDe("sw1");
       UI.seleccionar("sw1");
-      var elegidos = puertosDe("sw1"), conRotulo = rotulos("sw1").length;
+      var elegidos = puertosDe("sw1"), conRotulo = rotulos("sw1").length, encimaPres = encimados();
       UI.seleccionar(null);
-      var encimaPres = [];
-      UI.seleccionar("sw1"); encimaPres = encimados(); UI.seleccionar(null);
       if (bPres && document.querySelector(".simraiz.presentacion")) { bPres.click(); }
       document.querySelector(".simtools button[data-h=porc]").click();
       if (!bPres || quietos !== elegidos) { prob.push("en presentación, elegir un equipo le corre los puertos"); }
-      if (!conRotulo || encimaPres.length) { prob.push("en presentación los rótulos del elegido faltan o se enciman: " + encimaPres.join(", ")); }
+      if (!conRotulo || encimaPres.length) { prob.push("en presentación los rótulos faltan o se enciman: " + encimaPres.join(", ")); }
       // Redes IP: dos LAN y un router.
       UI.cargarTopologia(clonar(dos));
       elegir(selP, "");
@@ -3027,18 +3054,18 @@ var Autotest = (function () {
       if (conAviso.length) { prob.push("ejemplos sanos con avisos: " + conAviso.join("; ")); }
       // La imagen exportada.
       UI.cargarTopologia(clonar(dos));
-      elegir(selP, "vecino");
+      elegir(selP, "nombre");
       var svg = UI.imagenSvg() || "";
-      if (svg.indexOf("fa0/2 → PC-2") < 0 || svg.indexOf(">Redes IP<") < 0 || svg.indexOf(">192.168.1.128/25<") < 0) { prob.push("la imagen no lleva los rótulos o la leyenda"); }
+      if (svg.indexOf(">fa0/2<") < 0 || svg.indexOf(">Redes IP<") < 0 || svg.indexOf(">192.168.1.128/25<") < 0) { prob.push("la imagen no lleva los rótulos o la leyenda"); }
       var docImg = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
       var anchoImg = Number(docImg.getAttribute("width"));
       var trLey = /translate\(([-\d.]+) /.exec((Array.prototype.filter.call(docImg.children, function (n) { return n.nodeName === "g"; })[1] || { getAttribute: function () { return ""; } }).getAttribute("transform") || "");
       if (!trLey || Number(trLey[1]) >= anchoImg) { prob.push("la leyenda queda afuera de la imagen"); }
       elegir(selP, ""); elegir(selD, "");
       UI.seleccionar("r1");
-      if ((UI.imagenSvg() || "").indexOf("→") >= 0) { prob.push("los rótulos del equipo elegido pasan a la imagen"); }
+      if ((UI.imagenSvg() || "").indexOf(">g0/0<") >= 0) { prob.push("con «sin rótulos», la imagen lleva rótulos de puertos"); }
       UI.seleccionar(null);
-      if (prob.length === 0) { return fila(49, nombre, true, "Rótulos con nombre y vecino (también en el elegido) sin encimarse en switch de 48, router de 8 y splitter 1:32; redes IP con avisos de máscara, red repetida, APIPA y bridge; leyenda e imagen."); }
+      if (prob.length === 0) { return fila(49, nombre, true, "Rótulos con el nombre sin encimarse en switch de 48, router de 8 y splitter 1:32; un solo cartel por puerto, con su vecino; redes IP con avisos de máscara, red repetida, APIPA y bridge; leyenda e imagen."); }
       return fila(49, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {
       return fila(49, nombre, false, "Excepción: " + e.message);
