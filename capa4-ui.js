@@ -429,12 +429,44 @@ var UI = (function () {
 
   var TEMAS = {
     claro: { meta: "#13355e", fondo: "#f7f9fb", esquema: "light" },
-    oscuro: { meta: "#0e1a2b", fondo: "#12171e", esquema: "dark" }
+    oscuro: { meta: "#0b1220", fondo: "#070b12", esquema: "dark" }
   };
+
+  /* En el tema oscuro cada tipo usa un solo color luminoso, de trazo, sobre un recuadro apenas teñido.
+   * Van como reglas de estilo: los atributos del SVG conservan los colores claros, que son los de la
+   * imagen exportada (imagenSvg quita el tema antes de copiar los estilos). */
+  var COLORES_ICONO_OSCURO = {
+    "pc": "#38bdf8", "servidor": "#818cf8", "firewall": "#fb7a59", "internet": "#7dd3fc", "camara": "#f472b6", "ap": "#67e8f9",
+    "iot": "#c084fc", "router": "#fbbf24", "switch-l2": "#4ade80", "hub": "#cbd5e1", "olt": "#fb923c", "splitter": "#e2e8f0", "ont": "#86efac"
+  };
+
+  function reglasIconoOscuro() {
+    var base = ".simraiz.oscuro .ico";
+    return base + "{filter:drop-shadow(0 0 3px var(--ico-brillo));}" +
+      base + "-caja{fill:var(--ico);fill-opacity:.14;stroke:var(--ico);stroke-opacity:.65;}" +
+      base + "-trazo{stroke:var(--ico);}" + base + "-texto{fill:var(--ico);}" +
+      Object.keys(COLORES_ICONO_OSCURO).map(function (k) {
+        var c = COLORES_ICONO_OSCURO[k];
+        return base + "-" + k + "{--ico:" + c + ";--ico-brillo:" + c + "55;}";
+      }).join("");
+  }
 
   var CSS = [
     ".simraiz{font-family:system-ui,'Segoe UI',Roboto,Arial,sans-serif;display:flex;flex-direction:column;width:100%;max-width:100vw;height:100%;min-height:520px;overflow:hidden;background:var(--sim-fondo);color:var(--sim-texto);color-scheme:light;--sim-fondo:#f7f9fb;--sim-texto:#14181f;--sim-tenue:#5a6472;--sim-panel:#ffffff;--sim-borde:#c9d1dc;--sim-acento:#1a5fb4;--sim-ok:#1e7a34;--sim-okfondo:#e7f4ea;--sim-mal:#b3261e;--sim-malfondo:#fbeae8;--sim-aviso:#8a5a00;--sim-cabecera:#13355e;--sim-sobreacento:#ffffff;--sim-cabtexto:#ffffff;--sim-resalte:#f59e0b;--sim-resaltefondo:rgba(245,158,11,.18);--sim-marca:#fde68a;--sim-marcatexto:#111111;--sim-consola:#0d1117;--sim-consolatexto:#d6f0d6;--sim-consolaerror:#ff8a80;--sim-apagado:#999999;--sim-an-pedido:#1f6fc4;--sim-an-respuesta:#0ca30c;--sim-an-apertura:#7c5cff;--sim-an-cierre:#d97706;--sim-an-equipob:#8b30d9;--sim-an-cliente:#0b5fa5;--sim-an-servidor:#7c3aed;--sim-an-otro:#5f6775;--sim-fila-icmp:rgba(252,224,255,.35);--sim-fila-tcp:rgba(231,230,255,.45);--sim-fila-udp:rgba(218,238,255,.45);}",
-    ".simraiz.oscuro{color-scheme:dark;--sim-fondo:#12171e;--sim-texto:#e8eef4;--sim-tenue:#9aa5b4;--sim-panel:#1b232d;--sim-borde:#3a4a5a;--sim-acento:#5aa9e6;--sim-ok:#4cc38a;--sim-okfondo:#15301f;--sim-mal:#f0726a;--sim-malfondo:#3a1a1a;--sim-aviso:#e0a63c;--sim-cabecera:#0e1a2b;--sim-sobreacento:#0e1a2b;--sim-apagado:#6b7787;--sim-an-pedido:#6cb0f5;--sim-an-respuesta:#4cc38a;--sim-an-apertura:#a592ff;--sim-an-cierre:#f0a63c;--sim-an-equipob:#c084fc;--sim-an-cliente:#6cb0f5;--sim-an-servidor:#b79dff;--sim-an-otro:#9aa5b4;--sim-fila-icmp:rgba(252,224,255,.12);--sim-fila-tcp:rgba(231,230,255,.16);--sim-fila-udp:rgba(218,238,255,.14);}",
+    ".simraiz.oscuro{color-scheme:dark;--sim-fondo:#070b12;--sim-texto:#f1f5f9;--sim-tenue:#94a3b8;--sim-panel:#0f172a;--sim-borde:#27344b;--sim-acento:#22d3ee;--sim-ok:#34d399;--sim-okfondo:#0c2a22;--sim-mal:#fb7185;--sim-malfondo:#35151f;--sim-aviso:#f59e0b;--sim-cabecera:#0b1220;--sim-sobreacento:#04121a;--sim-apagado:#64748b;--sim-an-pedido:#38bdf8;--sim-an-respuesta:#34d399;--sim-an-apertura:#a78bfa;--sim-an-cierre:#f59e0b;--sim-an-equipob:#e879f9;--sim-an-cliente:#60a5fa;--sim-an-servidor:#c4b5fd;--sim-an-otro:#94a3b8;--sim-fila-icmp:rgba(252,224,255,.12);--sim-fila-tcp:rgba(231,230,255,.16);--sim-fila-udp:rgba(218,238,255,.14);}",
+    // El aspecto del tema oscuro: resplandor de fondo, grilla en el lienzo, paneles en tarjetas y brillo en lo elegido.
+    ".simraiz.oscuro{background-image:radial-gradient(900px 520px at 15% 10%,rgba(34,211,238,.08),transparent 60%),radial-gradient(850px 540px at 85% 15%,rgba(59,130,246,.09),transparent 62%),radial-gradient(750px 460px at 55% 92%,rgba(16,185,129,.07),transparent 60%);}",
+    ".simraiz.oscuro svg.lienzo{background-image:radial-gradient(rgba(148,163,184,.17) 1px,transparent 1.5px);background-size:22px 22px;}",
+    // La tarjeta se hace con un borde transparente que ocupa parte del relleno: el panel mide lo mismo que sin ella.
+    ".simraiz.oscuro .simcuerpo>.simpaleta,.simraiz.oscuro .simcuerpo>.simprop,.simraiz.oscuro>.siminf{border:6px solid transparent;border-radius:18px;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--sim-borde),inset 0 2px 0 rgba(255,255,255,.05);}",
+    ".simraiz.oscuro .simcuerpo>.simpaleta{padding:4px;}",
+    ".simraiz.oscuro .simcuerpo>.simprop{padding:4px;}",
+    ".simraiz.oscuro>.siminf{padding:2px 6px 3px;}",
+    ".simraiz.oscuro .simtools{border-radius:12px;box-shadow:0 8px 24px -8px rgba(0,0,0,.7);}",
+    ".simraiz.oscuro rect.seleccion{filter:drop-shadow(0 0 6px var(--sim-acento));}",
+    ".simraiz.oscuro g.nodo:has(rect.seleccion) .ico{filter:drop-shadow(0 0 9px var(--ico));}",
+    // Iconos luminosos: el color de cada tipo es el de la misma familia que en el tema claro (recuadroIcono).
+    reglasIconoOscuro(),
     ".simraiz button,.simraiz select,.simraiz input{font:inherit;font-size:13px;color:var(--sim-texto);background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:6px;touch-action:manipulation;}",
     ".simraiz button{padding:4px 10px;cursor:pointer;}",
     ".simraiz button:hover:not(:disabled),.simraiz select:hover{border-color:var(--sim-acento);}",
@@ -539,7 +571,7 @@ var UI = (function () {
     ".reglaextra select,.reglaextra input{font-size:12px;min-width:0;}",
     ".reglaextra input{width:76px;}",
     ".registrosdns{margin:6px 0;font-size:12px;}",
-    ".registrosdns .fila{display:grid;grid-template-columns:78px minmax(0,1fr) auto;grid-template-areas:'n n n' 't v q';gap:3px 4px;align-items:center;padding:4px 0;border-bottom:1px dotted var(--sim-borde);}",
+    ".registrosdns .fila{display:grid;grid-template-columns:minmax(0,78px) minmax(0,1fr) auto;grid-template-areas:'n n n' 't v q';gap:3px 4px;align-items:center;padding:4px 0;border-bottom:1px dotted var(--sim-borde);}",
     ".registrosdns .fila .nombre{grid-area:n;}",
     ".registrosdns .fila select{grid-area:t;}",
     ".registrosdns .fila .valor{grid-area:v;}",
@@ -914,21 +946,21 @@ var UI = (function () {
 
   // El borde, del color del tipo y atenuado, mantiene visible el recuadro claro sobre un lienzo claro.
   function recuadroIcono(fondo, color, ancho) {
-    return "<rect x='" + (-ancho / 2) + "' y='-16' width='" + ancho + "' height='32' rx='9' fill='" + fondo +
+    return "<rect class='ico-caja' x='" + (-ancho / 2) + "' y='-16' width='" + ancho + "' height='32' rx='9' fill='" + fondo +
       "' stroke='" + color + "' stroke-opacity='.55' stroke-width='1.2'/>";
   }
 
   function icono(tipo) {
     var clave = tipo === "router-8" ? "router" : tipo;
-    var col = COLORES_ICONO[clave] || COLORES_ICONO.iot;
+    if (!COLORES_ICONO[clave]) { clave = "iot"; }
+    var col = COLORES_ICONO[clave];
     var ancho = tipo === "router-8" ? 52 : 38;
-    var caja = recuadroIcono(col[0], col[1], ancho);
-    if (tipo === "hub") {
-      return caja + "<text x='0' y='4' text-anchor='middle' font-size='11' font-weight='700' fill='" + col[1] +
-        "' font-family='system-ui,sans-serif'>HUB</text>";
-    }
-    return caja + "<g transform='translate(-13.2 -13.2) scale(1.1)' fill='none' stroke='" + col[1] +
-      "' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + (TRAZOS_ICONO[clave] || TRAZOS_ICONO.iot) + "</g>";
+    var dibujo = tipo === "hub"
+      ? "<text class='ico-texto' x='0' y='4' text-anchor='middle' font-size='11' font-weight='700' fill='" + col[1] +
+        "' font-family='system-ui,sans-serif'>HUB</text>"
+      : "<g class='ico-trazo' transform='translate(-13.2 -13.2) scale(1.1)' fill='none' stroke='" + col[1] +
+        "' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'>" + (TRAZOS_ICONO[clave] || TRAZOS_ICONO.iot) + "</g>";
+    return "<g class='ico ico-" + clave + "'>" + recuadroIcono(col[0], col[1], ancho) + dibujo + "</g>";
   }
 
   // Marca de OpenRedLab en blanco para la barra oscura (img/openredlab-marca-blanco.png,
