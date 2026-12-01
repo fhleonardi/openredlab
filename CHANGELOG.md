@@ -10,6 +10,13 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.21.0 — 2026-12-01
+
+- **El tema oscuro, renovado.** Colores nuevos con más contraste, la paleta, las propiedades y la franja inferior en tarjetas, una grilla de puntos en el lienzo y un brillo en el equipo elegido.
+- **Iconos luminosos en el tema oscuro**, con la misma familia de color de siempre (router ámbar, switch verde, firewall rojizo), salvo **IoT**, que pasa a violeta para no confundirse con Servidor.
+- El **tema claro** y la **imagen exportada** no cambian.
+- En la pestaña **DNS** de un servidor, los registros entran en el panel angosto sin desplazarse de costado.
+
 ## 1.20.0 — 2026-11-30
 
 - **El simulador arranca en tema oscuro**, aunque el sistema use el claro. El botón **Tema claro** de la barra lo cambia, y la elección **queda guardada** en el navegador. La imagen exportada sigue saliendo en claro.

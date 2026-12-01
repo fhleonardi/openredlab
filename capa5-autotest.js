@@ -1684,7 +1684,7 @@ var Autotest = (function () {
         if (oscuroInicial !== arrancaOscuro || bTema.textContent !== (arrancaOscuro ? "Tema claro" : "Tema oscuro")) {
           prob.push("no arranca en " + (temaGuardado ? "el tema guardado" : "tema oscuro"));
         }
-        if (!meta || meta.getAttribute("content") !== (arrancaOscuro ? "#0e1a2b" : "#13355e") || html.style.colorScheme !== (arrancaOscuro ? "dark" : "light")) {
+        if (!meta || meta.getAttribute("content") !== (arrancaOscuro ? "#0b1220" : "#13355e") || html.style.colorScheme !== (arrancaOscuro ? "dark" : "light")) {
           prob.push("al arrancar, el navegador no recibe el tema");
         }
       }
@@ -1695,7 +1695,7 @@ var Autotest = (function () {
         var medio = estado();
         var oscuro = raiz.classList.contains("oscuro");
         if (oscuro === oscuroInicial) { prob.push("el botón no cambia el tema"); }
-        if (!meta || meta.getAttribute("content") !== (oscuro ? "#0e1a2b" : "#13355e")) { prob.push("el theme-color no acompaña al tema"); }
+        if (!meta || meta.getAttribute("content") !== (oscuro ? "#0b1220" : "#13355e")) { prob.push("el theme-color no acompaña al tema"); }
         if (html.style.colorScheme !== (oscuro ? "dark" : "light")) { prob.push("el color-scheme de <html> no acompaña al tema"); }
         if (!html.style.background) { prob.push("<html> no tiene fondo"); }
         revisarContraste();
@@ -3046,7 +3046,82 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49];
+  // El tema oscuro cambia los colores de los iconos sólo en pantalla.
+  function crit50() {
+    var nombre = "En el tema oscuro cada tipo de equipo tiene su propio color; en el claro y en la imagen exportada se ven los colores claros";
+    var previo = modoActualDom();
+    var raiz = document.querySelector(".simraiz");
+    var oscuroInicial = !!raiz && raiz.classList.contains("oscuro");
+    var bTema = null;
+    document.querySelectorAll(".simbarra button").forEach(function (b) { if (/^Tema /.test(b.textContent)) { bTema = b; } });
+    function iconos() {
+      return Array.prototype.map.call(document.querySelectorAll(".simpaleta svg g.ico"), function (g) {
+        var trazo = g.querySelector(".ico-trazo, .ico-texto");
+        var propiedad = trazo.getAttribute("class") === "ico-texto" ? "fill" : "stroke";
+        var prueba = document.createElement("i");
+        prueba.style.color = trazo.getAttribute(propiedad);
+        document.body.appendChild(prueba);
+        var claro = getComputedStyle(prueba).color;
+        document.body.removeChild(prueba);
+        return { tipo: g.getAttribute("class"), visto: getComputedStyle(trazo)[propiedad], claro: claro };
+      });
+    }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      var topo = clonar(ejemploPorId("oficina-dns").topologia);
+      UI.cargarTopologia(topo);
+      if (!bTema) { return fila(50, nombre, false, "Falla: no está el botón del tema."); }
+      if (!raiz.classList.contains("oscuro")) { bTema.click(); }
+      var oscuros = iconos();
+      if (oscuros.length < 10) { return fila(50, nombre, false, "Falla: la paleta no tiene sus iconos (" + oscuros.length + ")."); }
+      var colores = {};
+      oscuros.forEach(function (x) {
+        if (x.visto === x.claro) { prob.push(x.tipo + " no cambia de color en oscuro"); }
+        if (colores[x.visto]) { prob.push(x.tipo + " repite el color de " + colores[x.visto]); }
+        colores[x.visto] = x.tipo;
+      });
+      var imagen = UI.imagenSvg() || "";
+      var router = oscuros.filter(function (x) { return /ico-router/.test(x.tipo); })[0];
+      if (!router || imagen.indexOf(router.claro) < 0 || imagen.indexOf(router.visto) >= 0) { prob.push("la imagen exportada no usa los colores claros"); }
+      // El recuadro tapa los cables que pasan por detrás.
+      document.querySelectorAll("svg.lienzo g.ico rect.ico-caja").forEach(function (r) {
+        var s = getComputedStyle(r), canales = s.fill.match(/[\d.]+/g) || [];
+        var alfa = s.fill.indexOf("rgba") === 0 || s.fill.indexOf("/") >= 0 ? Number(canales[canales.length - 1]) : 1;
+        if (s.fill === "none" || Number(s.fillOpacity) < 1 || alfa < 1) { prob.push("un recuadro de icono deja ver los cables"); }
+      });
+      if (getComputedStyle(document.querySelector(".simlienzo")).backgroundColor !== "rgba(0, 0, 0, 0)") { prob.push("el lienzo tapa el resplandor de fondo"); }
+      // La grilla acompaña al zoom.
+      var lienzo = document.querySelector("svg.lienzo");
+      var antes = getComputedStyle(lienzo).backgroundSize;
+      document.querySelector(".simtools button[data-h=mas]").click();
+      if (getComputedStyle(lienzo).backgroundSize === antes) { prob.push("la grilla no acompaña al zoom"); }
+      // Con la franja inferior colapsada, las pestañas entran enteras.
+      var inf = document.querySelector(".siminf");
+      function botonFranja(texto) { return Array.prototype.filter.call(inf.querySelectorAll("button"), function (b) { return b.textContent === texto; })[0]; }
+      var colapsar = botonFranja("Colapsar");
+      if (colapsar && inf.offsetHeight) {
+        colapsar.click();
+        var caja = inf.getBoundingClientRect(), borde = parseFloat(getComputedStyle(inf).borderBottomWidth);
+        var cortadas = Array.prototype.filter.call(inf.querySelectorAll(".tabs button"), function (b) { return b.getBoundingClientRect().bottom > caja.bottom - borde + 0.5; });
+        if (cortadas.length) { prob.push("colapsada, la franja inferior corta las pestañas"); }
+        var expandir = botonFranja("Expandir");
+        if (expandir) { expandir.click(); }
+      }
+      bTema.click();
+      iconos().forEach(function (x) { if (x.visto !== x.claro) { prob.push(x.tipo + " no usa su color claro en el tema claro"); } });
+      if (prob.length === 0) { return fila(50, nombre, true, oscuros.length + " tipos con color propio en oscuro; claros en el tema claro y en la imagen."); }
+      return fila(50, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(50, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (bTema && raiz.classList.contains("oscuro") !== oscuroInicial) { bTema.click(); } } catch (e1) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
