@@ -189,6 +189,38 @@ footer{color:var(--tenue)}
 <p><strong>Entre dos sitios, el paquete cruza internet.</strong> Si la IP pública de destino es de un equipo de otro sitio del lienzo, la nube no responde ella: le lleva el paquete a la nube de ese sitio, porque todas son la misma internet (paso <em>Cruzar internet hacia …</em>). En las tramas, ese tramo dice «por internet». En la realidad son muchos saltos entre routers de los proveedores, cada uno con su trama, que el simulador no dibuja. Si internet no puede llegar hasta ese equipo (su sitio no tiene nube, o está caído el cable o apagado el router del borde), el diagnóstico es <strong>D34</strong>. El ejemplo <strong>Dos sitios por internet</strong> lo tiene armado.</p>
 <p><strong>Las demás IP públicas las contesta la nube.</strong> Un ping a cualquier IP pública que no sea de un equipo del lienzo responde, como si ahí hubiera alguien. Pero si te conectás a un servicio en una IP donde no hay ningún servidor, nadie contesta, ni siquiera con un «no»: <strong>D33</strong>.</p>
 <p><strong>Publicar un servidor: redirección de puertos (NAT de destino).</strong> Un servidor con IP privada no se puede alcanzar desde afuera por su IP. Para publicarlo, en la pestaña <strong>NAT</strong> del router agregás una redirección: lo que llegue a la IP pública del router por, por ejemplo, TCP 80, va a la IP y el puerto del servidor. Desde afuera te conectás a la IP del router (paso <em>Redirigir el puerto (NAT de destino)</em>). En las tramas, afuera se ve el puerto público y adentro el del servidor, y la respuesta vuelve con el origen del router. Sin la redirección, el pedido lo recibe el router, que no da servicios: <strong>D31</strong>. El ejemplo <strong>Servidor publicado con redirección de puertos</strong> lo tiene armado.</p>
+<h3 id="qué-direcciones-sirven-para-internet">Qué direcciones sirven para internet</h3>
+<p>Para internet sirven las direcciones de <strong>1.0.0.0 a 223.255.255.255</strong>, salvo las de estos rangos:</p>
+<div class="tabla"><table>
+<thead><tr><th>Rango</th><th>Para qué está reservado</th></tr></thead>
+<tbody>
+<tr><td>0.0.0.0/8</td><td>«Esta red»</td></tr>
+<tr><td>10.0.0.0/8</td><td>Privada</td></tr>
+<tr><td>100.64.0.0/10 (100.64.x.x a 100.127.x.x)</td><td>Compartida: la usa el proveedor para su NAT (CGNAT)</td></tr>
+<tr><td>127.0.0.0/8</td><td>Loopback: el propio equipo</td></tr>
+<tr><td>169.254.0.0/16</td><td>Autoasignada (APIPA)</td></tr>
+<tr><td>172.16.0.0/12 (172.16.x.x a 172.31.x.x)</td><td>Privada</td></tr>
+<tr><td>192.0.0.0/24</td><td>Asignaciones especiales de la IETF</td></tr>
+<tr><td>192.0.2.0/24, 198.51.100.0/24 y 203.0.113.0/24</td><td>Documentación y ejemplos</td></tr>
+<tr><td>192.168.0.0/16</td><td>Privada</td></tr>
+<tr><td>198.18.0.0/15</td><td>Pruebas de rendimiento</td></tr>
+<tr><td>224.0.0.0/4 (224 a 239)</td><td>Multicast</td></tr>
+<tr><td>240.0.0.0/4 (240 a 255)</td><td>Reservada; incluye el broadcast 255.255.255.255</td></tr>
+</tbody>
+</table></div>
+<p>Además, en cada subred la <strong>dirección de red</strong> y la de <strong>broadcast</strong> no se asignan a ningún equipo.</p>
+<p><strong>En el simulador</strong>, las de documentación, 192.0.0.0/24 y 198.18.0.0/15 funcionan como públicas: varios ejemplos usan 203.0.113.x. En una red real no se usan en internet. En la pestaña <strong>Cálculo de subred</strong> ves de qué tipo es la IP del equipo elegido.</p>
+<h3 id="cambiar-las-direcciones-de-un-enlace">Cambiar las direcciones de un enlace</h3>
+<p>Si cambiás la red del enlace entre un router y su vecino, cambiá también las <strong>rutas</strong> que apuntan a ese vecino: una ruta estática no se corrige sola. Por ejemplo, en <strong>Dos sitios por internet</strong>, para pasar el enlace de la casa de 200.45.7.x a 200.45.8.x son tres cambios:</p>
+<div class="tabla"><table>
+<thead><tr><th>Dónde</th><th>Antes</th><th>Después</th></tr></thead>
+<tbody>
+<tr><td><strong>Internet (casa)</strong>, puerto eth0</td><td>200.45.7.1</td><td>200.45.8.1</td></tr>
+<tr><td><strong>R-Casa</strong>, puerto g0/1</td><td>200.45.7.2</td><td>200.45.8.2</td></tr>
+<tr><td><strong>R-Casa</strong>, pestaña <strong>Rutas</strong>: siguiente salto de 0.0.0.0/0</td><td>200.45.7.1</td><td>200.45.8.1</td></tr>
+</tbody>
+</table></div>
+<p>Si falta el último, el ping da <strong>D22</strong>. Ese enlace es <strong>/30</strong>: en 200.45.8.0/30 sólo se pueden asignar la .1 y la .2.</p>
 <h2 id="puertos-y-conexiones-tcp-y-udp">Puertos y conexiones (TCP y UDP)</h2>
 <p>Un <strong>servicio</strong> es un programa que escucha en un <strong>puerto</strong> de un servidor (pestaña <strong>Servicios</strong>: HTTP 80, HTTPS 443, SSH 22, FTP 21, SMTP 25 o uno propio). En <strong>Simulación → Conectar</strong> elegís el destino y el servicio y ves:</p>
 <ul>
