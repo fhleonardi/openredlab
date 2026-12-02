@@ -4309,7 +4309,74 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58];
+  /* La franja que identifica un ejercicio. */
+  function crit60() {
+    var nombre = "Un laboratorio o un desafío abierto se identifica con una franja de color bajo la barra, en cualquier modo; una red libre no la muestra";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    try {
+      var prob = [];
+      function franja() {
+        var f = document.querySelector(".simcinta");
+        return f && f.offsetHeight > 0 ? f : null;
+      }
+      function abrir(escenario) {
+        var t = clonar(ejemploPorId("dos-cables").topologia);
+        if (escenario) { t.escenario = escenario; } else { delete t.escenario; }
+        UI.cargarTopologia(t);
+      }
+      var objetivo = { texto: "PC-1 llega a PC-2", tipo: "ping", origen: "pc1", destino: "192.168.1.20" };
+      UI.setModo("topologia");
+      abrir(null);
+      if (franja()) { prob.push("una red sin ejercicio muestra la franja"); }
+      abrir({ modo: "docente" });
+      if (franja()) { prob.push("un escenario vacío muestra la franja"); }
+      abrir({ objetivos: [objetivo] });
+      var f = franja();
+      if (!f || !/Laboratorio/.test(f.textContent) || !/1 objetivo por cumplir/.test(f.textContent)) { prob.push("el laboratorio no dice que lo es ni cuántos objetivos tiene"); }
+      var lineaLab = f ? getComputedStyle(f).borderTopColor : "";
+      if (f && parseFloat(getComputedStyle(f).borderTopWidth) < 3) { prob.push("falta la línea de color"); }
+      ["subredes", "desafio", "docente", "topologia"].forEach(function (m) {
+        UI.setModo(m);
+        if (!franja()) { prob.push("la franja desaparece en el modo " + m); }
+      });
+      abrir({ ejercicio: true, objetivos: [] });
+      if (!franja() || !/hay algo roto/.test(franja().textContent)) { prob.push("un laboratorio sólo de fallas no se identifica"); }
+      abrir({ modo: "desafio", bloqueBase: "192.168.0.0/16", requerimientos: [{ sector: "Ventas", hosts: 10, dispositivos: ["pc1"] }] });
+      f = franja();
+      if (!f || !/Desafío VLSM/.test(f.textContent) || !/1 sector para direccionar/.test(f.textContent)) { prob.push("el desafío VLSM no se identifica"); }
+      else if (getComputedStyle(f).borderTopColor === lineaLab) { prob.push("el desafío y el laboratorio usan el mismo color"); }
+      // Una lista de sectores vacía no es un desafío: la franja nombra el botón que está en pantalla.
+      abrir({ requerimientos: [], objetivos: [objetivo] });
+      f = franja();
+      var botonVerificar = Array.prototype.some.call(document.querySelectorAll(".siminf button"), function (b) { return b.textContent === "Verificar"; });
+      if (!f || !/«Verificar»/.test(f.textContent) || !botonVerificar) { prob.push("con la lista de sectores vacía, la franja y el botón no dicen «Verificar»"); }
+      var largo = clonar(ejemploPorId("dos-cables").topologia);
+      largo.nombre = new Array(80).join("Laboratorio de nombre larguísimo ");
+      largo.escenario = { objetivos: [objetivo] };
+      UI.cargarTopologia(largo);
+      f = franja();
+      if (!f || f.offsetHeight > 70) { prob.push("un nombre largo agranda la franja"); }
+      var bPres = Array.prototype.filter.call(document.querySelectorAll(".simbarra button"), function (b) { return /^Presentación/.test(b.textContent); })[0];
+      bPres.click();
+      var como = document.querySelector(".simcinta .como");
+      if (!franja()) { prob.push("la franja no se ve en Presentación"); }
+      if (como && como.offsetHeight > 0) { prob.push("en Presentación manda a una pestaña que no está a la vista"); }
+      bPres.click();
+      abrir(null);
+      if (franja()) { prob.push("al abrir una red libre la franja queda"); }
+      if (prob.length === 0) { return fila(60, nombre, true, "El laboratorio y el desafío muestran su franja, cada uno con su color, y desaparece al abrir una red libre."); }
+      return fila(60, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(60, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (document.querySelector(".simraiz.presentacion")) { bPres.click(); } } catch (e0) { /* se sigue igual */ }
+      try { UI.cargarTopologia(antes); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58, crit60];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

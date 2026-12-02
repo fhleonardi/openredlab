@@ -517,6 +517,14 @@ var UI = (function () {
     ".simbarra .bacerca .rotulo{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}",
     ".simbarra .enpres{display:none;font-size:13px;opacity:.85;}",
     ".simcuerpo{flex:1;display:flex;min-height:0;}",
+    // La franja que dice que la red abierta es un ejercicio: una línea de color bajo la barra.
+    ".simcinta{--cinta:#a14a00;--cintafondo:#fff1e0;display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 10px;padding:4px 12px 5px;border-top:4px solid var(--cinta);border-bottom:1px solid var(--cinta);background:var(--cintafondo);font-size:13px;line-height:1.35;}",
+    ".simcinta[hidden]{display:none;}",
+    ".simcinta.vlsm{--cinta:#6d28d9;--cintafondo:#f1eafe;}",
+    ".simraiz.oscuro .simcinta{--cinta:#fbbf24;--cintafondo:#2c2008;}",
+    ".simraiz.oscuro .simcinta.vlsm{--cinta:#c4b5fd;--cintafondo:#221a3d;}",
+    ".simcinta b{color:var(--cinta);text-transform:uppercase;letter-spacing:.04em;}",
+    ".simcinta .nombre{font-weight:600;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
     ".simpaleta{width:200px;flex:0 0 200px;background:var(--sim-panel);border-right:1px solid var(--sim-borde);padding:8px;overflow:auto;scrollbar-width:thin;box-sizing:border-box;}",
     ".simpaleta.colapsada{width:60px;flex-basis:60px;}",
     ".simpaleta.colapsada .etiqueta,.simpaleta.colapsada .titulopal,.simpaleta.colapsada .leyenda,.simpaleta.colapsada select,.simpaleta.colapsada label{display:none;}",
@@ -870,6 +878,7 @@ var UI = (function () {
     "svg .fondoetq{fill:var(--sim-fondo);fill-opacity:.9;}",
     ".simraiz.presentacion .simpaleta,.simraiz.presentacion .simprop,.simraiz.presentacion .simbarra .modos,.simraiz.presentacion .simbarra select,.simraiz.presentacion .simbarra .enedicion{display:none;}",
     ".simraiz.presentacion .simbarra .enpres{display:inline;}",
+    ".simraiz.presentacion .simcinta .como{display:none;}",
     ".simraiz.presentacion .leyenda-lienzo{display:block;}",
     ".tooltip{position:absolute;pointer-events:none;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:6px;padding:6px 8px;font-size:12px;max-width:260px;box-shadow:0 2px 8px rgba(0,0,0,.2);z-index:5;}",
     // La ficha del equipo imita al aparato: una carpeta con pestaña del color de su tipo, el ícono con
@@ -1000,6 +1009,7 @@ var UI = (function () {
       ".simbarra.menuabierto>select{flex-basis:100%;}" +
       ".simbarra.menuabierto>button[hidden]{display:none;}" +
       ".simcuerpo{flex:1;min-height:0;}" +
+      ".simcinta .como{display:none;}" +
       ".simpaleta,.simprop,.siminf{display:none;}" +
       ".simacciones{display:flex;}" +
       ".simhoja:not([hidden]){display:flex;}" +
@@ -1436,6 +1446,11 @@ var UI = (function () {
     bAcerca.addEventListener("click", abrirAcerca);
     barra.appendChild(bTema); barra.appendChild(bPres); barra.appendChild(bAcerca);
     S.raiz.appendChild(barra);
+
+    S.cinta = el("div", "simcinta");
+    S.cinta.setAttribute("role", "note");
+    S.cinta.hidden = true;
+    S.raiz.appendChild(S.cinta);
 
     var cuerpo = el("main", "simcuerpo");
     var pal = el("div", "simpaleta");
@@ -8026,9 +8041,12 @@ var UI = (function () {
   // Hay un diseño VLSM para verificar cuando el escenario declara sus
   // sectores; el modo elegido en la barra no alcanza: sin sectores no hay
   // contra qué comparar.
+  function sectoresPedidos(esc) {
+    return esc ? (esc.requerimientos || esc.sectores || []).length : 0;
+  }
+
   function esDesafioActual() {
-    var esc = S.topologia.escenario;
-    return !!(esc && (esc.sectores || esc.requerimientos));
+    return sectoresPedidos(S.topologia.escenario) > 0;
   }
 
   // Verifica lo que el escenario pida: el diseño VLSM si es un desafío, los
@@ -8110,6 +8128,7 @@ var UI = (function () {
   function cambioLab(texto) {
     reconstruirEstado();
     actualizarBotonAlumno();
+    actualizarCinta();
     renderInferior();
     if (texto) { registrar("laboratorio", texto); }
   }
@@ -10401,8 +10420,45 @@ var UI = (function () {
       : "Esta red no tiene fallas, objetivos ni sectores: no es un laboratorio";
   }
 
+  // Qué clase de ejercicio es la red abierta, o null. No depende del modo elegido en la barra.
+  function ejercicioAbierto() {
+    var esc = S.topologia && S.topologia.escenario;
+    if (!esc) { return null; }
+    var sectores = sectoresPedidos(esc);
+    var objetivos = (esc.objetivos || []).length;
+    var fallas = (esc.fallas || []).length;
+    if (!sectores && !objetivos && !fallas && !esc.ejercicio) { return null; }
+    function cuantos(n, uno, varios) { return n + " " + (n === 1 ? uno : varios); }
+    var partes = [];
+    if (sectores) { partes.push(cuantos(sectores, "sector para direccionar", "sectores para direccionar")); }
+    if (objetivos) { partes.push(cuantos(objetivos, "objetivo por cumplir", "objetivos por cumplir")); }
+    if (fallas) { partes.push("versión del docente, con " + cuantos(fallas, "falla sin aplicar", "fallas sin aplicar")); }
+    if (!partes.length) { partes.push("hay algo roto en la red: encontralo"); }
+    var verificar = sectores ? "Verificar diseño VLSM" : (objetivos ? "Verificar" : "");
+    return {
+      vlsm: !!sectores,
+      tipo: sectores ? "Desafío VLSM" : "Laboratorio",
+      detalle: partes.join(" · "),
+      como: verificar ? "Se comprueba con «" + verificar + "», en la pestaña Simulación." : ""
+    };
+  }
+
+  function actualizarCinta() {
+    if (!S.cinta) { return; }
+    var ej = ejercicioAbierto();
+    S.cinta.hidden = !ej;
+    if (!ej) { S.cinta.innerHTML = ""; return; }
+    S.cinta.classList.toggle("vlsm", ej.vlsm);
+    var nombre = String(S.topologia.nombre || "").trim();
+    S.cinta.innerHTML = "<b>" + ej.tipo + "</b>" +
+      (nombre ? "<span class='nombre' title='" + escapar(nombre) + "'>" + escapar(nombre) + "</span>" : "") +
+      "<span>" + escapar(ej.detalle) + "</span>" +
+      (ej.como ? "<span class='como'>" + escapar(ej.como) + "</span>" : "");
+  }
+
   function renderTodo() {
     actualizarBotonAlumno();
+    actualizarCinta();
     renderLienzo();
     renderPropiedades();
     renderInferior();

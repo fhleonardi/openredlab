@@ -24,4 +24,4 @@ La línea base depende de qué escenarios hay en disco: si falta `escenarios-doc
 
 ## Autotest en el navegador
 
-Abrir `index.html` y ejecutar `Autotest.correr({tecnico:true})` en la consola. Da 940/940: 881 pruebas internas de las capas 1 a 3 más 59 criterios (con la 1.28.1).
+Abrir `index.html` y ejecutar `Autotest.correr({tecnico:true})` en la consola. Da 941/941: 881 pruebas internas de las capas 1 a 3 más 60 criterios (con la 1.29.0).

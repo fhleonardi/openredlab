@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.29.0 — 2026-12-02
+
+- **Se ve cuándo hay un ejercicio abierto**. Bajo la barra aparece una franja de color que dice si la red es un **laboratorio** (ámbar) o un **desafío VLSM** (violeta), con su nombre, cuántos objetivos, sectores o fallas tiene y con qué botón se comprueba. Se ve en cualquier modo, también en Presentación, y no aparece en una red libre.
+
 ## 1.28.1 — 2026-12-02
 
 - **El panel sigue a las fallas en vivo** (SRE-1771). Al cortar o restaurar un cable, apagar o encender un equipo o usar **Restaurar todo**, el panel de la derecha se actualiza solo: los avisos de la pestaña **Estado** (por ejemplo, el de bucle de capa 2) y el cartel de **Cortado en vivo** ya no quedan con lo de antes hasta volver a elegir el equipo o el cable.
