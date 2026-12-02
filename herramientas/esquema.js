@@ -38,6 +38,7 @@ var CLASES = {
   protocolo: { enum: ["tcp", "udp"] },
   puerto: REF("puerto"),
   numero: { type: "integer", minimum: 0 },
+  vlan: REF("idVlan"),
   destino: { type: "string", minLength: 1, description: "una IP o un nombre" },
   nombre: { type: "string", minLength: 1 },
   tipoRegistro: { enum: F.TIPOS_REGISTRO },
@@ -131,6 +132,11 @@ function reglasPorTipo() {
     properties: { bridge: { type: "null" }, redirecciones: { maxItems: 0 }, reglas: { maxItems: 0 }, reenviaDns: { enum: [null, false] },
       interfaces: { items: { properties: { nat: { enum: [null, false] }, enBridge: { enum: [null, false] } } } } } } });
   reglas.push({ if: { properties: { tipo: { const: "servidor" } }, required: ["tipo"] }, else: { properties: { servicios: { type: "null" } } } });
+  // VLAN: sus puertos son de los switches (no del hub ni de la OLT); las subinterfaces, de los routers.
+  reglas.push({ if: { properties: { tipo: { const: "switch-l2" }, modelo: { not: { enum: ["hub", "olt"] } } }, required: ["tipo"] },
+    else: { properties: { interfaces: { items: { properties: { vlan: { type: "null" } } } } } } });
+  reglas.push({ if: { properties: { tipo: { const: "router" } }, required: ["tipo"] },
+    else: { properties: { interfaces: { items: { properties: { subinterfaces: { maxItems: 0 } } } } } } });
   return reglas;
 }
 
@@ -153,6 +159,7 @@ function generar() {
       enunciado: { anyOf: [{ type: "null" }, { type: "string" }], description: "Consigna que se muestra al abrir la red. Un renglón por párrafo (\\n); los que empiezan con «1. » se ven como lista." },
       dispositivos: { type: "array", items: REF("dispositivo") },
       enlaces: { type: "array", items: REF("enlace") },
+      vlanes: { anyOf: [{ type: "null" }, { type: "array", items: REF("nombreVlan") }], description: "Nombres de las VLAN; valen para toda la red." },
       escenario: { anyOf: [{ type: "null" }, REF("escenario")] }
     },
     $defs: {
@@ -175,8 +182,26 @@ function generar() {
           mac: { type: ["string", "null"], description: "Mejor null: el simulador asigna una." },
           modoRadio: { enum: [null, "", "ap", "cliente", "bridge"], description: "Sólo en puertos wireless." },
           nat: { type: ["boolean", "null"], description: "NAT de salida: sólo en routers, en el puerto que va a internet." },
-          enBridge: { type: ["boolean", "null"], description: "Puerto miembro del bridge del router; no lleva IP." }
+          enBridge: { type: ["boolean", "null"], description: "Puerto miembro del bridge del router; no lleva IP." },
+          vlan: { anyOf: [{ type: "null" }, REF("vlanPuerto")], description: "Sólo en puertos de un switch (no un hub ni una OLT). Sin esto, el puerto es de acceso en la VLAN 1." },
+          subinterfaces: { type: ["array", "null"], items: REF("subinterfaz"), description: "Sólo en puertos ruteados de un router: una subinterfaz por VLAN (router-on-a-stick)." }
         }
+      },
+      idVlan: { type: "integer", minimum: 1, maximum: 4094, description: "Número de VLAN (802.1Q)." },
+      vlanPuerto: {
+        description: "Puerto de acceso (una VLAN, sin etiqueta) o troncal (varias VLAN con etiqueta 802.1Q; la nativa va sin etiqueta).",
+        anyOf: [
+          { type: "object", required: ["modo", "id"], additionalProperties: false,
+            properties: { modo: { const: "acceso" }, id: REF("idVlan") } },
+          { type: "object", required: ["modo"], additionalProperties: false,
+            properties: { modo: { const: "troncal" },
+              permitidas: { anyOf: [{ type: "null" }, { type: "array", minItems: 1, items: REF("idVlan") }], description: "VLAN que lleva. Sin lista, lleva todas." },
+              nativa: { anyOf: [{ type: "null" }, REF("idVlan")], description: "VLAN que va sin etiqueta. Sin esto, la 1." } } }
+        ]
+      },
+      subinterfaz: {
+        type: "object", required: ["vlan", "prefijo"], additionalProperties: false,
+        properties: { vlan: REF("idVlan"), ip: REF("ipOpcional"), prefijo: REF("prefijo"), nat: { type: ["boolean", "null"] } }
       },
       ruta: {
         type: "object", required: ["destino", "prefijo"], additionalProperties: false,
@@ -264,6 +289,10 @@ function generar() {
           perdidaPct: { type: "number", minimum: 0, maximum: 100 },
           distanciaKm: { type: "number", minimum: 0, maximum: 100, description: "Longitud de un cable de fibra (GPON)." }
         }
+      },
+      nombreVlan: {
+        type: "object", required: ["id", "nombre"], additionalProperties: false,
+        properties: { id: REF("idVlan"), nombre: { type: "string", minLength: 1, maxLength: F.LARGO_NOMBRE_VLAN } }
       },
       punta: {
         type: "object", required: ["dispositivo", "interfaz"], additionalProperties: false,
@@ -463,6 +492,17 @@ var malos = {
   "un modelo de otro tipo": function (t) { var pc = t.dispositivos.filter(function (d) { return d.tipo === "pc"; })[0]; pc.modelo = "hub"; },
   "un registro MX con una IP": function (t) { t.dispositivos.push(servidorCon({ nombre: "oficina.local", tipo: "MX", valor: "192.168.10.5" })); },
   "un registro A con un nombre": function (t) { t.dispositivos.push(servidorCon({ nombre: "www.oficina.local", tipo: "A", valor: "web.oficina.local" })); },
+  "un puerto de PC con VLAN": function (t) { t.dispositivos.filter(function (d) { return d.tipo === "pc"; })[0].interfaces[0].vlan = { modo: "acceso", id: 10 }; },
+  "una VLAN fuera de rango": function (t) { var sw = t.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0]; sw.interfaces[0].vlan = { modo: "acceso", id: 4095 }; },
+  "un troncal sin ninguna VLAN permitida": function (t) { var sw = t.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0]; sw.interfaces[0].vlan = { modo: "troncal", permitidas: [] }; },
+  "un puerto de hub con VLAN": function (t) {
+    var sw = t.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0];
+    sw.modelo = "hub"; sw.interfaces = sw.interfaces.slice(0, 8); sw.interfaces[0].vlan = { modo: "acceso", id: 10 };
+  },
+  "un modo de VLAN que no existe": function (t) { var sw = t.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0]; sw.interfaces[0].vlan = { modo: "hibrido", id: 10 }; },
+  "subinterfaces en un switch": function (t) { var sw = t.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0]; sw.interfaces[0].subinterfaces = [{ vlan: 10, prefijo: 24 }]; },
+  "una falla de VLAN con una VLAN inválida": function (t) { t.escenario = { fallas: [{ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 0 }] }; },
+  "un nombre de VLAN sin número": function (t) { t.vlanes = [{ nombre: "Ventas" }]; },
   "una regla agregada con puerto e ICMP": function (t) {
     t.escenario = { fallas: [{ tipo: "regla-agregada", dispositivo: "r1", regla: { accion: "bloquear", origen: "0.0.0.0/0", destino: "0.0.0.0/0", protocolo: "icmp", puerto: 80 } }] };
   }

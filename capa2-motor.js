@@ -599,6 +599,11 @@ var Motor = (function () {
       titulo: "Esa VLAN no pasa por el troncal",
       explicacion: function (ctx) {
         ctx = ctx || {};
+        if (ctx.salida) {
+          return "Las tramas de la VLAN " + valor(ctx.vlan, "?") + " no pueden salir de " + valor(ctx.equipo, "un switch") + " por el puerto " +
+            valor(ctx.puerto, "ese puerto") + " (" + valor(ctx.cable, "un cable") + "): es un puerto troncal que no permite la VLAN " +
+            valor(ctx.vlan, "?") + " (permite " + valor(ctx.permitidas, "otras") + ").";
+        }
         return "Las tramas de la VLAN " + valor(ctx.vlan, "?") + " llegan a " + valor(ctx.equipo, "un switch") + " por " + valor(ctx.cable, "un cable") +
           " y las descarta el puerto " + valor(ctx.puerto, "ese puerto") + ": " +
           (ctx.acceso
@@ -1067,22 +1072,14 @@ var Motor = (function () {
       // Primero lo que se descarta en la ida (un troncal que no la permite, un puerto de acceso que recibe
       // etiquetas, un router sin subinterfaz); después las nativas que no coinciden; por último, lo de la vuelta.
       var tiraIda = relevantes(adelante.descartes);
-      if (tiraIda) { mejor = problemaDeDescarte(estado, tiraIda, nombreA, comoGateway); continue; }
+      if (tiraIda) { mejor = problemaDeNativasPorDescarte(estado, tiraIda) || problemaDeDescarte(estado, tiraIda, nombreA, comoGateway); continue; }
       var cruces = adelante.cruces.concat(vuelta.cruces).filter(function (x) { return enCamino[x.enlace]; });
       if (cruces.length) {
-        var e = enlaceDe(cruces[0].enlace);
-        var pa = buscarInterfaz(buscarDispositivo(estado, e.a.dispositivo), e.a.interfaz), pb = buscarInterfaz(buscarDispositivo(estado, e.b.dispositivo), e.b.interfaz);
-        var da = sinEtiquetaDe(buscarDispositivo(estado, e.a.dispositivo), pa), db = sinEtiquetaDe(buscarDispositivo(estado, e.b.dispositivo), pb);
-        var ctx40 = {
-          cable: mayuscula(cableEntre(estado, e)), puertoA: nombreDe(estado, e.a.dispositivo) + " " + e.a.interfaz, descA: da.texto,
-          puertoB: nombreDe(estado, e.b.dispositivo) + " " + e.b.interfaz, descB: db.texto, vlanA: da.vlan, vlanB: db.vlan,
-          nativas: /troncal/.test(da.texto) && /troncal/.test(db.texto)
-        };
-        mejor = { codigo: "D40", ctx: ctx40, detalle: ctx40.cable + " une dos puertos con VLAN sin etiqueta distintas (" + da.vlan + " y " + db.vlan + ")." };
+        mejor = problemaDeNativas(estado, enlaceDe(cruces[0].enlace));
         continue;
       }
       var tira = relevantes(vuelta.descartes);
-      if (tira) { mejor = problemaDeDescarte(estado, tira, nombreA, comoGateway); continue; }
+      if (tira) { mejor = problemaDeNativasPorDescarte(estado, tira) || problemaDeDescarte(estado, tira, nombreA, comoGateway); continue; }
       // Camino limpio: cada uno está en su VLAN.
       var vlanA = vlanDelPuerto(estado, idA, ifA);
       var vlanD = vlanDelPuerto(estado, devD.id, dueno.interfaz.id);
@@ -1113,6 +1110,32 @@ var Motor = (function () {
     return mejor;
   }
 
+  // D40: un cable sin etiqueta que une dos puertos con VLAN distintas (nativas que no coinciden, o dos accesos distintos).
+  function problemaDeNativas(estado, e) {
+    var devA = buscarDispositivo(estado, e.a.dispositivo), devB = buscarDispositivo(estado, e.b.dispositivo);
+    var da = sinEtiquetaDe(devA, buscarInterfaz(devA, e.a.interfaz)), db = sinEtiquetaDe(devB, buscarInterfaz(devB, e.b.interfaz));
+    var ctx40 = {
+      cable: mayuscula(cableEntre(estado, e)), puertoA: nombreDe(estado, e.a.dispositivo) + " " + e.a.interfaz, descA: da.texto,
+      puertoB: nombreDe(estado, e.b.dispositivo) + " " + e.b.interfaz, descB: db.texto, vlanA: da.vlan, vlanB: db.vlan,
+      nativas: /troncal/.test(da.texto) && /troncal/.test(db.texto)
+    };
+    return { codigo: "D40", ctx: ctx40, detalle: ctx40.cable + " une dos puertos con VLAN sin etiqueta distintas (" + da.vlan + " y " + db.vlan + ")." };
+  }
+
+  // Si lo que se descartó es lo que iba sin etiqueta (la nativa de ese puerto no está permitida) y las dos puntas del
+  // troncal tienen nativas distintas, la causa de fondo son las nativas (D40), no la lista de VLAN permitidas.
+  function problemaDeNativasPorDescarte(estado, descarte) {
+    if (descarte.motivo !== "no-permitida" || descarte.salida) { return null; }
+    var e = (estado.topologia.enlaces || []).filter(function (x) { return x.id === descarte.enlace; })[0];
+    var partes = partesDeClave(estado, descarte.clave);
+    if (!e || !partes.interfaz || !entiendeVlan(partes.dispositivo)) { return null; }
+    var cfg = vlanDePuerto(partes.interfaz);
+    if (cfg.modo !== "troncal" || cfg.nativa !== descarte.vlan) { return null; }
+    var devA = buscarDispositivo(estado, e.a.dispositivo), devB = buscarDispositivo(estado, e.b.dispositivo);
+    var da = sinEtiquetaDe(devA, buscarInterfaz(devA, e.a.interfaz)), db = sinEtiquetaDe(devB, buscarInterfaz(devB, e.b.interfaz));
+    return da.vlan !== db.vlan && /troncal/.test(da.texto) && /troncal/.test(db.texto) ? problemaDeNativas(estado, e) : null;
+  }
+
   // El problema que explica un descarte del recorrido: D41 (router sin subinterfaz) o D39 (puerto que no la deja pasar).
   function problemaDeDescarte(estado, descarte, nombreA, comoGateway) {
     var partes = partesDeClave(estado, descarte.clave);
@@ -1128,7 +1151,8 @@ var Motor = (function () {
     var cfg = partes.interfaz ? vlanDePuerto(partes.interfaz) : { permitidas: null };
     var ctx39 = {
       vlan: descarte.vlan, equipo: nombreEquipo, puerto: partes.puerto, cable: e ? cableEntre(estado, e) : "el cable",
-      permitidas: cfg.permitidas ? (cfg.permitidas.join(", ") || "ninguna") : "todas", acceso: descarte.motivo === "etiquetada-en-acceso"
+      permitidas: cfg.permitidas ? (cfg.permitidas.join(", ") || "ninguna") : "todas", acceso: descarte.motivo === "etiquetada-en-acceso",
+      salida: !!descarte.salida
     };
     return { codigo: "D39", ctx: ctx39, detalle: nombreEquipo + " " + partes.puerto + " no deja pasar la VLAN " + descarte.vlan + "." };
   }
@@ -1686,7 +1710,17 @@ var Motor = (function () {
         if (esConmutador(devVecino) && devVecino.encendido) {
           for (var i = 0; i < devVecino.interfaces.length; i++) {
             var puerto = devVecino.interfaces[i];
-            if (!sinVlan && entiendeVlan(devVecino) && !salidaVlan(devVecino, puerto, vlanVecino)) { continue; }
+            if (!sinVlan && entiendeVlan(devVecino) && !salidaVlan(devVecino, puerto, vlanVecino)) {
+              // Un troncal con cable que no deja salir esta VLAN no la lleva: queda anotado para explicarlo (D39).
+              var enfrente = vlanDePuerto(puerto).modo === "troncal" ? vecinoDe(estado, devVecino.id, puerto.id) : null;
+              if (enfrente && enfrente.interfaz && entiendeEtiquetas(enfrente.dispositivo, enfrente.interfaz)) {
+                enlacesDe(estado, devVecino.id, puerto.id).forEach(function (cable) {
+                  agregarUnico(descartes, { clave: clavePuerto(devVecino.id, puerto.id), enlace: cable.id, motivo: "no-permitida", vlan: vlanVecino, salida: true },
+                    ["clave", "motivo", "vlan"]);
+                });
+              }
+              continue;
+            }
             var clavePuertoSw = clavePuerto(devVecino.id, puerto.id);
             if (anotar(clavePuertoSw, vlanVecino, { desde: claveOtra, enlace: null, vlan: vlanVecino, etiqueta: null })) {
               cola.push({ clave: clavePuertoSw, vlan: vlanVecino });
@@ -6414,6 +6448,12 @@ var Motor = (function () {
     comparar("D39: la VLAN que el troncal no permite, con el equipo, el puerto y la VLAN",
       [d39[1], /VLAN 10/.test(d39[2]), /sw2/.test(d39[2]), /puerto fa0\/8 es un puerto troncal que no permite la VLAN 10 \(permite 20, 99\)|el puerto fa0\/8: es un puerto troncal que no permite la VLAN 10 \(permite 20, 99\)/.test(d39[2])],
       ["D39", true, true, true]);
+    var d39l = diag(function (t, sw1) { sw1.interfaces[7].vlan.permitidas = [20, 99]; }, "pc11", "192.168.10.21");
+    comparar("D39: la punta local del troncal que no permite la VLAN (la trama ni sale), con sw1 y fa0/8",
+      [d39l[1], /no pueden salir de sw1 por el puerto fa0\/8/.test(d39l[2]), /permite 20, 99/.test(d39l[2])], ["D39", true, true]);
+    var d39g = diag(function (t, sw1) { sw1.interfaces[6].vlan.permitidas = [20, 99]; }, "pc11", "8.8.8.8");
+    comparar("D39: lo mismo hacia la puerta de enlace, en el troncal que va al router",
+      [d39g[1], /no pueden salir de sw1 por el puerto fa0\/7/.test(d39g[2])], ["D39", true]);
     var d39a = diag(function (t, sw1, sw2) { sw2.interfaces[7].vlan = { modo: "acceso", id: 10 }; }, "pc11", "192.168.10.21");
     comparar("D39: un troncal contra un puerto de acceso, que sólo recibe lo que va sin etiqueta",
       [d39a[1], /es un puerto de acceso/.test(d39a[2])], ["D39", true]);
@@ -6421,6 +6461,9 @@ var Motor = (function () {
     comparar("D40: nativas distintas, la ida llega y la vuelta no, y nombra el cable y las dos nativas",
       [d40[0], d40[1], /La ida llega a r1, pero la respuesta no vuelve/.test(d40[2]), /sw1 fa0\/8 \(troncal, VLAN nativa 99\)/.test(d40[2]),
         /sw2 fa0\/8 \(troncal, VLAN nativa 1\)/.test(d40[2])], [false, "D40", true, true, true]);
+    var d40n = diag(function (t, sw1, sw2) { sw2.interfaces[7].vlan = { modo: "troncal", permitidas: [10, 20, 99], nativa: 1 }; }, "pc99", "192.168.99.1");
+    comparar("D40: si además la nativa de una punta no está en sus permitidas, la causa que se explica son las nativas distintas",
+      [d40n[1], /VLAN nativa 99/.test(d40n[2]), /VLAN nativa 1\)/.test(d40n[2])], ["D40", true, true]);
     var d40a = diag(function (t, sw1, sw2) {
       sw1.interfaces[7].vlan = { modo: "acceso", id: 10 }; sw2.interfaces[7].vlan = { modo: "acceso", id: 20 };
     }, "pc11", "192.168.10.21");

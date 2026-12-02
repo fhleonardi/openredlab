@@ -508,11 +508,38 @@ var Escenarios = (function () {
     return { id: "bridge", nombre: "bridge", medio: "bridge", habilitada: true, ip: dispositivo.bridge.ip || null, prefijo: dispositivo.bridge.prefijo };
   }
 
-  // Las interfaces con IP posible de un equipo: sus puertos, salvo los del bridge, y el bridge.
+  function esVlanValida(v) {
+    return typeof v === "number" && Math.floor(v) === v && v >= 1 && v <= 4094;
+  }
+
+  // Router-on-a-stick: las subinterfaces que declara un puerto ("eth0.10") vistas como interfaces más, las
+  // que crea el Motor. Una repetida, con una VLAN inválida o en un puerto del bridge o inalámbrico no cuenta
+  // (el validador la rechaza).
+  function subinterfacesVirtuales(dispositivo) {
+    var lista = [];
+    if (!dispositivo || dispositivo.tipo !== "router" || !Array.isArray(dispositivo.interfaces)) { return lista; }
+    dispositivo.interfaces.forEach(function (f) {
+      if (!f || !Array.isArray(f.subinterfaces) || f.enBridge || f.medio === "wireless") { return; }
+      f.subinterfaces.forEach(function (s) {
+        if (!s || typeof s !== "object" || !esVlanValida(s.vlan)) { return; }
+        var id = f.id + "." + s.vlan;
+        if (lista.some(function (x) { return x.id === id; })) { return; }
+        lista.push({ id: id, nombre: id, medio: "vlan", padre: f.id, vlan: s.vlan, habilitada: f.habilitada !== false,
+          ip: s.ip || null, prefijo: s.prefijo, nat: !!s.nat });
+      });
+    });
+    return lista;
+  }
+
+  function subinterfazVirtual(dispositivo, idInterfaz) {
+    return subinterfacesVirtuales(dispositivo).filter(function (x) { return x.id === idInterfaz; })[0] || null;
+  }
+
+  // Las interfaces con IP posible de un equipo: sus puertos, salvo los del bridge, el bridge y las subinterfaces.
   function interfacesConIp(dispositivo) {
     var lista = (dispositivo.interfaces || []).filter(function (f) { return !(f.enBridge && interfazBridge(dispositivo)); });
     var b = interfazBridge(dispositivo);
-    return b ? lista.concat([b]) : lista;
+    return (b ? lista.concat([b]) : lista).concat(subinterfacesVirtuales(dispositivo));
   }
 
   // Primera interfaz con IP válida: primero entre las habilitadas, si no
@@ -587,6 +614,109 @@ var Escenarios = (function () {
       if (f.ip !== undefined && f.ip !== null && String(f.ip).trim() !== "") {
         anotar(etiqueta + ".interfaces." + f.id + ".ip", "El puerto " + f.id + " del router " + nombre + " está en el bridge y tiene la IP " + f.ip +
           ": la IP va en el bridge, no en sus puertos.");
+      }
+    });
+  }
+
+  /* VLAN (802.1Q): en un puerto de switch, "vlan": { modo: "acceso", id } o { modo: "troncal", permitidas?, nativa? };
+   * en un puerto ruteado de router, "subinterfaces": [{ vlan, ip, prefijo, nat? }]. Sin esos campos el puerto es
+   * de acceso en la VLAN 1. Los ids de VLAN van de 1 a 4094. */
+  function validarVlan(d, etiqueta, anotar) {
+    var nombre = "\"" + d.id + "\"";
+    var puedeVlan = d.tipo === "switch-l2" && d.modelo !== "hub" && d.modelo !== "olt";
+    d.interfaces.forEach(function (f) {
+      if (!f || !textoNoVacio(f.id)) { return; }
+      var base = etiqueta + ".interfaces." + f.id;
+      var vlan = f.vlan;
+      if (vlan !== undefined && vlan !== null) {
+        if (!puedeVlan) {
+          anotar(base + ".vlan", "Sólo los puertos de un switch (no los de un hub ni una OLT) tienen VLAN, y " + f.id + " es de " +
+            (d.tipo === "switch-l2" ? "un " + (d.modelo === "hub" ? "hub" : "una OLT") : "el equipo " + nombre + ", que es " + d.tipo) + ".");
+        } else if (!esObjeto(vlan)) {
+          anotar(base + ".vlan", "La VLAN del puerto " + f.id + " del switch " + nombre + " no tiene el formato correcto.");
+        } else if (vlan.modo === "acceso") {
+          if (!esVlanValida(vlan.id)) {
+            anotar(base + ".vlan.id", "El puerto " + f.id + " del switch " + nombre + " es de acceso en una VLAN inválida (" + JSON.stringify(vlan.id) +
+              "): va de 1 a 4094.");
+          }
+        } else if (vlan.modo === "troncal") {
+          if (vlan.permitidas !== undefined && vlan.permitidas !== null) {
+            if (!Array.isArray(vlan.permitidas) || !vlan.permitidas.length) {
+              anotar(base + ".vlan.permitidas", "El troncal " + f.id + " del switch " + nombre + " no permite ninguna VLAN: la lista tiene que traer al menos una (o ninguna lista, para permitirlas todas).");
+            } else if (!vlan.permitidas.every(esVlanValida)) {
+              anotar(base + ".vlan.permitidas", "El troncal " + f.id + " del switch " + nombre + " permite una VLAN inválida: van de 1 a 4094.");
+            }
+          }
+          if (vlan.nativa !== undefined && vlan.nativa !== null && !esVlanValida(vlan.nativa)) {
+            anotar(base + ".vlan.nativa", "El troncal " + f.id + " del switch " + nombre + " tiene una VLAN nativa inválida (" + JSON.stringify(vlan.nativa) + "): va de 1 a 4094.");
+          }
+        } else {
+          anotar(base + ".vlan.modo", "El puerto " + f.id + " del switch " + nombre + " tiene un modo de VLAN que no existe: puede ser acceso o troncal.");
+        }
+      }
+      var subs = f.subinterfaces;
+      if (subs === undefined || subs === null) { return; }
+      if (d.tipo !== "router") {
+        anotar(base + ".subinterfaces", "Sólo los routers tienen subinterfaces, y " + nombre + " es " + d.tipo + ".");
+        return;
+      }
+      if (!Array.isArray(subs)) {
+        anotar(base + ".subinterfaces", "Las subinterfaces del puerto " + f.id + " del router " + nombre + " no tienen el formato correcto (tiene que ser una lista).");
+        return;
+      }
+      if (subs.length && f.enBridge === true) {
+        anotar(base + ".subinterfaces", "El puerto " + f.id + " del router " + nombre + " está en el bridge y no puede tener subinterfaces: van en un puerto ruteado.");
+      } else if (subs.length && f.medio === "wireless") {
+        anotar(base + ".subinterfaces", "El puerto " + f.id + " del router " + nombre + " es inalámbrico y no puede tener subinterfaces.");
+      }
+      var vistas = {};
+      subs.forEach(function (s, k) {
+        var cs = base + ".subinterfaces[" + k + "]";
+        if (!esObjeto(s)) { anotar(cs, "La subinterfaz " + (k + 1) + " del puerto " + f.id + " del router " + nombre + " no tiene el formato correcto."); return; }
+        if (!esVlanValida(s.vlan)) {
+          anotar(cs + ".vlan", "Una subinterfaz del puerto " + f.id + " del router " + nombre + " tiene una VLAN inválida (" + JSON.stringify(s.vlan) + "): va de 1 a 4094.");
+        } else if (vistas[s.vlan]) {
+          anotar(cs + ".vlan", "El puerto " + f.id + " del router " + nombre + " tiene dos subinterfaces de la VLAN " + s.vlan + ".");
+        } else {
+          vistas[s.vlan] = true;
+          if (buscarInterfaz(d, f.id + "." + s.vlan)) {
+            anotar(cs + ".vlan", "El router " + nombre + " ya tiene un puerto llamado " + f.id + "." + s.vlan + ", que es el nombre de esa subinterfaz.");
+          }
+        }
+        if (s.ip !== undefined && s.ip !== null && String(s.ip).trim() !== "" && !Red.esIpValida(String(s.ip))) {
+          anotar(cs + ".ip", "La subinterfaz " + f.id + "." + s.vlan + " del router " + nombre + " tiene una IP que no es válida (" + JSON.stringify(s.ip) + ").");
+        }
+        if (!esEnteroPrefijo(s.prefijo)) {
+          anotar(cs + ".prefijo", "La subinterfaz " + f.id + "." + s.vlan + " del router " + nombre + " tiene un prefijo inválido: tiene que ser un número entre 0 y 32.");
+        }
+        if (s.nat !== undefined && s.nat !== null && typeof s.nat !== "boolean") {
+          anotar(cs + ".nat", "La subinterfaz " + f.id + "." + s.vlan + " del router " + nombre + " no indica bien si hace NAT (va true o false).");
+        }
+      });
+    });
+  }
+
+  // Los nombres de las VLAN valen para toda la red (no hay VTP): "vlanes": [{ id, nombre }].
+  var LARGO_NOMBRE_VLAN = 30;
+  function validarVlanes(obj, anotar) {
+    if (obj.vlanes === undefined || obj.vlanes === null) { return; }
+    if (!Array.isArray(obj.vlanes)) {
+      anotar("vlanes", "Los nombres de las VLAN no tienen el formato correcto (tiene que ser una lista).");
+      return;
+    }
+    var vistos = {};
+    obj.vlanes.forEach(function (v, k) {
+      var campo = "vlanes[" + k + "]";
+      if (!esObjeto(v)) { anotar(campo, "El nombre de VLAN " + (k + 1) + " no tiene el formato correcto."); return; }
+      if (!esVlanValida(v.id)) {
+        anotar(campo + ".id", "Un nombre de VLAN tiene un número inválido (" + JSON.stringify(v.id) + "): va de 1 a 4094.");
+      } else if (vistos[v.id]) {
+        anotar(campo + ".id", "La VLAN " + v.id + " tiene dos nombres.");
+      } else {
+        vistos[v.id] = true;
+      }
+      if (typeof v.nombre !== "string" || !v.nombre.trim() || v.nombre.length > LARGO_NOMBRE_VLAN) {
+        anotar(campo + ".nombre", "La VLAN " + (esVlanValida(v.id) ? v.id : "sin número") + " necesita un nombre de hasta " + LARGO_NOMBRE_VLAN + " letras.");
       }
     });
   }
@@ -832,6 +962,7 @@ var Escenarios = (function () {
       }
 
       validarBridge(d, etiqueta, anotar);
+      validarVlan(d, etiqueta, anotar);
 
       // Puerta de enlace y DNS, cuando están presentes.
       if (d.gateway !== undefined && d.gateway !== null && String(d.gateway).trim() !== "") {
@@ -908,7 +1039,7 @@ var Escenarios = (function () {
                 anotar(campoRegla + ".puerto", "La regla " + (g + 1) + " de \"" + d.id + "\" tiene un puerto inválido: va de 1 a 65535.");
               }
             }
-            var puertoEntrada = regla && regla.entrada ? buscarInterfaz(d, regla.entrada) : null;
+            var puertoEntrada = regla && regla.entrada ? (buscarInterfaz(d, regla.entrada) || subinterfazVirtual(d, regla.entrada)) : null;
             if (puertoEntrada && puertoEntrada.enBridge && d.bridge) {
               anotar(campoRegla + ".entrada", "La regla " + (g + 1) + " de \"" + d.id + "\" dice que el paquete entra por " + regla.entrada +
                 ", que está en el bridge: lo que llega por sus puertos entra al router por el bridge. Elegí «bridge».");
@@ -1078,6 +1209,7 @@ var Escenarios = (function () {
       }
     });
 
+    validarVlanes(obj, anotar);
     validarEscenario(obj.escenario, anotar);
     if (obj.enunciado !== undefined && obj.enunciado !== null && typeof obj.enunciado !== "string") {
       anotar("enunciado", "El campo \"enunciado\" tiene que ser un texto entre comillas.");
@@ -1243,6 +1375,35 @@ var Escenarios = (function () {
       return;
     }
     iface.habilitada = false;
+  }
+
+  // El puerto de un switch con VLAN que nombra la falla, o null.
+  function puertoVlanDe(copia, falla) {
+    var dev = buscarDispositivo(copia, falla.dispositivo);
+    return esSwitchVlan(dev) ? buscarInterfaz(dev, falla.interfaz) : null;
+  }
+
+  // Un puerto de acceso queda en otra VLAN. En un troncal no hace nada (la revisión lo avisa).
+  function fallaVlanCambiada(copia, falla) {
+    var iface = puertoVlanDe(copia, falla);
+    if (!iface || modoVlanDe(iface) !== "acceso" || !esVlanValida(falla.vlan)) { return; }
+    iface.vlan = { modo: "acceso", id: falla.vlan };
+  }
+
+  // Un troncal deja de permitir una VLAN. Sin lista, permitía todas: queda la lista de las que se usan, sin ésa.
+  function fallaVlanNoPermitida(copia, falla) {
+    var iface = puertoVlanDe(copia, falla);
+    if (!iface || modoVlanDe(iface) !== "troncal" || !esVlanValida(falla.vlan)) { return; }
+    var lista = Array.isArray(iface.vlan.permitidas) ? iface.vlan.permitidas : vlanesEnUsoDe(copia);
+    if (lista.indexOf(falla.vlan) < 0) { return; }
+    iface.vlan.permitidas = lista.filter(function (v) { return v !== falla.vlan; });
+  }
+
+  // Una punta del troncal queda con otra VLAN nativa.
+  function fallaVlanNativa(copia, falla) {
+    var iface = puertoVlanDe(copia, falla);
+    if (!iface || modoVlanDe(iface) !== "troncal" || !esVlanValida(falla.nativa)) { return; }
+    iface.vlan.nativa = falla.nativa;
   }
 
   function fallaRuta(copia, falla) {
@@ -1412,6 +1573,12 @@ var Escenarios = (function () {
         fallaServicio(copia, f);
       } else if (f.tipo === "regla-agregada") {
         fallaRegla(copia, f);
+      } else if (f.tipo === "vlan-cambiada") {
+        fallaVlanCambiada(copia, f);
+      } else if (f.tipo === "vlan-no-permitida") {
+        fallaVlanNoPermitida(copia, f);
+      } else if (f.tipo === "vlan-nativa-distinta") {
+        fallaVlanNativa(copia, f);
       }
     }
     return copia;
@@ -1577,7 +1744,7 @@ var Escenarios = (function () {
     }
     var iface = null;
     if (idIf !== null) {
-      iface = buscarInterfaz(disp, idIf) || (idIf === "bridge" ? interfazBridge(disp) : null);
+      iface = buscarInterfaz(disp, idIf) || (idIf === "bridge" ? interfazBridge(disp) : null) || subinterfazVirtual(disp, idIf);
       if (!iface) {
         return { etiqueta: texto, error: "El desafío nombra el puerto " + idIf + " de " + (disp.nombre || disp.id) + ", que no existe." };
       }
@@ -1938,7 +2105,19 @@ var Escenarios = (function () {
       { clave: "regla.protocolo", etiqueta: "Protocolo", clase: "protocoloRegla", opcional: true },
       { clave: "regla.puerto", etiqueta: "Puerto de destino", clase: "puerto", opcional: true },
       { clave: "regla.entrada", etiqueta: "Entra por", clase: "interfaz", opcional: true },
-      { clave: "posicion", etiqueta: "Lugar en la lista (0: primera)", clase: "numero", opcional: true }] }
+      { clave: "posicion", etiqueta: "Lugar en la lista (0: primera)", clase: "numero", opcional: true }] },
+    { tipo: "vlan-cambiada", nombre: "Puerto en otra VLAN", campos: [
+      { clave: "dispositivo", etiqueta: "Switch", clase: "dispositivo", filtro: "switchVlan" },
+      { clave: "interfaz", etiqueta: "Puerto de acceso", clase: "interfaz", filtro: "acceso" },
+      { clave: "vlan", etiqueta: "VLAN en la que queda", clase: "vlan" }] },
+    { tipo: "vlan-no-permitida", nombre: "VLAN fuera del troncal", campos: [
+      { clave: "dispositivo", etiqueta: "Switch", clase: "dispositivo", filtro: "switchVlan" },
+      { clave: "interfaz", etiqueta: "Puerto troncal", clase: "interfaz", filtro: "troncal" },
+      { clave: "vlan", etiqueta: "VLAN que deja de pasar", clase: "vlan" }] },
+    { tipo: "vlan-nativa-distinta", nombre: "VLAN nativa distinta", campos: [
+      { clave: "dispositivo", etiqueta: "Switch", clase: "dispositivo", filtro: "switchVlan" },
+      { clave: "interfaz", etiqueta: "Puerto troncal", clase: "interfaz", filtro: "troncal" },
+      { clave: "nativa", etiqueta: "VLAN nativa que queda", clase: "vlan" }] }
   ];
   var CAMPOS_RESULTADO = [
     { clave: "esperado", etiqueta: "Se espera", clase: "esperado" },
@@ -2018,7 +2197,40 @@ var Escenarios = (function () {
     if (filtro === "dns") { return !!(d.servicios && d.servicios.dns); }
     if (filtro === "servicios") { return serviciosDe(d).length > 0; }
     if (filtro === "redireccion") { return d.tipo === "router" && Array.isArray(d.redirecciones) && d.redirecciones.length > 0; }
+    if (filtro === "switchVlan") { return esSwitchVlan(d); }
     return true;
+  }
+
+  // Un switch que entiende VLAN: no el hub ni la OLT.
+  function esSwitchVlan(d) {
+    return !!d && d.tipo === "switch-l2" && d.modelo !== "hub" && d.modelo !== "olt";
+  }
+
+  // El modo efectivo de un puerto de switch: sin "vlan" es de acceso en la VLAN 1.
+  function modoVlanDe(f) {
+    return f && f.vlan && f.vlan.modo === "troncal" ? "troncal" : "acceso";
+  }
+
+  function tieneCable(topologia, idDispositivo, idInterfaz) {
+    return (topologia.enlaces || []).some(function (e) {
+      return e && ((e.a.dispositivo === idDispositivo && e.a.interfaz === idInterfaz) || (e.b.dispositivo === idDispositivo && e.b.interfaz === idInterfaz));
+    });
+  }
+
+  // Las VLAN que se usan en la red: las de acceso, las nativas, las permitidas y las de las subinterfaces.
+  function vlanesEnUsoDe(topologia) {
+    var lista = [];
+    function sumar(v) { if (esVlanValida(v) && lista.indexOf(v) < 0) { lista.push(v); } }
+    (topologia.dispositivos || []).forEach(function (d) {
+      (d.interfaces || []).forEach(function (f) {
+        (Array.isArray(f.subinterfaces) ? f.subinterfaces : []).forEach(function (s) { if (s) { sumar(s.vlan); } });
+        if (!esSwitchVlan(d)) { return; }
+        if (modoVlanDe(f) === "acceso") { sumar(f.vlan && f.vlan.id ? f.vlan.id : 1); return; }
+        sumar(f.vlan.nativa || 1);
+        (Array.isArray(f.vlan.permitidas) ? f.vlan.permitidas : []).forEach(sumar);
+      });
+    });
+    return lista.sort(function (a, b) { return a - b; });
   }
 
   // Los servicios que se pueden detener: los que escucha y el DNS (UDP 53).
@@ -2037,6 +2249,8 @@ var Escenarios = (function () {
 
   function textoInterfaz(f) {
     var extra = [];
+    if (f.vlan && f.vlan.modo === "acceso") { extra.push("VLAN " + f.vlan.id); }
+    if (f.vlan && f.vlan.modo === "troncal") { extra.push("troncal" + (Array.isArray(f.vlan.permitidas) ? " " + f.vlan.permitidas.join(",") : "") + ", nativa " + (f.vlan.nativa || 1)); }
     if (textoNoVacio(f.ip)) { extra.push(f.ip + "/" + f.prefijo); }
     if (f.nat) { extra.push("NAT"); }
     if (f.habilitada === false) { extra.push("deshabilitado"); }
@@ -2064,10 +2278,13 @@ var Escenarios = (function () {
       ((dev && dev.interfaces) || []).forEach(function (f) {
         if (campo.filtro === "conIp" && !textoNoVacio(f.ip)) { return; }
         if (campo.filtro === "nat" && !f.nat) { return; }
+        if (campo.filtro === "acceso" && (!esSwitchVlan(dev) || modoVlanDe(f) !== "acceso" || !tieneCable(topologia, dev.id, f.id))) { return; }
+        if (campo.filtro === "troncal" && (!esSwitchVlan(dev) || modoVlanDe(f) !== "troncal")) { return; }
         if (deEntrada && f.enBridge && interfazBridge(dev)) { return; }
         simple(f.id, textoInterfaz(f));
       });
       if (deEntrada && interfazBridge(dev)) { simple("bridge", "bridge"); }
+      if (deEntrada) { subinterfacesVirtuales(dev).forEach(function (f) { simple(f.id, textoInterfaz(f)); }); }
     } else if (c === "enlace") {
       (topologia.enlaces || []).forEach(function (e) {
         simple(e.id, prefijoNombreCable(e) +
@@ -2152,6 +2369,10 @@ var Escenarios = (function () {
       var n = Number(t);
       return Math.floor(n) === n && n >= 1 && n <= 65535 ? { valor: n } : { error: "El puerto va de 1 a 65535." };
     }
+    if (c === "vlan") {
+      var vl = Number(t);
+      return esVlanValida(vl) ? { valor: vl } : { error: "La VLAN va de 1 a 4094." };
+    }
     if (c === "numero") {
       var k = Number(t);
       return Math.floor(k) === k && k >= 0 ? { valor: k } : { error: "Escribí un número entero, 0 o más." };
@@ -2212,6 +2433,9 @@ var Escenarios = (function () {
       "dns-incorrecto": quien + " con DNS " + (f.dns || "ninguno"),
       "registro-dns-borrado": quien + ": " + f.nombre + (f.tipoRegistro ? " " + f.tipoRegistro : ""),
       "servicio-detenido": quien + ": " + String(f.protocolo || "?").toUpperCase() + " " + f.puerto,
+      "vlan-cambiada": quien + " " + (f.interfaz || "?") + " pasa a la VLAN " + (f.vlan || "?"),
+      "vlan-no-permitida": quien + " " + (f.interfaz || "?") + " deja de permitir la VLAN " + (f.vlan || "?"),
+      "vlan-nativa-distinta": quien + " " + (f.interfaz || "?") + " con la VLAN nativa " + (f.nativa || "?"),
       "regla-agregada": quien + ": " + (f.regla ? (f.regla.accion === "permitir" ? "permitir " : "bloquear ") +
         (f.regla.protocolo ? String(f.regla.protocolo).toUpperCase() + (f.regla.puerto ? " " + f.regla.puerto : "") + " " : "") +
         f.regla.origen + " → " + f.regla.destino : "?")
@@ -2286,15 +2510,18 @@ var Escenarios = (function () {
       var d = buscarDispositivo(topologia, valor);
       if (!d) { return "El equipo «" + valor + "» no está en la red."; }
       var que = { router: "un router", host: "una PC, un servidor u otro equipo final", conIp: "un equipo con IP",
-        dns: "un servidor DNS", servicios: "un servidor con servicios", redireccion: "un router con redirecciones de puertos" }[campo.filtro] || "un equipo válido";
+        dns: "un servidor DNS", servicios: "un servidor con servicios", redireccion: "un router con redirecciones de puertos",
+        switchVlan: "un switch con VLAN (no un hub ni una OLT)" }[campo.filtro] || "un equipo válido";
       return (d.nombre || d.id) + " no es " + que + ".";
     }
     if (c === "interfaz") {
       var dev = buscarDispositivo(topologia, item.dispositivo);
-      var f = dev && (buscarInterfaz(dev, valor) || (campo.clave === "regla.entrada" && valor === "bridge" ? interfazBridge(dev) : null));
+      var f = dev && (buscarInterfaz(dev, valor) || (campo.clave === "regla.entrada" ? (valor === "bridge" ? interfazBridge(dev) : subinterfazVirtual(dev, valor)) : null));
       if (!f) { return "El puerto " + valor + " no existe en " + quien + "."; }
       if (campo.filtro === "nat") { return "El puerto " + valor + " de " + quien + " no tiene NAT: la falla no cambiaría nada."; }
       if (campo.filtro === "conIp") { return "El puerto " + valor + " de " + quien + " no tiene IP."; }
+      if (campo.filtro === "acceso" && modoVlanDe(f) !== "acceso") { return "El puerto " + valor + " de " + quien + " no es de acceso, es troncal: la falla no cambiaría nada."; }
+      if (campo.filtro === "troncal" && modoVlanDe(f) !== "troncal") { return "El puerto " + valor + " de " + quien + " no es troncal, es de acceso: la falla no cambiaría nada."; }
     }
     if (c === "enlace") { return "El cable «" + valor + "» no está en la red."; }
     if (c === "ruta") { return quien + " no tiene la ruta a " + item.destino + "/" + item.prefijo + ": la falla no cambiaría nada."; }
@@ -2869,6 +3096,87 @@ var Escenarios = (function () {
     };
   }
 
+  // Oficina de dos pisos con VLAN: dos switches unidos por un troncal (VLAN 10 Administración y 20 Ventas; la 99,
+  // Gestión, es la nativa) y un router-on-a-stick: la IP del puerto físico es la de la VLAN nativa y cada VLAN tiene
+  // su subinterfaz. Sale a internet con NAT y entrega direcciones por DHCP sólo en la VLAN 20.
+  function topologiaOficinaVlan() {
+    function troncal() { return { modo: "troncal", permitidas: [10, 20, 99], nativa: 99 }; }
+    function acceso(id) { return { modo: "acceso", id: id }; }
+    var r1 = armarRouter("r1", "R-Oficina", 400, 150, "192.168.99.1", 24, "200.45.9.2", 30, null, 24, null,
+      [{ destino: "0.0.0.0", prefijo: 0, siguienteSalto: "200.45.9.1" }]);
+    r1.interfaces[0].subinterfaces = [
+      { vlan: 10, ip: "192.168.10.1", prefijo: 24 },
+      { vlan: 20, ip: "192.168.20.1", prefijo: 24 }
+    ];
+    r1.interfaces[1].nat = true;
+    r1.dhcp = { habilitado: true, desde: "192.168.20.100", hasta: "192.168.20.199", prefijo: 24, gateway: "192.168.20.1" };
+    var nube = {
+      id: "nube", tipo: "internet", nombre: "Internet", x: 400, y: 20, encendido: true,
+      interfaces: [interfaz("eth0", "ethernet", "200.45.9.1", 30, true)],
+      gateway: null, dns: null, rutas: [], dhcp: null
+    };
+    var sw1 = armarSwitch("sw1", "SW-Planta baja", 240, 290);
+    sw1.interfaces[0].vlan = acceso(10);
+    sw1.interfaces[1].vlan = acceso(20);
+    sw1.interfaces[6].vlan = troncal();
+    sw1.interfaces[7].vlan = troncal();
+    var sw2 = armarSwitch("sw2", "SW-Piso 1", 560, 290);
+    sw2.interfaces[0].vlan = acceso(10);
+    sw2.interfaces[1].vlan = acceso(20);
+    sw2.interfaces[2].vlan = acceso(99);
+    sw2.interfaces[7].vlan = troncal();
+    var admin1 = armarPc("pc-admin1", "PC-Admin-1", 120, 470, "192.168.10.11", 24, "192.168.10.1");
+    var ventas1 = armarPc("pc-ventas1", "PC-Ventas-1", 300, 490, "192.168.20.100", 24, "192.168.20.1");
+    // PC-Ventas-1 recibió su dirección por DHCP del router, en la VLAN 20.
+    ventas1.interfaces[0].modo = "dhcp";
+    var admin2 = armarPc("pc-admin2", "PC-Admin-2", 480, 490, "192.168.10.12", 24, "192.168.10.1");
+    var ventas2 = armarPc("pc-ventas2", "PC-Ventas-2", 640, 470, "192.168.20.21", 24, "192.168.20.1");
+    var soporte = armarPc("pc-soporte", "PC-Soporte", 790, 330, "192.168.99.10", 24, "192.168.99.1");
+    return {
+      version: 1,
+      nombre: "Oficina con VLAN",
+      dispositivos: [r1, nube, sw1, sw2, admin1, ventas1, admin2, ventas2, soporte],
+      enlaces: [
+        armarEnlace("l-wan", "r1", "g0/1", "nube", "eth0", "ethernet"),
+        armarEnlace("l-troncal-r", "r1", "g0/0", "sw1", "fa0/7", "ethernet"),
+        armarEnlace("l-troncal", "sw1", "fa0/8", "sw2", "fa0/8", "ethernet"),
+        armarEnlace("l-admin1", "pc-admin1", "eth0", "sw1", "fa0/1", "ethernet"),
+        armarEnlace("l-ventas1", "pc-ventas1", "eth0", "sw1", "fa0/2", "ethernet"),
+        armarEnlace("l-admin2", "pc-admin2", "eth0", "sw2", "fa0/1", "ethernet"),
+        armarEnlace("l-ventas2", "pc-ventas2", "eth0", "sw2", "fa0/2", "ethernet"),
+        armarEnlace("l-soporte", "pc-soporte", "eth0", "sw2", "fa0/3", "ethernet")
+      ],
+      vlanes: [
+        { id: 10, nombre: "Administración" },
+        { id: 20, nombre: "Ventas" },
+        { id: 99, nombre: "Gestión" }
+      ],
+      escenario: null
+    };
+  }
+
+  // La oficina con VLAN con dos fallas y tres objetivos: plantilla para el laboratorio «VLAN mal configuradas».
+  function topologiaOficinaVlanRota() {
+    var base = topologiaOficinaVlan();
+    base.nombre = "Oficina con VLAN rota (plantilla docente)";
+    base.escenario = {
+      modo: "docente",
+      fallas: [
+        // PC-Ventas-2 quedó en la VLAN de Administración: su puerta de enlace es de otra VLAN.
+        { tipo: "vlan-cambiada", dispositivo: "sw2", interfaz: "fa0/2", vlan: 10 },
+        // El troncal de SW-Planta baja ya no deja pasar la VLAN 10: Administración se parte en dos pisos.
+        { tipo: "vlan-no-permitida", dispositivo: "sw1", interfaz: "fa0/8", vlan: 10 }
+      ],
+      objetivos: [
+        { tipo: "ping", origen: "pc-admin1", destino: "192.168.10.12", esperado: "exito" },
+        { tipo: "ping", origen: "pc-ventas2", destino: "8.8.8.8", esperado: "exito" },
+        // Control: lo que no se tocó tiene que seguir andando (entre VLAN, por el router).
+        { tipo: "ping", origen: "pc-admin1", destino: "192.168.20.100", esperado: "exito" }
+      ]
+    };
+    return base;
+  }
+
   /* ---------------- Topologías físicas y de alcance ----------------
    * Ejemplos para la unidad 7: estrella, bus (medio compartido con un hub),
    * malla entre routers, y dos LAN unidas por una WAN. */
@@ -3234,6 +3542,18 @@ var Escenarios = (function () {
       topologia: topologiaMikrotik()
     },
     {
+      id: "oficina-vlan",
+      nombre: "Oficina con VLAN",
+      descripcion: "Dos switches unidos por un troncal con las VLAN 10 (Administración), 20 (Ventas) y 99 (Gestión, la nativa), y un router con una subinterfaz por VLAN, NAT y DHCP en la 20.",
+      topologia: topologiaOficinaVlan()
+    },
+    {
+      id: "vlan-roto",
+      nombre: "VLAN mal configuradas (docente)",
+      descripcion: "La oficina con VLAN con dos fallas y tres objetivos: un puerto en otra VLAN y una VLAN que el troncal no deja pasar. Plantilla para armar laboratorios de VLAN.",
+      topologia: topologiaOficinaVlanRota()
+    },
+    {
       id: "oficina-dns",
       nombre: "Oficina con DNS propio",
       descripcion: "Un servidor DNS con la zona oficina.local, que también resuelve los nombres de internet consultando la jerarquía.",
@@ -3348,6 +3668,23 @@ var Escenarios = (function () {
       "2. En cada caso decidí si el router sólo conmuta, si enruta o si además traduce la dirección, y comprobalo en las tramas.",
       "3. Desmarcá el NAT de ether1, repetí el ping a 8.8.8.8 y explicá el diagnóstico.",
       "Cómo comprobarlo: con el NAT otra vez, el ping a 8.8.8.8 llega."
+    ],
+    "oficina-vlan": [
+      "Situación: una oficina de dos pisos con dos switches unidos por un troncal. Administración usa la VLAN 10 (192.168.10.0/24), Ventas la VLAN 20 (192.168.20.0/24) y Gestión la VLAN 99 (192.168.99.0/24), la VLAN nativa del troncal. R-Oficina las enruta con una subinterfaz por VLAN en un solo cable y sale a internet con NAT.",
+      "Qué hacer:",
+      "1. Hacé un ping de PC-Admin-1 a 192.168.10.12 (PC-Admin-2, en el otro piso). Mirá en las tramas qué cables llevan la etiqueta 802.1Q y dónde la agrega y la quita cada switch.",
+      "2. Hacé un ping de PC-Admin-1 a PC-Ventas-1 (192.168.20.100): ahora el paquete pasa por R-Oficina. Seguí el recorrido y fijate por qué cable va y viene, y con qué etiqueta.",
+      "3. Pasá el puerto fa0/1 de SW-Piso 1 (PC-Admin-2) a la VLAN 20 y repetí el primer ping. Antes de leer el diagnóstico, explicá por qué no llega si las direcciones son de la misma red.",
+      "4. Volvé el puerto a la VLAN 10 y sacá la VLAN 20 de las VLAN permitidas del troncal de SW-Piso 1. ¿Qué equipos de Ventas dejan de verse entre sí, y cuáles no?",
+      "Cómo comprobarlo: al reponer las VLAN (Deshacer), PC-Admin-1 llega a PC-Admin-2, a PC-Ventas-1 y a 8.8.8.8."
+    ],
+    "vlan-roto": [
+      "Situación: en la oficina con VLAN, PC-Admin-1 tiene que llegar a PC-Admin-2 (el otro piso) y PC-Ventas-2 tiene que salir a internet.",
+      "Qué hacer:",
+      "1. Apretá Verificar. Si se cumple todo, tenés abierta la red sana: pasá a modo Docente, usá Exportar para el alumno e importá ese archivo, que trae las fallas.",
+      "2. Seguí el diagnóstico de cada ping que falle: dice si un equipo está en otra VLAN que su puerta de enlace, si un troncal no deja pasar una VLAN o si las VLAN nativas de un cable no coinciden. Puede haber más de una falla.",
+      "3. Corregí una falla por vez en la pestaña Interfaces del switch y volvé a verificar.",
+      "Cómo comprobarlo: Verificar muestra todos los objetivos cumplidos."
     ],
     "oficina-dns": [
       "Situación: la oficina tiene su servidor DNS (SRV-DNS) con la zona oficina.local, que además resuelve los nombres de internet.",
@@ -3977,6 +4314,228 @@ var Escenarios = (function () {
       var inf = verificarDiseno(topo);
       comparar("diseño libre con bloque ajeno", dice(sectorDe(inf, "R1 wlan0"), "se sale del bloque"), true);
       comparar("diseño libre con hosts pedidos", dice(sectorDe(inf, "R1 g0/0 · SW-Admin"), "el sector necesita 40"), true);
+    })();
+
+    // VLAN: formato, validación y subinterfaces (SRE-1740).
+    (function () {
+      // dos-subredes con un troncal: pc1 en la VLAN 10, pc2 en la 20 y r1 con una subinterfaz de cada una.
+      function vlanMini(cambio) {
+        var t = clonar(ejemploPorId("dos-subredes").topologia);
+        var pc1 = buscarDispositivo(t, "pc1"), pc2 = buscarDispositivo(t, "pc2"), sw1 = buscarDispositivo(t, "sw1"), r1 = buscarDispositivo(t, "r1");
+        pc1.interfaces[0].ip = "192.168.10.11"; pc1.interfaces[0].prefijo = 24; pc1.gateway = "192.168.10.1";
+        pc2.interfaces[0].ip = "192.168.20.12"; pc2.interfaces[0].prefijo = 24; pc2.gateway = "192.168.20.1";
+        sw1.interfaces[0].vlan = { modo: "acceso", id: 10 };
+        sw1.interfaces[1].vlan = { modo: "acceso", id: 20 };
+        sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [10, 20], nativa: 1 };
+        r1.interfaces[0].ip = null;
+        r1.interfaces[0].subinterfaces = [{ vlan: 10, ip: "192.168.10.1", prefijo: 24 }, { vlan: 20, ip: "192.168.20.1", prefijo: 24 }];
+        t.vlanes = [{ id: 10, nombre: "Administración" }, { id: 20, nombre: "Ventas" }];
+        if (cambio) { cambio(t, pc1, sw1, r1); }
+        return t;
+      }
+      function errores(cambio) { return validarTopologia(vlanMini(cambio)).errores.map(function (e) { return e.campo; }); }
+      var sana = vlanMini();
+      comparar("vlan: una red con VLAN, troncal y subinterfaces valida", validarTopologia(sana).ok, true);
+      comparar("vlan: el formato no sube de versión y viaja al exportar e importar",
+        [VERSION_FORMATO, sana.version, JSON.stringify(importar(exportar(sana)).topologia.vlanes) === JSON.stringify(sana.vlanes),
+          JSON.stringify(buscarDispositivo(importar(exportar(sana)).topologia, "r1").interfaces[0].subinterfaces) === JSON.stringify(buscarDispositivo(sana, "r1").interfaces[0].subinterfaces),
+          JSON.stringify(buscarDispositivo(importar(exportar(sana)).topologia, "sw1").interfaces[2].vlan) === JSON.stringify(buscarDispositivo(sana, "sw1").interfaces[2].vlan)],
+        [1, 1, true, true, true]);
+      comparar("vlan: las subinterfaces son interfaces con IP, y el router sin IP en el puerto sigue presentándose",
+        [subinterfacesVirtuales(buscarDispositivo(sana, "r1")).map(function (f) { return f.id; }),
+          primeraIpDe(buscarDispositivo(vlanMini(function (t, pc1, sw1, r1) { r1.interfaces[1].ip = null; }), "r1")).interfaz.id],
+        [["g0/0.10", "g0/0.20"], "g0/0.10"]);
+      comparar("vlan: las IP de las subinterfaces se sugieren como destino",
+        sugerenciasDestino(sana).filter(function (x) { return /g0\/0\./.test(x.texto); }).map(function (x) { return x.valor; }), ["192.168.10.1", "192.168.20.1"]);
+      comparar("vlan: y se simula entre las dos VLAN por el router",
+        [Motor.ping(Motor.crearEstado(sana), "pc1", "192.168.20.12").exito, Motor.ping(Motor.crearEstado(sana), "pc2", "192.168.10.11").exito], [true, true]);
+
+      comparar("vlan: un id de acceso fuera de rango es un error",
+        [errores(function (t, pc1, sw1) { sw1.interfaces[0].vlan.id = 0; }), errores(function (t, pc1, sw1) { sw1.interfaces[0].vlan.id = 4095; })],
+        [["dispositivos.sw1.interfaces.fa0/1.vlan.id"], ["dispositivos.sw1.interfaces.fa0/1.vlan.id"]]);
+      comparar("vlan: un troncal con la lista vacía, con una VLAN inválida o con una nativa inválida es un error",
+        [errores(function (t, pc1, sw1) { sw1.interfaces[2].vlan.permitidas = []; }), errores(function (t, pc1, sw1) { sw1.interfaces[2].vlan.permitidas = [10, 5000]; }),
+          errores(function (t, pc1, sw1) { sw1.interfaces[2].vlan.nativa = 4095; })],
+        [["dispositivos.sw1.interfaces.fa0/3.vlan.permitidas"], ["dispositivos.sw1.interfaces.fa0/3.vlan.permitidas"], ["dispositivos.sw1.interfaces.fa0/3.vlan.nativa"]]);
+      comparar("vlan: un modo que no existe y una VLAN que no es un objeto son errores",
+        [errores(function (t, pc1, sw1) { sw1.interfaces[0].vlan.modo = "hibrido"; }), errores(function (t, pc1, sw1) { sw1.interfaces[0].vlan = 10; })],
+        [["dispositivos.sw1.interfaces.fa0/1.vlan.modo"], ["dispositivos.sw1.interfaces.fa0/1.vlan"]]);
+      comparar("vlan: sólo los puertos de un switch tienen VLAN, no los de una PC ni los de un hub",
+        [errores(function (t, pc1) { pc1.interfaces[0].vlan = { modo: "acceso", id: 10 }; }),
+          errores(function (t, pc1, sw1) { cambiarModelo(t, "sw1", "hub"); })],
+        [["dispositivos.pc1.interfaces.eth0.vlan"], ["dispositivos.sw1.interfaces.fa0/1.vlan", "dispositivos.sw1.interfaces.fa0/2.vlan", "dispositivos.sw1.interfaces.fa0/3.vlan"]]);
+      var msgPc = validarTopologia(vlanMini(function (t, pc1) { pc1.interfaces[0].vlan = { modo: "acceso", id: 10 }; })).errores[0].mensaje;
+      comparar("vlan: el mensaje nombra el equipo y el puerto", [/eth0/.test(msgPc), /pc1/.test(msgPc)], [true, true]);
+
+      comparar("subinterfaces: dos de la misma VLAN en un puerto, una VLAN inválida y un puerto que ya se llama así son errores",
+        [errores(function (t, pc1, sw1, r1) { r1.interfaces[0].subinterfaces.push({ vlan: 10, ip: "192.168.11.1", prefijo: 24 }); }),
+          errores(function (t, pc1, sw1, r1) { r1.interfaces[0].subinterfaces[0].vlan = 0; }),
+          errores(function (t, pc1, sw1, r1) { r1.interfaces[1].id = "g0/0.10"; t.enlaces.forEach(function (e) { [e.a, e.b].forEach(function (x) { if (x.dispositivo === "r1" && x.interfaz === "g0/1") { x.interfaz = "g0/0.10"; } }); }); })],
+        [["dispositivos.r1.interfaces.g0/0.subinterfaces[2].vlan"], ["dispositivos.r1.interfaces.g0/0.subinterfaces[0].vlan"], ["dispositivos.r1.interfaces.g0/0.subinterfaces[0].vlan"]]);
+      comparar("subinterfaces: IP, prefijo y NAT inválidos son errores",
+        errores(function (t, pc1, sw1, r1) { var s = r1.interfaces[0].subinterfaces[0]; s.ip = "300.1.1.1"; s.prefijo = 40; s.nat = "si"; }),
+        ["dispositivos.r1.interfaces.g0/0.subinterfaces[0].ip", "dispositivos.r1.interfaces.g0/0.subinterfaces[0].prefijo", "dispositivos.r1.interfaces.g0/0.subinterfaces[0].nat"]);
+      comparar("subinterfaces: una lista mal formada, una subinterfaz que no es un objeto y las de una PC son errores",
+        [errores(function (t, pc1, sw1, r1) { r1.interfaces[0].subinterfaces = "10"; }), errores(function (t, pc1, sw1, r1) { r1.interfaces[0].subinterfaces.push(7); }),
+          errores(function (t, pc1) { pc1.interfaces[0].subinterfaces = [{ vlan: 10, prefijo: 24 }]; })],
+        [["dispositivos.r1.interfaces.g0/0.subinterfaces"], ["dispositivos.r1.interfaces.g0/0.subinterfaces[2]"], ["dispositivos.pc1.interfaces.eth0.subinterfaces"]]);
+      comparar("subinterfaces: no se pueden en un puerto inalámbrico ni en un puerto del bridge",
+        [errores(function (t, pc1, sw1, r1) { buscarInterfaz(r1, "wlan0").subinterfaces = [{ vlan: 10, prefijo: 24 }]; }),
+          validarTopologia((function () {
+            var m = clonar(ejemploPorId("mikrotik").topologia);
+            buscarInterfaz(buscarDispositivo(m, "r1"), "ether2").subinterfaces = [{ vlan: 30, prefijo: 24 }];
+            return m;
+          })()).errores.map(function (e) { return e.campo; })],
+        [["dispositivos.r1.interfaces.wlan0.subinterfaces"], ["dispositivos.r1.interfaces.ether2.subinterfaces"]]);
+      var sinLista = clonar(sana); sinLista.dispositivos[3].interfaces[0].subinterfaces = [];
+      comparar("subinterfaces: una lista vacía es válida", validarTopologia(sinLista).ok, true);
+
+      comparar("vlanes: la lista mal formada, el número inválido, el repetido y el nombre vacío o largo son errores",
+        [errores(function (t) { t.vlanes = "10"; }), errores(function (t) { t.vlanes[0].id = 0; }), errores(function (t) { t.vlanes[1].id = 10; }),
+          errores(function (t) { t.vlanes[0].nombre = " "; }), errores(function (t) { t.vlanes[0].nombre = new Array(40).join("x"); }), errores(function (t) { t.vlanes.push(null); })],
+        [["vlanes"], ["vlanes[0].id"], ["vlanes[1].id"], ["vlanes[0].nombre"], ["vlanes[0].nombre"], ["vlanes[2]"]]);
+
+      // La entrada de una regla de filtrado puede ser una subinterfaz.
+      var conRegla = vlanMini(function (t, pc1, sw1, r1) { r1.reglas = [{ accion: "bloquear", origen: "192.168.20.0/24", destino: "192.168.10.0/24", entrada: "g0/0.20" }]; });
+      comparar("subinterfaces: la entrada de una regla puede ser una subinterfaz, y una que no existe no",
+        [validarTopologia(conRegla).ok, validarTopologia(vlanMini(function (t, pc1, sw1, r1) {
+          r1.reglas = [{ accion: "bloquear", origen: "0.0.0.0/0", destino: "0.0.0.0/0", entrada: "g0/0.30" }];
+        })).errores.map(function (e) { return e.campo; })], [true, ["dispositivos.r1.reglas[0].entrada"]]);
+      var reglaOtra = vlanMini(function (t, pc1, sw1, r1) { r1.reglas = [{ accion: "bloquear", origen: "192.168.20.0/24", destino: "192.168.10.0/24", entrada: "g0/0.10" }]; });
+      var bloqueado = Motor.ping(Motor.crearEstado(conRegla), "pc2", "192.168.10.11");
+      comparar("subinterfaces: el filtro por subinterfaz funciona en el motor (lo que entra por g0/0.20 se bloquea; una regla de otra entrada no)",
+        [bloqueado.exito, bloqueado.diagnostico.codigo, Motor.ping(Motor.crearEstado(reglaOtra), "pc2", "192.168.10.11").exito], [false, "D27", true]);
+      comparar("subinterfaces: una subinterfaz aparece entre las opciones de «entra por» de una regla",
+        opcionesCampo(conRegla, { dispositivo: "r1", regla: conRegla.dispositivos[3].reglas[0] }, { clave: "regla.entrada", clase: "interfaz" })
+          .map(function (o) { return o.parche["regla.entrada"]; }).filter(function (v) { return /\./.test(v); }), ["g0/0.10", "g0/0.20"]);
+
+      // Fallas de VLAN: puerto en otra VLAN, VLAN fuera del troncal y VLAN nativa distinta.
+      function conFalla(falla, cambio) {
+        var t = vlanMini(cambio);
+        t.escenario = { fallas: [falla] };
+        return t;
+      }
+      function ping(t, desde, ip) { var r = Motor.ping(Motor.crearEstado(aplicarFallas(t)), desde, ip); return [r.exito, r.diagnostico && r.diagnostico.codigo]; }
+      function problemas(falla, cambio) { return revisarEscenario(conFalla(falla, cambio)).fallas[0]; }
+      var tipos = TIPOS_FALLA.map(function (t) { return t.tipo; });
+      comparar("fallas de VLAN: el catálogo suma los tres tipos, cada uno con su equipo, su puerto y su VLAN",
+        [tipos.slice(-3), tipoDe(TIPOS_FALLA, "vlan-cambiada").campos.map(function (c) { return c.clave; }),
+          tipoDe(TIPOS_FALLA, "vlan-nativa-distinta").campos.map(function (c) { return c.clave; })],
+        [["vlan-cambiada", "vlan-no-permitida", "vlan-nativa-distinta"], ["dispositivo", "interfaz", "vlan"], ["dispositivo", "interfaz", "nativa"]]);
+
+      var cambiada = aplicarFallas(conFalla({ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 20 }));
+      comparar("vlan-cambiada: el puerto de pc1 queda en la VLAN 20 y pc1 no llega a la otra red, con D41 (su puerta de enlace es de la 10)",
+        [buscarInterfaz(buscarDispositivo(cambiada, "sw1"), "fa0/1").vlan, ping(conFalla({ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 20 }), "pc1", "8.8.8.8")],
+        [{ modo: "acceso", id: 20 }, [false, "D41"]]);
+      comparar("vlan-cambiada: y con pc2, que ya está en esa VLAN pero en otra red, D15 (mismo switch, subredes distintas)",
+        ping(conFalla({ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 20 }), "pc1", "192.168.20.12"), [false, "D15"]);
+      comparar("vlan-cambiada: sin la falla, pc1 llega",
+        Motor.ping(Motor.crearEstado(vlanMini()), "pc1", "192.168.20.12").exito, true);
+
+      var sinDiez = { tipo: "vlan-no-permitida", dispositivo: "sw1", interfaz: "fa0/3", vlan: 10 };
+      comparar("vlan-no-permitida: el troncal deja de permitir la 10 y pc1 no llega, con D39",
+        [buscarInterfaz(buscarDispositivo(aplicarFallas(conFalla(sinDiez)), "sw1"), "fa0/3").vlan.permitidas, ping(conFalla(sinDiez), "pc1", "192.168.20.12")],
+        [[20], [false, "D39"]]);
+      var todas = aplicarFallas(conFalla(sinDiez, function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", nativa: 1 }; }));
+      comparar("vlan-no-permitida: un troncal que permitía todas queda con las VLAN que se usan, sin ésa",
+        buscarInterfaz(buscarDispositivo(todas, "sw1"), "fa0/3").vlan.permitidas, [1, 20]);
+
+      var otraNativa = aplicarFallas(conFalla({ tipo: "vlan-nativa-distinta", dispositivo: "sw1", interfaz: "fa0/3", nativa: 99 }));
+      comparar("vlan-nativa-distinta: el troncal queda con la nativa 99",
+        buscarInterfaz(buscarDispositivo(otraNativa, "sw1"), "fa0/3").vlan.nativa, 99);
+
+      comparar("fallas de VLAN: las fallas bien armadas no tienen problemas",
+        [problemas(sinDiez), problemas({ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 20 }),
+          problemas({ tipo: "vlan-nativa-distinta", dispositivo: "sw1", interfaz: "fa0/3", nativa: 99 })], [[], [], []]);
+      comparar("fallas de VLAN: un puerto que no es del modo que pide la falla, o que ya está así, no cambia nada",
+        [problemas({ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/3", vlan: 20 }),
+          problemas({ tipo: "vlan-no-permitida", dispositivo: "sw1", interfaz: "fa0/1", vlan: 10 }),
+          problemas({ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 10 }),
+          problemas({ tipo: "vlan-no-permitida", dispositivo: "sw1", interfaz: "fa0/3", vlan: 30 }),
+          problemas({ tipo: "vlan-nativa-distinta", dispositivo: "sw1", interfaz: "fa0/3", nativa: 1 })],
+        [["El puerto fa0/3 de SW1 no es de acceso, es troncal: la falla no cambiaría nada."],
+          ["El puerto fa0/1 de SW1 no es troncal, es de acceso: la falla no cambiaría nada."],
+          ["La falla no cambiaría nada en la red."], ["La falla no cambiaría nada en la red."], ["La falla no cambiaría nada en la red."]]);
+      comparar("fallas de VLAN: una VLAN inválida, un equipo que no es switch con VLAN y un troncal que se queda sin VLAN se avisan",
+        [problemas({ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 5000 }),
+          problemas({ tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 20 }, function (t) { cambiarModelo(t, "sw1", "hub"); }),
+          problemas({ tipo: "vlan-no-permitida", dispositivo: "sw1", interfaz: "fa0/3", vlan: 10 }, function (t, pc1, sw1) { sw1.interfaces[2].vlan.permitidas = [10]; }).map(function (m) { return /no permite ninguna VLAN/.test(m); })],
+        [["La VLAN va de 1 a 4094."], ["SW1 no es un switch con VLAN (no un hub ni una OLT)."], [true]]);
+
+      comparar("fallas de VLAN: las opciones de puerto son los de acceso con cable (vlan-cambiada) y los troncales (las otras)",
+        [opcionesCampo(vlanMini(), { dispositivo: "sw1" }, { clave: "interfaz", clase: "interfaz", filtro: "acceso" }).map(function (o) { return o.parche.interfaz; }),
+          opcionesCampo(vlanMini(), { dispositivo: "sw1" }, { clave: "interfaz", clase: "interfaz", filtro: "troncal" }).map(function (o) { return o.parche.interfaz; }),
+          opcionesCampo(vlanMini(), { dispositivo: "sw1" }, { clave: "interfaz", clase: "interfaz", filtro: "acceso" }).map(function (o) { return o.texto; })[0]],
+        [["fa0/1", "fa0/2"], ["fa0/3"], "fa0/1 (VLAN 10)"]);
+      var nueva = nuevaFalla(vlanMini(), "vlan-cambiada");
+      comparar("fallas de VLAN: una falla nueva se completa con el primer switch y su primer puerto de acceso, y se lee en la lista",
+        [nueva.dispositivo, nueva.interfaz, textoFalla(vlanMini(), { tipo: "vlan-cambiada", dispositivo: "sw1", interfaz: "fa0/1", vlan: 20 }),
+          textoFalla(vlanMini(), sinDiez), textoFalla(vlanMini(), { tipo: "vlan-nativa-distinta", dispositivo: "sw1", interfaz: "fa0/3", nativa: 99 })],
+        ["sw1", "fa0/1", "Puerto en otra VLAN · SW1 fa0/1 pasa a la VLAN 20", "VLAN fuera del troncal · SW1 fa0/3 deja de permitir la VLAN 10",
+          "VLAN nativa distinta · SW1 fa0/3 con la VLAN nativa 99"]);
+
+      // El ejemplo «Oficina con VLAN»: hace lo que dice su enunciado.
+      function oficina(cambio) {
+        var t = clonar(ejemploPorId("oficina-vlan").topologia);
+        if (cambio) { cambio(t, buscarDispositivo(t, "sw1"), buscarDispositivo(t, "sw2"), buscarDispositivo(t, "r1")); }
+        return t;
+      }
+      function pingOficina(t, desde, ip) { var r = Motor.ping(Motor.crearEstado(t), desde, ip); return r.exito ? "ok" : r.diagnostico.codigo; }
+      var ofi = oficina();
+      comparar("ejemplo oficina-vlan: valida, se exporta e importa y no cambia de versión de formato",
+        [validarTopologia(ofi).ok, importar(exportar(ofi)).ok, ofi.version, ofi.vlanes.map(function (v) { return v.id + " " + v.nombre; })],
+        [true, true, 1, ["10 Administración", "20 Ventas", "99 Gestión"]]);
+      comparar("ejemplo oficina-vlan: el enunciado trae situación, qué hacer y cómo comprobarlo, y nombra las tres VLAN",
+        [/^Situación:/.test(ofi.enunciado), /Qué hacer:/.test(ofi.enunciado), /Cómo comprobarlo:/.test(ofi.enunciado),
+          /VLAN 10/.test(ofi.enunciado) && /VLAN 20/.test(ofi.enunciado) && /VLAN 99/.test(ofi.enunciado)], [true, true, true, true]);
+      comparar("ejemplo oficina-vlan: los pings del enunciado y los demás llegan, y los que cruzan el router bajan el TTL",
+        [pingOficina(ofi, "pc-admin1", "192.168.10.12"), pingOficina(ofi, "pc-admin1", "192.168.20.100"), pingOficina(ofi, "pc-admin1", "8.8.8.8"),
+          pingOficina(ofi, "pc-ventas2", "192.168.20.100"), pingOficina(ofi, "pc-soporte", "192.168.99.1"), pingOficina(ofi, "pc-soporte", "8.8.8.8"),
+          Motor.ping(Motor.crearEstado(ofi), "pc-admin1", "192.168.20.100").respuestas[0].ttl],
+        ["ok", "ok", "ok", "ok", "ok", "ok", 63]);
+      var estOfi = Motor.crearEstado(ofi);
+      var dhcpVentas = Motor.dhcpSolicitar(estOfi, "pc-ventas1", "eth0"), dhcpAdmin = Motor.dhcpSolicitar(estOfi, "pc-admin1", "eth0");
+      comparar("ejemplo oficina-vlan: el DHCP entrega en la VLAN 20 y no en la 10 (D16)",
+        [dhcpVentas.exito, dhcpVentas.ip, dhcpAdmin.exito, dhcpAdmin.diagnostico.codigo], [true, "192.168.20.100", false, "D16"]);
+      comparar("ejemplo oficina-vlan: cuatro dominios de broadcast, la salida a internet y las VLAN 10, 20 y 99, con los troncales en las tres",
+        [Motor.dominios(estOfi).broadcast.map(function (d) { return d.vlan + ":" + d.enlaces.length; }),
+          Motor.dominios(estOfi).broadcast.filter(function (d) { return d.enlaces.indexOf("l-troncal") >= 0; }).map(function (d) { return d.vlan; })],
+        [["1:1", "99:3", "10:4", "20:4"], [99, 10, 20]]);
+      comparar("ejemplo oficina-vlan, paso 3: PC-Admin-2 en la VLAN 20 no se ve con PC-Admin-1 aunque sean de la misma red (D38)",
+        pingOficina(oficina(function (t, sw1, sw2) { sw2.interfaces[0].vlan = { modo: "acceso", id: 20 }; }), "pc-admin1", "192.168.10.12"), "D38");
+      var sinVeinte = oficina(function (t, sw1, sw2) { sw2.interfaces[7].vlan.permitidas = [10, 99]; });
+      comparar("ejemplo oficina-vlan, paso 4: sin la 20 en el troncal de SW-Piso 1, PC-Ventas-2 queda aislada (D39) y los demás siguen",
+        [pingOficina(sinVeinte, "pc-ventas2", "192.168.20.100"), pingOficina(sinVeinte, "pc-ventas2", "8.8.8.8"),
+          pingOficina(sinVeinte, "pc-ventas1", "8.8.8.8"), pingOficina(sinVeinte, "pc-admin1", "192.168.10.12")], ["D39", "D39", "ok", "ok"]);
+      // El laboratorio «VLAN mal configuradas».
+      var lab = clonar(ejemploPorId("vlan-roto").topologia);
+      var informeLab = compararLaboratorio(lab);
+      var alumnoLab = JSON.parse(exportarParaAlumno(lab));
+      var estAlumno = Motor.crearEstado(alumnoLab);
+      comparar("laboratorio vlan-roto: valida, la revisión no tiene problemas y la comparación no advierte nada",
+        [validarTopologia(lab).ok, JSON.stringify(revisarEscenario(lab)), informeLab.advertencias],
+        [true, JSON.stringify({ fallas: [[], []], objetivos: [[], [], []], sectores: [], bloque: null }), []]);
+      comparar("laboratorio vlan-roto: la red sana cumple los tres objetivos y la del alumno rompe dos, cada falla rompe uno",
+        [informeLab.objetivos.map(function (o) { return o.sana.cumple; }), informeLab.objetivos.map(function (o) { return o.alumno.cumple; }), informeLab.porFalla],
+        [[true, true, true], [false, false, true], [[1], [0]]]);
+      function conUnaFalla(k) { var t = clonar(lab); t.escenario.fallas = [lab.escenario.fallas[k]]; return aplicarFallas(t); }
+      comparar("laboratorio vlan-roto: cada falla, sola, da su síntoma: PC-Ventas-2 en otra VLAN que su puerta de enlace (D41) y la 10 que no pasa por el troncal (D39)",
+        [pingOficina(conUnaFalla(0), "pc-ventas2", "8.8.8.8"), pingOficina(conUnaFalla(0), "pc-admin1", "192.168.10.12"),
+          pingOficina(conUnaFalla(1), "pc-admin1", "192.168.10.12"), pingOficina(conUnaFalla(1), "pc-ventas2", "8.8.8.8")],
+        ["D41", "ok", "D39", "ok"]);
+      comparar("laboratorio vlan-roto: el archivo del alumno trae las fallas aplicadas, sin la clave fallas, y se abre",
+        [/"fallas"/.test(exportarParaAlumno(lab)), importar(exportarParaAlumno(lab)).ok,
+          buscarInterfaz(buscarDispositivo(alumnoLab, "sw2"), "fa0/2").vlan.id, buscarInterfaz(buscarDispositivo(alumnoLab, "sw1"), "fa0/8").vlan.permitidas],
+        [false, true, 10, [20, 99]]);
+      comparar("laboratorio vlan-roto: la red del alumno falla los objetivos y la sana, con las mismas pruebas, los cumple",
+        [verificarObjetivos(estAlumno, lab.escenario.objetivos).map(function (r) { return r.cumple; }),
+          verificarObjetivos(Motor.crearEstado(lab), lab.escenario.objetivos).map(function (r) { return r.cumple; })],
+        [[false, false, true], [true, true, true]]);
+      comparar("laboratorio vlan-roto: se abre sano y su enunciado dice dónde están las fallas",
+        [/Exportar para el alumno/.test(lab.enunciado), (lab.escenario.fallas || []).length], [true, 2]);
+      comparar("ejemplo oficina-vlan: la nativa distinta aísla a PC-Soporte (D40) y no toca a las VLAN 10 y 20",
+        [pingOficina(oficina(function (t, sw1, sw2) { sw2.interfaces[7].vlan.nativa = 1; }), "pc-soporte", "192.168.99.1"),
+          pingOficina(oficina(function (t, sw1, sw2) { sw2.interfaces[7].vlan.nativa = 1; }), "pc-admin1", "192.168.10.12")], ["D40", "ok"]);
     })();
 
     // Bridge entre puertos del router.
@@ -4816,7 +5375,8 @@ var Escenarios = (function () {
       TIPOS: TIPOS_VALIDOS, MEDIOS: MEDIOS_VALIDOS, INTERFACES: INTERFACES_ESPERADAS,
       MODELOS_ROUTER: MODELOS_ROUTER, MODELOS_SWITCH: MODELOS_SWITCH, MODELOS_SPLITTER: MODELOS_SPLITTER,
       PUERTOS_ROUTER_MIN: PUERTOS_ROUTER_MIN, PUERTOS_ROUTER_MAX: PUERTOS_ROUTER_MAX,
-      TIPOS_REGISTRO: TIPOS_REGISTRO, TIPOS_FALLA: TIPOS_FALLA, TIPOS_OBJETIVO: TIPOS_OBJETIVO, CLAVES_PARCHE: CLAVES_PARCHE
+      TIPOS_REGISTRO: TIPOS_REGISTRO, TIPOS_FALLA: TIPOS_FALLA, TIPOS_OBJETIVO: TIPOS_OBJETIVO, CLAVES_PARCHE: CLAVES_PARCHE,
+      LARGO_NOMBRE_VLAN: LARGO_NOMBRE_VLAN
     },
     copiarEquipos: copiarEquipos,
     pegarEquipos: pegarEquipos,

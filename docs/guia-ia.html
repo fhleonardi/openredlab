@@ -79,6 +79,15 @@ footer{color:var(--tenue)}
 </ul>
 <h3 id="el-bridge-de-un-router">El bridge de un router</h3>
 <p>No es el modo de radio <code>bridge</code>: es unir varios puertos de un router para que conmuten entre sí, como en MikroTik. El router lleva <code>"bridge": { "ip": "192.168.88.1", "prefijo": 24 }</code> y cada puerto miembro <code>"enBridge": true</code>. Los puertos miembro van <strong>sin IP</strong> y sin <code>nat</code>: la IP del bridge es la puerta de enlace de esa red.</p>
+<h3 id="vlan">VLAN</h3>
+<ul>
+<li>Un puerto de <strong>switch</strong> (no el de un hub ni una OLT) puede llevar <code>"vlan"</code>. De <strong>acceso</strong>, en una sola VLAN y sin etiqueta: <code>{ "modo": "acceso", "id": 10 }</code>. <strong>Troncal</strong>, con varias VLAN etiquetadas (802.1Q): <code>{ "modo": "troncal", "permitidas": [10, 20, 99], "nativa": 99 }</code>. Sin <code>vlan</code>, el puerto es de acceso en la VLAN 1; sin <code>permitidas</code>, el troncal lleva todas; sin <code>nativa</code>, la nativa es la 1. Las VLAN van de 1 a 4094.</li>
+<li>Dos equipos en <strong>VLAN distintas no se ven, aunque sus direcciones sean de la misma red</strong>: cada VLAN es su propia red, y para pasar de una a otra hace falta un <strong>router</strong>.</li>
+<li>El router enruta entre VLAN con una <strong>subinterfaz</strong> por VLAN en el puerto que va al troncal: <code>"subinterfaces": [{ "vlan": 10, "ip": "192.168.10.1", "prefijo": 24 }]</code> dentro de ese puerto. Su IP es la puerta de enlace de la VLAN. La IP del puerto físico, si la tiene, es la de la VLAN nativa. No van en un puerto del bridge ni en uno inalámbrico.</li>
+<li>Las dos puntas de un troncal tienen la <strong>misma VLAN nativa</strong>, y la nativa tiene que estar entre las permitidas. Un troncal conectado a una PC, un servidor o un punto de acceso sólo entrega la nativa.</li>
+<li><code>"vlanes": [{ "id": 10, "nombre": "Administración" }]</code> (a nivel de la red, no de un equipo) pone nombre a las VLAN. Es opcional.</li>
+<li>El ejemplo «Oficina con VLAN» del simulador (<strong>Ejemplos…</strong>) arma todo junto.</li>
+</ul>
 <h3 id="fibra-hasta-el-hogar-gpon">Fibra hasta el hogar (GPON)</h3>
 <ul>
 <li><strong>OLT</strong> (el equipo del proveedor): <code>"tipo": "switch-l2"</code>, <code>"modelo": "olt"</code>. Su puerto <code>up1</code> va por cobre al router y <code>pon0</code> a la fibra.</li>
@@ -118,7 +127,7 @@ footer{color:var(--tenue)}
 <li><code>fallas</code>, <code>objetivos</code>, <code>requerimientos</code> y los <code>dispositivos</code> de cada sector son <strong>listas</strong>, y cada falla, objetivo y sector es un <strong>objeto</strong>. Pueden estar vacías. En cada sector escribí siempre <code>sector</code>, <code>hosts</code> y <code>dispositivos</code>: el simulador abre uno incompleto, pero el esquema pide los tres.</li>
 <li>Cada <strong>falla</strong> tiene un <code>tipo</code> y sus campos, que nombran equipos, puertos y cables por su <code>id</code>: por ejemplo <code>{ "tipo": "gateway-incorrecto", "dispositivo": "pc-admin", "gateway": "10.45.7.200" }</code>. La lista completa de tipos y campos está en la <a href="guia-docente.html#5-formato-de-los-archivos">guía para docentes</a> y en el esquema.</li>
 <li>Cada <strong>objetivo</strong> dice qué tiene que pasar: <code>{ "tipo": "ping", "origen": "pc-admin", "destino": "10.45.7.122", "esperado": "exito" }</code>. También hay <code>"conectar"</code> (con <code>protocolo</code> y <code>puerto</code>) y <code>"resolver"</code> (con <code>nombre</code>). Con <code>"esperado": "falla"</code> se puede exigir la causa con <code>codigo</code>, por ejemplo <code>"D27"</code>.</li>
-<li>Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS) y que cada una rompa al menos un objetivo.</li>
+<li>Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS, un puerto en otra VLAN o una VLAN que el troncal no deja pasar) y que cada una rompa al menos un objetivo.</li>
 </ul>
 <p>Un <strong>desafío VLSM</strong> lleva <code>"escenario": { "modo": "desafio", "bloqueBase": "10.45.7.0/24", "requerimientos": [{ "sector": "Administración", "hosts": 25, "dispositivos": ["pc-admin", "r1:g0/0"] }] }</code>. En <code>dispositivos</code>, un puerto de router se nombra <code>"id:puerto"</code>; incluí siempre el del router de cada sector.</p>
 <p>El <strong>enunciado</strong> es la consigna que lee el alumno al abrir la red. Va fuera de <code>escenario</code>, como un solo texto: <code>"enunciado": "Situación: …\nQué hacer:\n1. …\nCómo comprobarlo: …"</code>. Cada <code>\n</code> empieza un renglón y los que empiezan con «1. » se ven como lista. En un laboratorio describí los síntomas, nunca las fallas.</p>
