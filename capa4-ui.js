@@ -3834,7 +3834,7 @@ var UI = (function () {
       "\u26A1 " + (tipo === "enlace" ? "Cortado" : "Apagado") + " en vivo: la simulación lo trata como " +
       (tipo === "enlace" ? "caído" : "apagado") + ", aunque el diseño diga otra cosa. ");
     var b = boton("Restaurar");
-    b.addEventListener("click", function () { alternarFalla(tipo, id); renderPropiedades(); });
+    b.addEventListener("click", function () { alternarFalla(tipo, id); });
     caja.appendChild(b);
     return caja;
   }
@@ -3898,6 +3898,8 @@ var UI = (function () {
     }
     reconstruirEstado();
     renderLienzo();
+    // El panel abierto muestra el estado de la simulación: avisos, tablas y el cartel de la falla.
+    renderPropiedades();
     registrar("falla", texto);
     consolaAgregar(texto, esFalla);
     avisar(texto + (esFalla ? ". Repetí la prueba para ver el efecto." : ""));
@@ -3910,6 +3912,7 @@ var UI = (function () {
     S.fallasVivas = { enlaces: {}, equipos: {} };
     reconstruirEstado();
     renderLienzo();
+    renderPropiedades();
     var texto = "\u26A1 Se restauraron las fallas en vivo (" + cuantas + ") (" + new Date().toLocaleTimeString() + ")";
     registrar("falla", texto);
     consolaAgregar(texto, false);

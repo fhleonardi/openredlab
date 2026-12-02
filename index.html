@@ -9264,7 +9264,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.28.0";
+  var VERSION_APP = "1.28.1";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -18638,7 +18638,7 @@ var UI = (function () {
       "\u26A1 " + (tipo === "enlace" ? "Cortado" : "Apagado") + " en vivo: la simulación lo trata como " +
       (tipo === "enlace" ? "caído" : "apagado") + ", aunque el diseño diga otra cosa. ");
     var b = boton("Restaurar");
-    b.addEventListener("click", function () { alternarFalla(tipo, id); renderPropiedades(); });
+    b.addEventListener("click", function () { alternarFalla(tipo, id); });
     caja.appendChild(b);
     return caja;
   }
@@ -18702,6 +18702,8 @@ var UI = (function () {
     }
     reconstruirEstado();
     renderLienzo();
+    // El panel abierto muestra el estado de la simulación: avisos, tablas y el cartel de la falla.
+    renderPropiedades();
     registrar("falla", texto);
     consolaAgregar(texto, esFalla);
     avisar(texto + (esFalla ? ". Repetí la prueba para ver el efecto." : ""));
@@ -18714,6 +18716,7 @@ var UI = (function () {
     S.fallasVivas = { enlaces: {}, equipos: {} };
     reconstruirEstado();
     renderLienzo();
+    renderPropiedades();
     var texto = "\u26A1 Se restauraron las fallas en vivo (" + cuantas + ") (" + new Date().toLocaleTimeString() + ")";
     registrar("falla", texto);
     consolaAgregar(texto, false);
@@ -29495,10 +29498,14 @@ var Autotest = (function () {
       function rotulos() {
         return Array.prototype.filter.call(document.querySelectorAll(".enlace text"), function (t) { return /· bucle/.test(t.textContent); });
       }
+      // Lo que dice el panel tal como está, sin volver a elegir el equipo.
+      function panel() {
+        return Array.prototype.map.call(document.querySelectorAll(".simprop .advertencia"), function (a) { return a.textContent; }).join(" ");
+      }
       function avisos() {
         UI.seleccionar("sw1");
         document.querySelector("#sim-tab-prop-estado").click();
-        return Array.prototype.map.call(document.querySelectorAll(".simprop .advertencia"), function (a) { return a.textContent; }).join(" ");
+        return panel();
       }
       // La red como la ve la simulación: el diseño con las fallas en vivo aplicadas.
       function ping() {
@@ -29521,6 +29528,27 @@ var Autotest = (function () {
       if (rotulos().length !== 0 || /Bucle de capa 2/.test(avisos())) { prob.push("con un solo cable en servicio sigue avisando el bucle"); }
       UI.alternarFalla("enlace", "c1");
       if (rotulos().length !== 2) { prob.push("al restaurar el cable no vuelve el aviso"); }
+      // El panel abierto sigue a las fallas en vivo sin volver a elegir nada.
+      avisos();
+      UI.alternarFalla("enlace", "c1");
+      if (/Bucle de capa 2/.test(panel())) { prob.push("al cortar, el panel Estado abierto sigue avisando el bucle"); }
+      avisos();
+      UI.alternarFalla("enlace", "c1");
+      if (!/Bucle de capa 2/.test(panel())) { prob.push("al restaurar, el panel Estado abierto no vuelve a avisar"); }
+      UI.alternarFalla("enlace", "c1");
+      var todo = Array.prototype.filter.call(document.querySelectorAll("button"), function (b) { return b.textContent === "Restaurar todo"; })[0];
+      if (!todo) { prob.push("no está el botón «Restaurar todo»"); }
+      else {
+        avisos();
+        todo.click();
+        if (!/Bucle de capa 2/.test(panel())) { prob.push("con «Restaurar todo», el panel Estado abierto no vuelve a avisar"); }
+      }
+      UI.seleccionarEnlace("c1");
+      UI.alternarFalla("enlace", "c1");
+      if (!/Cortado en vivo/.test(panel())) { prob.push("al cortar el cable elegido, sus propiedades no lo dicen"); }
+      UI.seleccionarEnlace("c1");
+      UI.alternarFalla("enlace", "c1");
+      if (/Cortado en vivo/.test(panel())) { prob.push("al restaurar el cable elegido, sus propiedades siguen diciendo que está cortado"); }
       UI.setModo("docente");
       if (/tormenta de broadcast/.test(avisos())) { prob.push("en modo Docente los avisos de configuración tienen que ocultarse"); }
       if (rotulos().length !== 0 || cables(/bucle de capa 2/).length !== 0) { prob.push("en modo Docente el lienzo delata el bucle"); }
