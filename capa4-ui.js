@@ -1649,6 +1649,10 @@ var UI = (function () {
     var prop = el("div", "simprop");
     cuerpo.appendChild(prop);
     S.prop = prop;
+    // Lo que la persona tocó en el panel: se conserva si una falla en vivo obliga a redibujarlo.
+    ["input", "change"].forEach(function (tipo) {
+      prop.addEventListener(tipo, function (ev) { if (ev.target.setAttribute) { ev.target.setAttribute("data-tocado", "1"); } }, true);
+    });
     S.raiz.appendChild(cuerpo);
 
     var inf = el("div", "siminf");
@@ -3899,7 +3903,7 @@ var UI = (function () {
     reconstruirEstado();
     renderLienzo();
     // El panel abierto muestra el estado de la simulación: avisos, tablas y el cartel de la falla.
-    renderPropiedades();
+    renderPropiedadesConservando();
     registrar("falla", texto);
     consolaAgregar(texto, esFalla);
     avisar(texto + (esFalla ? ". Repetí la prueba para ver el efecto." : ""));
@@ -3912,7 +3916,7 @@ var UI = (function () {
     S.fallasVivas = { enlaces: {}, equipos: {} };
     reconstruirEstado();
     renderLienzo();
-    renderPropiedades();
+    renderPropiedadesConservando();
     var texto = "\u26A1 Se restauraron las fallas en vivo (" + cuantas + ") (" + new Date().toLocaleTimeString() + ")";
     registrar("falla", texto);
     consolaAgregar(texto, false);
@@ -4632,6 +4636,35 @@ var UI = (function () {
 
   function renderPropiedades() {
     conFoco(S.prop, dibujarPropiedades);
+  }
+
+  // Redibuja el panel sin perder lo escrito y todavía sin confirmar (un servicio o una subinterfaz a
+  // medio cargar, un valor inválido): vuelve a poner lo que la persona tocó y el dibujo nuevo no trae.
+  // Los controles se reconocen como en el foco, por tipo y nombre.
+  function renderPropiedadesConservando() {
+    function controles() {
+      var vistos = {};
+      return Array.prototype.map.call(S.prop.querySelectorAll("input,select,textarea"), function (n) {
+        var firma = firmaFoco(n);
+        vistos[firma] = (vistos[firma] || 0) + 1;
+        return { nodo: n, clave: firma + "|" + vistos[firma] };
+      });
+    }
+    function esMarca(n) { return n.type === "checkbox" || n.type === "radio"; }
+    var escrito = {};
+    controles().forEach(function (c) {
+      if (c.nodo.getAttribute("data-tocado")) { escrito[c.clave] = esMarca(c.nodo) ? c.nodo.checked : c.nodo.value; }
+    });
+    renderPropiedades();
+    controles().forEach(function (c) {
+      if (!(c.clave in escrito)) { return; }
+      var n = c.nodo, valor = escrito[c.clave];
+      if ((esMarca(n) ? n.checked : n.value) === valor) { return; }
+      if (esMarca(n)) { n.checked = valor; } else { n.value = valor; }
+      // Los eventos vuelven a validar el valor y a acomodar los campos que dependen de él.
+      n.dispatchEvent(new Event("input", { bubbles: true }));
+      if (n.tagName === "SELECT" || esMarca(n)) { n.dispatchEvent(new Event("change", { bubbles: true })); }
+    });
   }
 
   function dibujarPropiedades() {
