@@ -1409,7 +1409,7 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_DIDACTICOS = [crit02, crit17, crit03, crit04, crit05, crit06, crit20, crit18, crit19, crit21, crit22, crit23, crit29, crit31, crit35, crit37, crit41, crit44, crit07, crit08, crit12];
+  var CRITERIOS_DIDACTICOS = [crit02, crit17, crit03, crit04, crit05, crit06, crit20, crit18, crit19, crit21, crit22, crit23, crit29, crit31, crit35, crit37, crit41, crit44, crit07, crit08, crit12, crit57];
   // La pestaña Laboratorio: sólo en modo Docente, con sus cuatro secciones
   // y sin scroll de página. correr() restaura la red del usuario.
   function crit24() {
@@ -3282,6 +3282,11 @@ var Autotest = (function () {
       function esperado(t) { var d = Motor.dominios(Motor.crearEstado(t)); return [d.colision.length, d.broadcast.length]; }
       var conSwitch = [cuenta("colision"), cuenta("broadcast")];
       if (conSwitch.join() !== esperado(topo).join()) { prob.push("cuentan " + conSwitch.join("/") + " y son " + esperado(topo).join("/")); }
+      // Con VLAN, los dominios de broadcast son uno por VLAN (un troncal está en varios) y el contador los cuenta igual.
+      var oficinaVlan = clonar(ejemploPorId("oficina-vlan").topologia);
+      UI.cargarTopologia(oficinaVlan);
+      var conVlan = [cuenta("colision"), cuenta("broadcast")];
+      if (conVlan.join() !== esperado(oficinaVlan).join() || conVlan[1] !== 4) { prob.push("con VLAN cuentan " + conVlan.join("/") + " y son " + esperado(oficinaVlan).join("/") + " (4 de broadcast)"); }
       var conHub = clonar(topo);
       conHub.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0].modelo = "hub";
       conHub.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0].interfaces = conHub.dispositivos.filter(function (d) { return d.tipo === "switch-l2"; })[0].interfaces.filter(function (f) { return f.medio !== "fibra"; });
@@ -3964,7 +3969,200 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56];
+  /* VLAN (SRE-1740). 57: lo que ve la cátedra. 58: la edición en Interfaces, «Redes IP» y la Captura. */
+  function crit57() {
+    var nombre = "En la oficina con VLAN, dos equipos de la misma VLAN se ven por el troncal, dos de la misma red en VLAN distintas no, y entre VLAN enruta el router con una subinterfaz por VLAN";
+    var previo = modoActualDom();
+    try {
+      var prob = [];
+      var red = clonar(ejemploPorId("oficina-vlan").topologia);
+      function ping(topo, desde, ip) { return Motor.ping(Motor.crearEstado(clonar(topo)), desde, ip); }
+      var misma = ping(red, "pc-admin1", "192.168.10.12");
+      if (!misma.exito) { prob.push("PC-Admin-1 no llega a PC-Admin-2 por el troncal"); }
+      else if (!misma.tramas.length || misma.tramas[0].vlan !== 10 || (misma.tramas[0].etiquetadaEn || []).indexOf("l-troncal") < 0) {
+        prob.push("la trama no va etiquetada con la VLAN 10 en el troncal");
+      }
+      var entre = ping(red, "pc-admin1", "192.168.20.100");
+      var ttl = entre.respuestas && entre.respuestas[0] ? entre.respuestas[0].ttl : null;
+      var etiquetas = (entre.tramas || []).filter(function (t) { return t.sentido === "ida"; }).map(function (t) { return t.vlan; });
+      if (!entre.exito || ttl !== 63) { prob.push("entre la VLAN 10 y la 20 el ping no pasa por el router (TTL " + ttl + ")"); }
+      if (etiquetas.join(",") !== "10,20") { prob.push("las tramas de ida no llevan la VLAN 10 y después la 20 (" + etiquetas.join(",") + ")"); }
+      // La misma red en otra VLAN: no se ven, y el diagnóstico lo explica.
+      var otra = clonar(red);
+      dispEn(otra, "sw2").interfaces[0].vlan = { modo: "acceso", id: 20 };
+      var d38 = ping(otra, "pc-admin1", "192.168.10.12");
+      if (d38.exito || !d38.diagnostico || d38.diagnostico.codigo !== "D38" || !/VLAN 10/.test(d38.diagnostico.explicacion) ||
+          !/VLAN 20/.test(d38.diagnostico.explicacion) || !/router|VLAN/.test(d38.diagnostico.sugerencia)) {
+        prob.push("con el puerto en otra VLAN no da D38 con las dos VLAN");
+      }
+      // Una VLAN que el troncal no deja pasar.
+      var sinDiez = clonar(red);
+      dispEn(sinDiez, "sw1").interfaces[7].vlan.permitidas = [20, 99];
+      var d39 = ping(sinDiez, "pc-admin1", "192.168.10.12");
+      if (d39.exito || !d39.diagnostico || d39.diagnostico.codigo !== "D39") { prob.push("sin la VLAN 10 en el troncal no da D39"); }
+      // La cuenta de dominios: uno por VLAN, y la salida a internet.
+      var broadcast = Motor.dominios(Motor.crearEstado(clonar(red))).broadcast;
+      if (broadcast.length !== 4) { prob.push("hay " + broadcast.length + " dominios de broadcast y tendrían que ser 4 (VLAN 10, 20, 99 e internet)"); }
+      // Lo que se ve en el lienzo.
+      UI.setModo("topologia");
+      UI.cargarTopologia(clonar(red));
+      var puerto = document.querySelector(".puerto[aria-label^='sw1:fa0/1,']");
+      if (!puerto || String(puerto.style.stroke).indexOf("--sim-vlan") < 0) { prob.push("el puerto de acceso no lleva el color de su VLAN"); }
+      var sw1 = Array.prototype.filter.call(document.querySelectorAll(".nodo"), function (g) { return g.getAttribute("data-id") === "sw1"; })[0];
+      var puntos = sw1 ? sw1.querySelectorAll(".puntosvlan").length : 0;
+      if (puntos !== 2) { prob.push("los troncales de SW-Planta baja tienen " + puntos + " filas de puntitos y tendrían que ser 2"); }
+      var troncales = Array.prototype.filter.call(document.querySelectorAll(".enlace"), function (g) { return /troncal \(etiquetas 802\.1Q\)/.test(g.getAttribute("aria-label") || ""); });
+      var dobles = troncales.filter(function (g) { return g.querySelectorAll("line").length >= 2; });
+      if (troncales.length !== 2 || dobles.length !== 2) { prob.push("los dos troncales no se dibujan como doble línea"); }
+      var puertoTroncal = document.querySelector(".puerto[aria-label^='sw1:fa0/8,']");
+      if (!puertoTroncal || (puertoTroncal.getAttribute("aria-label") || "").indexOf("troncal: VLAN 10, 20, 99; nativa 99") < 0) { prob.push("el nombre accesible del puerto troncal no dice sus VLAN y su nativa"); }
+      if (prob.length === 0) { return fila(57, nombre, true, "Dos equipos de la VLAN 10 se ven por el troncal con la etiqueta; entre la 10 y la 20 pasa por el router (TTL 63); el puerto en otra VLAN da D38 y el troncal sin la VLAN, D39; hay 4 dominios y el lienzo distingue acceso y troncal."); }
+      return fila(57, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(57, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia)); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  function crit58() {
+    var nombre = "Las VLAN se editan en Interfaces (puertos de acceso y troncales, nombres y subinterfaces) con Deshacer; «Redes IP» avisa la misma red en dos VLAN y la Captura muestra la etiqueta 802.1Q";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    var direccion = location.href;
+    function dentro(selector) { return document.querySelector(selector); }
+    function teclear(selector, texto) {
+      var i = dentro(selector);
+      if (!i) { return false; }
+      i.dispatchEvent(new Event("focus"));
+      i.value = texto;
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }
+    function boton(h) { dentro(".simtools [data-h=" + h + "]").click(); }
+    function equipo(id) { return UI.topologiaActual().dispositivos.filter(function (d) { return d.id === id; })[0]; }
+    function puerto(id, p) { return equipo(id).interfaces.filter(function (f) { return f.id === p; })[0]; }
+    function interfaces(id) { UI.seleccionar(id); dentro("#sim-tab-prop-ifs").click(); }
+    // La captura y su filtro quedan como estaban aunque el criterio falle a mitad de camino.
+    function dejarLaCaptura() {
+      var inf = dentro(".siminf");
+      if (!inf) { return; }
+      var f = inf.querySelector("input[placeholder^='Filtro']");
+      if (f && f.value) { f.value = ""; f.dispatchEvent(new Event("change", { bubbles: true })); }
+      ["Limpiar", "Detener"].forEach(function (t) {
+        var bs = inf.querySelectorAll("button");
+        for (var i = 0; i < bs.length; i++) { if (bs[i].textContent.indexOf(t) === 0 && !bs[i].disabled) { bs[i].click(); break; } }
+      });
+      var sim = dentro("#sim-tab-inf-simulacion");
+      if (sim) { sim.click(); }
+    }
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      UI.cargarTopologia(clonar(ejemploPorId("oficina-vlan").topologia));
+      // El switch: sección de VLAN, un selector de modo por puerto y los nombres de las VLAN.
+      interfaces("sw1");
+      if (!dentro("[data-foco=vlan]")) { prob.push("el switch no tiene la sección VLAN"); }
+      if (document.querySelectorAll("select[aria-label^='Modo de VLAN']").length !== 9) { prob.push("no hay un selector de modo por puerto"); }
+      if (document.querySelectorAll("input.nombrevlan").length !== 3) { prob.push("no se ven los nombres de las tres VLAN"); }
+      // Un valor válido se aplica; uno inválido se marca, se explica y no cambia nada; Deshacer lo devuelve.
+      teclear("input[aria-label='VLAN del puerto fa0/3']", "30");
+      var v3 = puerto("sw1", "fa0/3").vlan;
+      if (!v3 || v3.modo !== "acceso" || v3.id !== 30) { prob.push("escribir 30 no pone el puerto en la VLAN 30"); }
+      teclear("input[aria-label='VLAN del puerto fa0/3']", "5000");
+      var campo3 = dentro("input[aria-label='VLAN del puerto fa0/3']");
+      var motivo = campo3 && document.getElementById(campo3.getAttribute("aria-describedby"));
+      if (puerto("sw1", "fa0/3").vlan.id !== 30) { prob.push("una VLAN de 5000 se aplicó"); }
+      if (!campo3 || !campo3.classList.contains("invalido") || !motivo || motivo.hidden || motivo.textContent.indexOf("1 a 4094") < 0) { prob.push("una VLAN fuera de rango no se marca ni se explica"); }
+      boton("deshacer");
+      if (puerto("sw1", "fa0/3").vlan !== undefined) { prob.push("Deshacer no devuelve el puerto a la VLAN 1"); }
+      // Un puerto troncal: sus VLAN permitidas con rangos y la nativa.
+      var selModo = dentro("select[aria-label='Modo de VLAN del puerto fa0/4']");
+      if (selModo) { selModo.value = "troncal"; selModo.dispatchEvent(new Event("change", { bubbles: true })); }
+      teclear("input[aria-label='VLAN permitidas del puerto fa0/4']", "10,20,30-32");
+      teclear("input[aria-label='VLAN nativa del puerto fa0/4']", "99");
+      var v4 = puerto("sw1", "fa0/4").vlan;
+      if (!v4 || v4.modo !== "troncal" || (v4.permitidas || []).join(",") !== "10,20,30,31,32" || v4.nativa !== 99) { prob.push("el troncal no guarda sus permitidas y su nativa"); }
+      // El router: sus subinterfaces se ven, se editan, se agregan y se quitan.
+      interfaces("r1");
+      if (document.querySelectorAll("details.subifs").length < 2) { prob.push("el router no ofrece subinterfaces en sus puertos"); }
+      teclear("input[aria-label='IP de la subinterfaz g0/0.10']", "192.168.10.254");
+      var s10 = puerto("r1", "g0/0").subinterfaces.filter(function (x) { return x.vlan === 10; })[0];
+      if (!s10 || s10.ip !== "192.168.10.254") { prob.push("la IP de la subinterfaz no se edita"); }
+      teclear("input[aria-label='VLAN de la nueva subinterfaz de g0/0']", "30");
+      teclear("input[aria-label='IP de la nueva subinterfaz de g0/0']", "192.168.30.1");
+      dentro("button[aria-label='Agregar una subinterfaz a g0/0']").click();
+      if (puerto("r1", "g0/0").subinterfaces.length !== 3) { prob.push("no se agregó la subinterfaz de la VLAN 30"); }
+      teclear("input[aria-label='VLAN de la nueva subinterfaz de g0/0']", "30");
+      dentro("button[aria-label='Agregar una subinterfaz a g0/0']").click();
+      if (puerto("r1", "g0/0").subinterfaces.length !== 3) { prob.push("se aceptó una subinterfaz repetida"); }
+      dentro("button[aria-label='Quitar la subinterfaz g0/0.30']").click();
+      if (puerto("r1", "g0/0").subinterfaces.length !== 2) { prob.push("no se quitó la subinterfaz"); }
+      // «Redes IP»: la oficina sana no avisa nada; la IP de otra VLAN en el mismo switch avisa.
+      var sana = clonar(ejemploPorId("oficina-vlan").topologia);
+      UI.cargarTopologia(sana);
+      var listaSana = UI.redesIp();
+      if (listaSana.length !== 4 || listaSana.some(function (r) { return r.aviso; })) { prob.push("«Redes IP» avisa algo en la oficina sana"); }
+      var r10 = listaSana.filter(function (r) { return r.red === "192.168.10.0"; })[0];
+      if (!r10 || r10.vlanes.join(",") !== "10" || !r10.miembros.some(function (m) { return m.interfaz === "g0/0.10"; })) { prob.push("la red de la VLAN 10 no dice su VLAN ni cuenta la subinterfaz del router"); }
+      var mezclada = clonar(sana);
+      dispEn(mezclada, "pc-ventas2").interfaces[0].ip = "192.168.10.50";
+      UI.cargarTopologia(mezclada);
+      var avisada = UI.redesIp().filter(function (r) { return r.red === "192.168.10.0"; })[0];
+      if (!avisada || (avisada.aviso || "").indexOf("la misma red en dos VLAN") < 0) { prob.push("«Redes IP» no avisa la misma red en dos VLAN"); }
+      // La Captura: la etiqueta 802.1Q, [VLAN n] y los filtros.
+      var inf = dentro(".siminf");
+      if (inf && getComputedStyle(inf).display !== "none") {
+        function botonInf(texto) {
+          var bs = inf.querySelectorAll("button");
+          for (var i = 0; i < bs.length; i++) { if (bs[i].textContent.indexOf(texto) === 0) { return bs[i]; } }
+          return null;
+        }
+        function filas() { return inf.querySelectorAll(".tablacap tbody tr:not(.relleno)"); }
+        function filtro(texto) {
+          var f = inf.querySelector("input[placeholder^='Filtro']");
+          f.value = texto; f.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        UI.cargarTopologia(clonar(sana));
+        dentro("#sim-tab-inf-captura").click();
+        botonInf("Limpiar").click();
+        filtro("");
+        var cable = inf.querySelector("select");
+        if (cable) { cable.value = ""; cable.dispatchEvent(new Event("change", { bubbles: true })); }
+        botonInf("Iniciar captura").click();
+        var res = Motor.ping(Motor.crearEstado(clonar(sana)), "pc-admin1", "192.168.20.100");
+        UI.capturarTramas(res.tramas || []);
+        dentro("#sim-tab-inf-simulacion").click();
+        dentro("#sim-tab-inf-captura").click();
+        var todas = filas();
+        if (todas.length !== 4 || !Array.prototype.every.call(todas, function (tr) { return /\[VLAN (10|20)\]/.test(tr.textContent); })) { prob.push("la captura no marca «[VLAN n]» en las cuatro tramas"); }
+        filtro("vlan == 20");
+        if (filas().length !== 2) { prob.push("el filtro «vlan == 20» no deja 2 tramas (deja " + filas().length + ")"); }
+        filtro("vlan==10 && icmp");
+        if (filas().length !== 2) { prob.push("el filtro «vlan==10 && icmp» no deja 2 tramas"); }
+        filtro("vlan");
+        if (filas().length !== 4) { prob.push("el filtro «vlan» no deja las 4 tramas"); }
+        if (filas()[0]) { filas()[0].click(); } else { prob.push("la captura no muestra ninguna trama para elegir"); }
+        if (inf.textContent.indexOf("802.1Q") < 0 || inf.textContent.indexOf("prioridad 0") < 0) { prob.push("el detalle no tiene la línea 802.1Q"); }
+        filtro("");
+        botonInf("Limpiar").click();
+        var detener = botonInf("Detener");
+        if (detener) { detener.click(); }
+      }
+      if (prob.length === 0) { return fila(58, nombre, true, "El switch y el router se editan con valores válidos e inválidos y con Deshacer; «Redes IP» avisa la misma red en dos VLAN; la Captura muestra [VLAN n], la línea 802.1Q y los filtros vlan."); }
+      return fila(58, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(58, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { dejarLaCaptura(); } catch (e0) { /* se sigue igual */ }
+      try { history.replaceState(null, "", direccion); } catch (e1) { /* se sigue igual */ }
+      try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e2) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
