@@ -319,6 +319,14 @@ Una **VLAN** parte un switch en redes de capa 2 que no se ven entre sí, aunque 
 
 En la pestaña **Interfaces** de un switch elegís, por puerto, si es de acceso (con su VLAN) o troncal (con las VLAN permitidas, por ejemplo `10,20,30-35`, y la nativa), y podés ponerles nombre a las VLAN. En la del router agregás las subinterfaces. Un valor fuera de rango (las VLAN van de 1 a 4094) se marca en el campo y no se aplica. Con **Dominios** en *de broadcast* hay un dominio por VLAN, y **Redes IP** dice a qué VLAN pertenece cada red.
 
+### Dos cables entre los mismos switches: un bucle de capa 2
+
+Abrí el ejemplo *Dos cables entre switches (bucle)*. Los dos cables que unen los switches aparecen marcados como **bucle**, y en la pestaña Estado de cada switch está el aviso.
+
+- **En una red real**, sin STP, un broadcast sale por un cable, vuelve por el otro y vuelve a salir, sin parar: es una **tormenta de broadcast**, y la red se cae. Pasa lo mismo con tres o más switches unidos en anillo.
+- **En el simulador** no hay tormenta: con dos cables usa uno y deja el otro de **respaldo**. Cortá el que está usando (**Fallas en vivo**) y repetí el ping: pasa por el otro.
+- **No se suman**: dos cables de 100 Mbps no dan 200. Para eso haría falta agregación de enlaces (EtherChannel/LACP), que el simulador no modela, igual que STP.
+
 ## Wi-Fi: router inalámbrico y punto de acceso
 
 Cada interfaz inalámbrica tiene un modo de radio, que elegís en la pestaña Interfaces del panel derecho. En modo **ap** sostiene la red Wi-Fi (la celda) y admite varios clientes; en modo **cliente** se asocia a un ap; en modo **bridge** une dos puntos a distancia. Dos clientes no se conectan entre sí: siempre hace falta un ap.

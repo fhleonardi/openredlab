@@ -1729,6 +1729,15 @@ var Motor = (function () {
             }
           }
         }
+        // El bridge de un router se abre al llegar, como un switch: si no, con dos cables la trama le
+        // entraba por los dos puertos y su tabla MAC quedaba en el que no se usa.
+        var grupoLlegada = vlanVecino === null ? grupoBridgeDe(devVecino, llega.interfaz) : [];
+        for (var gl = 0; gl < grupoLlegada.length; gl++) {
+          var claveBridge = clavePuerto(devVecino.id, grupoLlegada[gl].id);
+          if (anotar(claveBridge, null, { desde: claveOtra, enlace: null, vlan: null, etiqueta: null })) {
+            cola.push({ clave: claveBridge, vlan: null });
+          }
+        }
         // Un splitter copia a todas sus salidas lo que le entra por «in»; lo que le llega por una
         // salida sale sólo por «in».
         if (esSplitter(devVecino)) {
@@ -2028,8 +2037,9 @@ var Motor = (function () {
   // Todas las VLAN que aparecen en la red: las de acceso, las nativas, las permitidas y las de las
   // subinterfaces, más la 1. Un troncal sin lista lleva todas estas.
   function vlanesEnUso(devs) {
-    var usadas = [VLAN_DE_FABRICA];
-    function sumar(v) { if (idVlanValido(v) && usadas.indexOf(v) < 0) { usadas.push(v); } }
+    var usadas = [VLAN_DE_FABRICA], ya = {};
+    ya[VLAN_DE_FABRICA] = true;
+    function sumar(v) { if (idVlanValido(v) && !ya[v]) { ya[v] = true; usadas.push(v); } }
     devs.forEach(function (dev) {
       dev.interfaces.forEach(function (f) {
         if (esSubinterfaz(f)) { sumar(f.vlan); return; }
@@ -5381,7 +5391,228 @@ var Motor = (function () {
         }
       });
     }
-    return avisos.concat(avisosVlan(estado, dev));
+    return avisos.concat(avisosVlan(estado, dev), avisosBucle(estado, dev));
+  }
+
+  /* ---------------- Bucles de capa 2 (SRE-1770) ----------------
+   * Dos cables entre los mismos switches, o un anillo, forman un bucle de capa 2. Sin STP, en un equipo real un
+   * broadcast daría vueltas sin parar (una tormenta) y la red se caería. El simulador no se cuelga: la búsqueda
+   * entra a cada switch una sola vez por VLAN, así que cada trama va por un camino sin vueltas y los cables que
+   * sobran quedan de respaldo. Es redundancia: no suma los cables, no hay agregación de enlaces. Esto sólo lo avisa.
+   * Un bucle es un ciclo en el grafo de los estados de una trama: el equipo que la reenvía (switch, hub, punto de
+   * acceso o bridge de un router) y su VLAN en un switch, o su etiqueta en los demás. Un cable une dos estados si
+   * la trama lo cruza en los dos sentidos (salidaVlan y entradaVlan, como en el recorrido). Así se ven los bucles
+   * que pasan por un hub y los que cambian de VLAN (un cable entre puertos de acceso de VLAN distintas). */
+  function nodoL2(dispositivo, iface) {
+    if (!dispositivo || !iface) { return null; }
+    if (esConmutador(dispositivo) && !esOlt(dispositivo)) { return dispositivo.id; }
+    if (tieneBridge(dispositivo) && iface.enBridge) { return dispositivo.id; }
+    return null;
+  }
+
+  // En qué estado queda del otro lado la trama que sale de «de» en el estado c; undefined si no pasa.
+  function saltoL2(de, ifDe, a, ifA, c) {
+    var sale = entiendeVlan(de) ? salidaVlan(de, ifDe, c) : { etiqueta: c };
+    if (!sale) { return undefined; }
+    var entra = entradaVlan(a, ifA, sale.etiqueta);
+    if (entra.descarte) { return undefined; }
+    return entiendeVlan(a) ? entra.vlan : sale.etiqueta;
+  }
+
+  // Las VLAN que ningún puerto distingue (no son de acceso ni nativas y figuran en las mismas listas de troncal)
+  // se comportan igual: se calcula una por grupo. Devuelve { representante: [las del grupo] }.
+  function clasesDeVlan(devs) {
+    var propias = {}, listas = [];
+    propias[VLAN_DE_FABRICA] = true;
+    devs.forEach(function (d) {
+      if (!entiendeVlan(d)) { return; }
+      d.interfaces.forEach(function (f) {
+        var cfg = vlanDePuerto(f);
+        if (cfg.modo === "acceso") { propias[cfg.id] = true; return; }
+        propias[cfg.nativa] = true;
+        if (cfg.permitidas) {
+          var lista = {};
+          cfg.permitidas.forEach(function (v) { lista[v] = true; });
+          listas.push(lista);
+        }
+      });
+    });
+    var grupos = {};
+    vlanesEnUso(devs).forEach(function (v) {
+      var firma = propias[v] ? "=" + v : "~" + listas.map(function (l) { return l[v] ? "1" : "0"; }).join("");
+      (grupos[firma] || (grupos[firma] = [])).push(v);
+    });
+    var clases = {};
+    Object.keys(grupos).forEach(function (k) { clases[grupos[k][0]] = grupos[k]; });
+    return clases;
+  }
+
+  // ¿Los cables, sin mirar VLAN, cierran algún camino? Si no, no puede haber bucle en ninguna.
+  function hayCicloDeCables(cables) {
+    var padre = {};
+    function raiz(x) { while (padre[x] !== x) { padre[x] = padre[padre[x]]; x = padre[x]; } return x; }
+    return cables.some(function (c) {
+      padre[c.a.nodo] = padre[c.a.nodo] || c.a.nodo;
+      padre[c.b.nodo] = padre[c.b.nodo] || c.b.nodo;
+      var ra = raiz(c.a.nodo), rb = raiz(c.b.nodo);
+      if (ra === rb) { return true; }
+      padre[ra] = rb;
+      return false;
+    });
+  }
+
+  // Las aristas que están en un ciclo: las que no son «puente» (algoritmo de Tarjan, con pila propia).
+  function aristasEnCiclo(cantidad, aristas, vecinas) {
+    var orden = [], bajo = [], reloj = 0, puente = {};
+    for (var r = 0; r < cantidad; r++) {
+      if (orden[r] !== undefined) { continue; }
+      orden[r] = bajo[r] = reloj++;
+      var pila = [{ n: r, entrada: -1, k: 0 }];
+      while (pila.length) {
+        var m = pila[pila.length - 1];
+        if (m.k < vecinas[m.n].length) {
+          var i = vecinas[m.n][m.k++];
+          if (i === m.entrada) { continue; }
+          var otro = aristas[i].a === m.n ? aristas[i].b : aristas[i].a;
+          if (orden[otro] === undefined) {
+            orden[otro] = bajo[otro] = reloj++;
+            pila.push({ n: otro, entrada: i, k: 0 });
+          } else {
+            bajo[m.n] = Math.min(bajo[m.n], orden[otro]);
+          }
+        } else {
+          pila.pop();
+          if (pila.length) {
+            var arriba = pila[pila.length - 1].n;
+            bajo[arriba] = Math.min(bajo[arriba], bajo[m.n]);
+            if (bajo[m.n] > orden[arriba]) { puente[m.entrada] = true; }
+          }
+        }
+      }
+    }
+    return aristas.filter(function (x, j) { return !puente[j]; });
+  }
+
+  // Los bucles de capa 2 de la red: [{ vlanes, dispositivos, enlaces }]. `enlaces` son los cables que están en un
+  // ciclo; `dispositivos`, los equipos que unen; `vlanes` queda vacío en un bucle entre hubs o bridges solos.
+  function buclesL2(estado) {
+    var cables = [];
+    ((estado.topologia && estado.topologia.enlaces) || []).forEach(function (e) {
+      if (!tramaPasa(estado, e)) { return; }
+      var puntas = [e.a, e.b].map(function (p) {
+        var dev = buscarDispositivo(estado, p.dispositivo), iface = buscarInterfaz(dev, p.interfaz);
+        return { nodo: nodoL2(dev, iface), dev: dev, iface: iface };
+      });
+      if (puntas[0].nodo && puntas[1].nodo) { cables.push({ id: e.id, a: puntas[0], b: puntas[1] }); }
+    });
+    if (!hayCicloDeCables(cables)) { return []; }
+    var devs = Object.keys(estado.porDispositivo).map(function (id) { return estado.porDispositivo[id]; });
+    var clases = clasesDeVlan(devs);
+    var porNodo = {};
+    cables.forEach(function (c) {
+      (porNodo[c.a.nodo] || (porNodo[c.a.nodo] = [])).push({ id: c.id, mio: c.a, otro: c.b, desdeA: true });
+      (porNodo[c.b.nodo] || (porNodo[c.b.nodo] = [])).push({ id: c.id, mio: c.b, otro: c.a, desdeA: false });
+    });
+    var estados = [], indice = {}, vecinas = [], aristas = [], vistas = {};
+    function estadoDe(punta, c) {
+      var k = punta.nodo + "@" + (c === null ? "-" : c);
+      if (indice[k] === undefined) {
+        indice[k] = estados.length;
+        estados.push({ nodo: punta.nodo, dev: punta.dev, c: c });
+        vecinas.push([]);
+      }
+      return indice[k];
+    }
+    Object.keys(porNodo).forEach(function (n) {
+      var punta = porNodo[n][0].mio;
+      if (!entiendeVlan(punta.dev)) { estadoDe(punta, null); return; }
+      Object.keys(clases).forEach(function (v) { estadoDe(punta, Number(v)); });
+    });
+    function recorrer(i) {
+      var yo = estados[i];
+      porNodo[yo.nodo].forEach(function (x) {
+        var t = saltoL2(yo.dev, x.mio.iface, x.otro.dev, x.otro.iface, yo.c);
+        if (t === undefined || saltoL2(x.otro.dev, x.otro.iface, yo.dev, x.mio.iface, t) !== yo.c) { return; }
+        var j = estadoDe(x.otro, t);
+        var k = x.id + "|" + (x.desdeA ? i + "|" + j : j + "|" + i);
+        if (vistas[k]) { return; }
+        vistas[k] = true;
+        vecinas[i].push(aristas.length);
+        if (j !== i) { vecinas[j].push(aristas.length); }
+        aristas.push({ id: x.id, a: i, b: j });
+      });
+    }
+    // La lista crece mientras se recorre: un hub suma las etiquetas que le llegan.
+    for (var n = 0; n < estados.length; n++) { recorrer(n); }
+    var enCiclo = aristasEnCiclo(estados.length, aristas, vecinas);
+    // Los ciclos que comparten estados son un mismo bucle; los que usan los mismos cables, también.
+    var padre = {};
+    function raiz(x) { while (padre[x] !== x) { padre[x] = padre[padre[x]]; x = padre[x]; } return x; }
+    enCiclo.forEach(function (x) {
+      if (padre[x.a] === undefined) { padre[x.a] = x.a; }
+      if (padre[x.b] === undefined) { padre[x.b] = x.b; }
+      padre[raiz(x.a)] = raiz(x.b);
+    });
+    var componentes = {};
+    enCiclo.forEach(function (x) {
+      var r = raiz(x.a);
+      var g = componentes[r] || (componentes[r] = { vlanes: {}, dispositivos: {}, enlaces: {} });
+      g.enlaces[x.id] = true;
+      [estados[x.a], estados[x.b]].forEach(function (e) {
+        g.dispositivos[e.nodo] = true;
+        if (entiendeVlan(e.dev)) { (clases[e.c] || [e.c]).forEach(function (v) { g.vlanes[v] = true; }); }
+      });
+    });
+    var grupos = {};
+    Object.keys(componentes).forEach(function (r) {
+      var g = componentes[r];
+      var enlaces = Object.keys(g.enlaces).sort(), clave = enlaces.join("|");
+      var junto = grupos[clave] || (grupos[clave] = { vlanes: {}, dispositivos: Object.keys(g.dispositivos).sort(), enlaces: enlaces });
+      Object.keys(g.vlanes).forEach(function (v) { junto.vlanes[v] = true; });
+    });
+    return Object.keys(grupos).sort().map(function (k) {
+      var g = grupos[k];
+      return { vlanes: Object.keys(g.vlanes).map(Number).sort(function (a, b) { return a - b; }), dispositivos: g.dispositivos, enlaces: g.enlaces };
+    });
+  }
+
+  // «1, 10, 20-35»: tres o más seguidas se escriben como rango.
+  function textoRangos(numeros) {
+    var partes = [];
+    for (var i = 0; i < numeros.length; i++) {
+      var j = i;
+      while (j + 1 < numeros.length && numeros[j + 1] === numeros[j] + 1) { j++; }
+      if (j - i >= 2) { partes.push(numeros[i] + "-" + numeros[j]); i = j; } else { partes.push(String(numeros[i])); }
+    }
+    return partes.join(", ");
+  }
+
+  function textoVlanesBucle(estado, vlanes) {
+    if (!vlanes.length || !hayVlan(estado) || (vlanes.length === 1 && vlanes[0] === VLAN_DE_FABRICA)) { return ""; }
+    return vlanes.length === 1 ? " en la VLAN " + vlanes[0] : " en las VLAN " + textoRangos(vlanes);
+  }
+
+  function avisosBucle(estado, dev) {
+    var lista = [];
+    buclesL2(estado).forEach(function (b) {
+      if (b.dispositivos.indexOf(dev.id) < 0) { return; }
+      var cables = b.enlaces.map(function (id) {
+        var e = (estado.topologia.enlaces || []).filter(function (x) { return x.id === id; })[0];
+        return e ? (e.nombre || e.id) + " (" + nombreDe(estado, e.a.dispositivo) + " ↔ " + nombreDe(estado, e.b.dispositivo) + ")" : id;
+      });
+      var equipos = b.dispositivos.map(function (id) { return nombreDe(estado, id); });
+      lista.push({
+        codigo: "BUCLE",
+        titulo: "Bucle de capa 2: sin STP, una tormenta de broadcast",
+        explicacion: (cables.length === 1 ? "El cable " + cables[0] + " forma" : "Los cables " + cables.join(", ") + " forman") +
+          " un bucle de capa 2 entre " + equipos.join(", ") + textoVlanesBucle(estado, b.vlanes) +
+          ". En un equipo real, sin STP, un broadcast daría vueltas sin parar por ese anillo (una tormenta de broadcast) y la red se caería. " +
+          "El simulador no arma la tormenta: cada trama va por un camino sin vueltas y los cables que sobran quedan de respaldo, por si ese camino se corta. " +
+          "No los suma: no hay agregación de enlaces.",
+        sugerencia: "Sacá los cables que sobran, hasta que entre dos equipos quede un solo camino. Los equipos reales evitan el bucle con STP, que acá no se simula."
+      });
+    });
+    return lista;
   }
 
   function tieneSubinterfaces(dispositivo, idPuerto) {
@@ -6530,6 +6761,158 @@ var Motor = (function () {
       [seguia, rEnl.interfaces[0].habilitada, buscarInterfaz(rEnl, "eth0.10").habilitada], [[false, false], true, true]);
   }
 
+  /* Dos cables entre los mismos switches (SRE-1770). Sin STP no hay árbol de expansión: el simulador no se
+   * cuelga ni pierde conectividad, usa un solo cable (redundancia, no agregación) y el otro entra si el primero
+   * se corta. Estas pruebas fijan ese comportamiento. */
+  function redDosCables(opciones) {
+    opciones = opciones || {};
+    var pc1 = fabPc("pc1", "192.168.10.11", 24, null), pc2 = fabPc("pc2", "192.168.10.12", 24, null);
+    var sw1 = fabSwitch("sw1"), sw2 = fabSwitch("sw2");
+    var enlaces = [fabEnlace("a1", "pc1", "eth0", "sw1", "fa0/1"), fabEnlace("a2", "pc2", "eth0", "sw2", "fa0/1"),
+      fabEnlace("c1", "sw1", "fa0/7", "sw2", "fa0/7"), fabEnlace("c2", "sw1", "fa0/8", "sw2", "fa0/8")];
+    if (opciones.vlan) {
+      [sw1, sw2].forEach(function (sw) { sw.interfaces[0].vlan = { modo: "acceso", id: 10 }; });
+      var troncal = function () { return { modo: "troncal", permitidas: [10, 20], nativa: 10 }; };
+      [sw1, sw2].forEach(function (sw) { sw.interfaces[6].vlan = troncal(); });
+      // El segundo cable: otro troncal, un acceso en la misma VLAN o un troncal que no lleva la VLAN 10.
+      if (opciones.segundo === "troncal") { [sw1, sw2].forEach(function (sw) { sw.interfaces[7].vlan = troncal(); }); }
+      if (opciones.segundo === "acceso") { [sw1, sw2].forEach(function (sw) { sw.interfaces[7].vlan = { modo: "acceso", id: 10 }; }); }
+      if (opciones.segundo === "disjunta") { [sw1, sw2].forEach(function (sw) { sw.interfaces[7].vlan = { modo: "troncal", permitidas: [30], nativa: 30 }; }); }
+      if (opciones.segundo === "otra") { [sw1, sw2].forEach(function (sw) { sw.interfaces[7].vlan = { modo: "troncal", permitidas: [20, 30], nativa: 20 }; }); }
+    }
+    (opciones.caidos || []).forEach(function (id) { enlaces.filter(function (e) { return e.id === id; })[0].estado = "down"; });
+    return fabTopo([pc1, pc2, sw1, sw2], enlaces);
+  }
+
+  function pruebasDosCables(comparar) {
+    function cablesDelPing(topo) {
+      var r = ping(crearEstado(topo), "pc1", "192.168.10.12");
+      return [r.exito ? "ok" : r.diagnostico.codigo, r.exito ? r.tramas[0].enlaces.join(",") : ""];
+    }
+    comparar("dos cables entre switches, sin VLAN: llega y usa un solo cable (el primero)", cablesDelPing(redDosCables()), ["ok", "a1,c1,a2"]);
+    comparar("dos cables, sin VLAN: si el primero se corta, entra el segundo (respaldo)", cablesDelPing(redDosCables({ caidos: ["c1"] })), ["ok", "a1,c2,a2"]);
+    comparar("dos cables, sin VLAN: con los dos cortados no llega (D20)", cablesDelPing(redDosCables({ caidos: ["c1", "c2"] })), ["D20", ""]);
+    comparar("dos cables, sin VLAN: la difusión recorre un cable entre los switches, no los dos (no hay agregación)",
+      Object.keys(recorrerSegmento(crearEstado(redDosCables()), "pc1", "eth0")).map(function (k) { return recorrerSegmento(crearEstado(redDosCables()), "pc1", "eth0")[k].enlace; })
+        .filter(function (x, i, a) { return x && a.indexOf(x) === i && /^c/.test(x); }), ["c1"]);
+    comparar("dos cables, sin VLAN: los dos cables están en el mismo dominio de broadcast",
+      dominios(crearEstado(redDosCables())).broadcast.map(function (d) { return d.enlaces.slice().sort().join(","); }), ["a1,a2,c1,c2"]);
+    var e = crearEstado(redDosCables());
+    ping(e, "pc1", "192.168.10.12");
+    comparar("dos cables, sin VLAN: cada switch aprende la MAC por un solo puerto (la tabla no se duplica)",
+      [tablaMac(e, "sw1").filter(function (x) { return x.puerto !== "fa0/1"; }).map(function (x) { return x.puerto; }),
+        tablaMac(e, "sw2").filter(function (x) { return x.puerto !== "fa0/1"; }).map(function (x) { return x.puerto; })], [["fa0/7"], ["fa0/7"]]);
+    // Lo que cambió con SRE-1770: antes no había ningún aviso; ahora los dos switches (y sólo ellos) avisan el bucle.
+    var avisosBase = ["sw1", "sw2", "pc1"].map(function (id) { return advertenciasDe(crearEstado(redDosCables()), id).map(function (a) { return a.codigo; }); });
+    comparar("dos cables, sin VLAN: avisan el bucle los dos switches y no la PC", avisosBase, [["BUCLE"], ["BUCLE"], []]);
+
+    comparar("dos troncales con VLAN: llega por el primero, y por el segundo si el primero se corta",
+      [cablesDelPing(redDosCables({ vlan: true, segundo: "troncal" })), cablesDelPing(redDosCables({ vlan: true, segundo: "troncal", caidos: ["c1"] }))],
+      [["ok", "a1,c1,a2"], ["ok", "a1,c2,a2"]]);
+    comparar("un troncal y un acceso en la misma VLAN: llega y el segundo es respaldo",
+      [cablesDelPing(redDosCables({ vlan: true, segundo: "acceso" })), cablesDelPing(redDosCables({ vlan: true, segundo: "acceso", caidos: ["c1"] }))],
+      [["ok", "a1,c1,a2"], ["ok", "a1,c2,a2"]]);
+    comparar("un troncal que no lleva la VLAN 10 no es respaldo: cortado el primero, no llega (D39)",
+      [cablesDelPing(redDosCables({ vlan: true, segundo: "otra" }))[0], cablesDelPing(redDosCables({ vlan: true, segundo: "otra", caidos: ["c1"] }))[0]], ["ok", "D39"]);
+
+    // El aviso de bucle de capa 2.
+    function bucles(topo) { return buclesL2(crearEstado(topo)).map(function (b) { return b.vlanes.join("+") + " " + b.dispositivos.join(",") + " " + b.enlaces.join(","); }); }
+    comparar("bucle: dos cables entre dos switches, sin VLAN", bucles(redDosCables()), ["1 sw1,sw2 c1,c2"]);
+    comparar("bucle: con un cable caído, apagado un switch o un puerto deshabilitado ya no lo hay",
+      [bucles(redDosCables({ caidos: ["c1"] })), bucles((function () { var t = redDosCables(); t.dispositivos[3].encendido = false; return t; })()),
+        bucles((function () { var t = redDosCables(); t.dispositivos[2].interfaces[7].habilitada = false; return t; })())], [[], [], []]);
+    var a = advertenciasDe(crearEstado(redDosCables()), "sw1")[0];
+    comparar("bucle: el aviso dice el bucle, los cables, la tormenta, el respaldo y que no hay agregación",
+      [a.codigo, a.titulo, /c1 \(sw1 ↔ sw2\), c2 \(sw1 ↔ sw2\)/.test(a.explicacion), /tormenta de broadcast/.test(a.explicacion), /sin STP/.test(a.explicacion),
+        /un camino sin vueltas/.test(a.explicacion), /de respaldo/.test(a.explicacion), /no hay agregación de enlaces/.test(a.explicacion), /un solo camino/.test(a.sugerencia)],
+      ["BUCLE", "Bucle de capa 2: sin STP, una tormenta de broadcast", true, true, true, true, true, true, true]);
+    comparar("bucle: en modo docente no se avisa", advertenciasDe(crearEstado(redDosCables()), "sw1", { modoDocente: true }), []);
+    comparar("bucle: sin VLAN el aviso no habla de VLAN", /VLAN/.test(a.explicacion), false);
+    comparar("bucle: con VLAN, dos troncales lo forman en las VLAN que llevan; un troncal y un acceso, en la del acceso",
+      [bucles(redDosCables({ vlan: true, segundo: "troncal" })), bucles(redDosCables({ vlan: true, segundo: "acceso" }))], [["10+20 sw1,sw2 c1,c2"], ["10 sw1,sw2 c1,c2"]]);
+    comparar("bucle: el aviso con VLAN nombra la VLAN",
+      [/en las VLAN 10, 20\./.test(advertenciasDe(crearEstado(redDosCables({ vlan: true, segundo: "troncal" })), "sw2")[0].explicacion),
+        /en la VLAN 10\./.test(advertenciasDe(crearEstado(redDosCables({ vlan: true, segundo: "acceso" })), "sw2")[0].explicacion)], [true, true]);
+    comparar("bucle: un cable que no lleva la VLAN del otro no forma bucle (el bucle es por VLAN)",
+      [bucles(redDosCables({ vlan: true, segundo: "disjunta" })), bucles(redDosCables({ vlan: true, segundo: "otra" }))], [[], ["20 sw1,sw2 c1,c2"]]);
+
+    function anillo(caidos) {
+      var sws = ["sw1", "sw2", "sw3"].map(function (id) { return fabSwitch(id); });
+      var enl = [fabEnlace("a1", "pc1", "eth0", "sw1", "fa0/1"), fabEnlace("a2", "pc2", "eth0", "sw3", "fa0/1"),
+        fabEnlace("r12", "sw1", "fa0/7", "sw2", "fa0/7"), fabEnlace("r23", "sw2", "fa0/8", "sw3", "fa0/8"), fabEnlace("r31", "sw3", "fa0/7", "sw1", "fa0/8")];
+      (caidos || []).forEach(function (id) { enl.filter(function (x) { return x.id === id; })[0].estado = "down"; });
+      return fabTopo([fabPc("pc1", "192.168.10.11", 24, null), fabPc("pc2", "192.168.10.12", 24, null)].concat(sws), enl);
+    }
+    comparar("anillo de tres switches: llega por el lado corto, y por el otro si ese cable se corta",
+      [cablesDelPing(anillo()), cablesDelPing(anillo(["r31"]))], [["ok", "a1,r31,a2"], ["ok", "a1,r12,r23,a2"]]);
+    comparar("bucle: un anillo de tres switches es un solo bucle con los tres cables; cortado un cable ya no lo hay, y una cadena tampoco",
+      [bucles(anillo()), bucles(anillo(["r23"]))], [["1 sw1,sw2,sw3 r12,r23,r31"], []]);
+    comparar("bucle: los cables a una PC y los demás cables de la red no figuran", bucles((function () {
+      var t = anillo(); t.dispositivos.push(fabSwitch("sw4")); t.enlaces.push(fabEnlace("cola", "sw3", "fa0/6", "sw4", "fa0/1")); return t;
+    })()), ["1 sw1,sw2,sw3 r12,r23,r31"]);
+    // Un hub, un punto de acceso y el bridge de un router también reenvían tramas.
+    var conHub = redDosCables(); conHub.dispositivos[2].modelo = "hub"; conHub.dispositivos[2].interfaces = conHub.dispositivos[2].interfaces.slice(0, 8);
+    comparar("bucle: un hub con dos cables a un switch", bucles(conHub), ["1 sw1,sw2 c1,c2"]);
+    var conBridge = fabTopo([fabRouter("r1", [{ id: "e1" }, { id: "e2" }, { id: "e3" }], []), fabSwitch("sw1")],
+      [fabEnlace("b1", "r1", "e1", "sw1", "fa0/1"), fabEnlace("b2", "r1", "e2", "sw1", "fa0/2")]);
+    comparar("bucle: sin bridge, dos cables de un router a un switch no son un bucle (el router no reenvía de uno a otro)", bucles(conBridge), []);
+    conBridge.dispositivos[0].bridge = { ip: "192.168.88.1", prefijo: 24 };
+    conBridge.dispositivos[0].interfaces[0].enBridge = true; conBridge.dispositivos[0].interfaces[1].enBridge = true;
+    comparar("bucle: con el bridge del router, dos de sus puertos a un mismo switch sí", bucles(conBridge), ["1 r1,sw1 b1,b2"]);
+    comparar("bucle: un cable de un puerto de un switch a otro del mismo switch",
+      bucles(fabTopo([fabSwitch("sw1")], [fabEnlace("y", "sw1", "fa0/1", "sw1", "fa0/2")])), ["1 sw1 y"]);
+    comparar("bucle: el aviso aparece una sola vez por bucle en cada equipo, también con VLAN",
+      advertenciasDe(crearEstado(redDosCables({ vlan: true, segundo: "troncal" })), "sw1").filter(function (x) { return x.codigo === "BUCLE"; }).length, 1);
+
+    // Dos cables entre dos switches (o un switch y un hub) con los puertos de cada punta en la VLAN que se pide.
+    function cruzados(a1, b1, a2, b2, conHub) {
+      var sw1 = fabSwitch("sw1"), sw2 = fabSwitch("sw2");
+      if (conHub) { sw2.modelo = "hub"; }
+      [[sw1, 0, a1], [sw2, 0, b1], [sw1, 1, a2], [sw2, 1, b2]].forEach(function (x) { if (x[2]) { x[0].interfaces[x[1]].vlan = { modo: "acceso", id: x[2] }; } });
+      return fabTopo([sw1, sw2], [fabEnlace("c1", "sw1", "fa0/1", "sw2", "fa0/1"), fabEnlace("c2", "sw1", "fa0/2", "sw2", "fa0/2")]);
+    }
+    comparar("bucle: un hub con dos cables a puertos de acceso en la VLAN 10", bucles(cruzados(10, null, 10, null, true)), ["10 sw1,sw2 c1,c2"]);
+    comparar("bucle: un hub entre un acceso en la 10 y otro en la 20 pasa de una a otra, pero no da la vuelta",
+      bucles(cruzados(10, null, 20, null, true)), []);
+    comparar("bucle: dos cables que unen la VLAN 10 de un lado con la de fábrica (o la 20) del otro también dan vueltas",
+      [bucles(cruzados(10, null, 10, null)), bucles(cruzados(10, 20, 10, 20))], [["1+10 sw1,sw2 c1,c2"], ["10+20 sw1,sw2 c1,c2"]]);
+    comparar("bucle: VLAN distintas que no se vuelven a juntar no son un bucle",
+      [bucles(cruzados(10, 10, 20, 20)), bucles(cruzados(10, 20, 20, 10))], [[], []]);
+    var h1 = fabSwitch("h1"), h2 = fabSwitch("h2"), aparte = fabSwitch("sw9");
+    h1.modelo = "hub"; h2.modelo = "hub";
+    aparte.interfaces[0].vlan = { modo: "acceso", id: 10 }; aparte.interfaces[1].vlan = { modo: "acceso", id: 20 };
+    var hubs = fabTopo([h1, h2, aparte], [fabEnlace("k1", "h1", "fa0/1", "h2", "fa0/1"), fabEnlace("k2", "h1", "fa0/2", "h2", "fa0/2")]);
+    comparar("bucle: un bucle entre dos hubs solos no nombra VLAN de otra parte de la red",
+      [bucles(hubs), /VLAN/.test(advertenciasDe(crearEstado(hubs), "h1")[0].explicacion)], [[" h1,h2 k1,k2"], false]);
+    var anillado = anillo(), todas = [];
+    for (var v = 1; v <= 4094; v++) { todas.push(v); }
+    anillado.dispositivos.forEach(function (d) {
+      if (d.tipo === "switch-l2") { [6, 7].forEach(function (k) { d.interfaces[k].vlan = { modo: "troncal", permitidas: todas.slice(), nativa: 1 }; }); }
+    });
+    var amplio = crearEstado(anillado);
+    var delAmplio = buclesL2(amplio);
+    comparar("bucle: un anillo de troncales «1-4094» es un bucle en las 4094 VLAN y el aviso las escribe como rango",
+      [delAmplio.length, delAmplio[0].vlanes.length, delAmplio[0].enlaces.join(","), /en las VLAN 1-4094\./.test(advertenciasDe(amplio, "sw2")[0].explicacion)],
+      [1, 4094, "r12,r23,r31", true]);
+    var cadenaDoble = fabTopo([fabSwitch("sw1"), fabSwitch("sw2"), fabSwitch("sw3")],
+      [fabEnlace("c1", "sw1", "fa0/1", "sw2", "fa0/1"), fabEnlace("c2", "sw1", "fa0/2", "sw2", "fa0/2"),
+        fabEnlace("d1", "sw2", "fa0/3", "sw3", "fa0/1"), fabEnlace("d2", "sw2", "fa0/4", "sw3", "fa0/2")]);
+    comparar("bucle: cables dobles en cadena se avisan juntos y la sugerencia no pide un solo cable para los tres equipos",
+      [bucles(cadenaDoble), /entre dos equipos quede un solo camino/.test(advertenciasDe(crearEstado(cadenaDoble), "sw1")[0].sugerencia)],
+      [["1 sw1,sw2,sw3 c1,c2,d1,d2"], true]);
+    comparar("bucle: con un solo cable el aviso habla en singular",
+      /^El cable y \(/.test(advertenciasDe(crearEstado(fabTopo([fabSwitch("sw1")], [fabEnlace("y", "sw1", "fa0/1", "sw1", "fa0/2")])), "sw1")[0].explicacion), true);
+    var puente = fabTopo([fabPc("pc1", "192.168.88.10", 24, null), fabRouter("r1", [{ id: "e1" }, { id: "e2" }, { id: "e3" }], []), fabSwitch("sw1")],
+      [fabEnlace("a1", "pc1", "eth0", "sw1", "fa0/5"), fabEnlace("b1", "sw1", "fa0/1", "r1", "e1"), fabEnlace("b2", "sw1", "fa0/2", "r1", "e2")]);
+    puente.dispositivos[1].bridge = { ip: "192.168.88.1", prefijo: 24 };
+    puente.dispositivos[1].interfaces[0].enBridge = true; puente.dispositivos[1].interfaces[1].enBridge = true;
+    var estPuente = crearEstado(puente);
+    var pingPuente = ping(estPuente, "pc1", "192.168.88.1");
+    comparar("dos cables a un bridge de router: la trama entra por uno solo y la tabla MAC del bridge dice ese puerto",
+      [pingPuente.exito, pingPuente.exito ? pingPuente.tramas[0].enlaces.join(",") : pingPuente.diagnostico.codigo,
+        tablaMac(estPuente, "r1").map(function (x) { return x.puerto; })], [true, "a1,b1", ["e1"]]);
+  }
+
   function autopruebas() {
     var total = 0;
     var pasadas = 0;
@@ -6696,6 +7079,7 @@ var Motor = (function () {
 
     pruebasGuia(comparar);
     pruebasVlan(comparar);
+    pruebasDosCables(comparar);
 
     // 13. D13: destino apagado.
     (function () {
@@ -8272,6 +8656,7 @@ var Motor = (function () {
     rutaElegida: rutaElegida,
     tablaArp: tablaArp,
     tablaMac: tablaMac,
+    buclesL2: buclesL2,
     CATALOGO: CATALOGO,
     UMBRAL_WIRELESS: UMBRAL_WIRELESS,
     umbralWireless: UMBRAL_WIRELESS,

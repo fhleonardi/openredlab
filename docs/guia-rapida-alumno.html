@@ -296,6 +296,13 @@ footer{color:var(--tenue)}
 <li>Un ping de PC-Admin-1 a PC-Ventas-1 pasa por el router: entra con la etiqueta de la VLAN 10, sale con la de la 20 y el TTL baja. Lo ves en <strong>Cómo viaja el paquete</strong>.</li>
 </ul>
 <p>En la pestaña <strong>Interfaces</strong> de un switch elegís, por puerto, si es de acceso (con su VLAN) o troncal (con las VLAN permitidas, por ejemplo <code>10,20,30-35</code>, y la nativa), y podés ponerles nombre a las VLAN. En la del router agregás las subinterfaces. Un valor fuera de rango (las VLAN van de 1 a 4094) se marca en el campo y no se aplica. Con <strong>Dominios</strong> en <em>de broadcast</em> hay un dominio por VLAN, y <strong>Redes IP</strong> dice a qué VLAN pertenece cada red.</p>
+<h3 id="dos-cables-entre-los-mismos-switches-un-bucle-de-capa-2">Dos cables entre los mismos switches: un bucle de capa 2</h3>
+<p>Abrí el ejemplo <em>Dos cables entre switches (bucle)</em>. Los dos cables que unen los switches aparecen marcados como <strong>bucle</strong>, y en la pestaña Estado de cada switch está el aviso.</p>
+<ul>
+<li><strong>En una red real</strong>, sin STP, un broadcast sale por un cable, vuelve por el otro y vuelve a salir, sin parar: es una <strong>tormenta de broadcast</strong>, y la red se cae. Pasa lo mismo con tres o más switches unidos en anillo.</li>
+<li><strong>En el simulador</strong> no hay tormenta: con dos cables usa uno y deja el otro de <strong>respaldo</strong>. Cortá el que está usando (<strong>Fallas en vivo</strong>) y repetí el ping: pasa por el otro.</li>
+<li><strong>No se suman</strong>: dos cables de 100 Mbps no dan 200. Para eso haría falta agregación de enlaces (EtherChannel/LACP), que el simulador no modela, igual que STP.</li>
+</ul>
 <h2 id="wi-fi-router-inalámbrico-y-punto-de-acceso">Wi-Fi: router inalámbrico y punto de acceso</h2>
 <p>Cada interfaz inalámbrica tiene un modo de radio, que elegís en la pestaña Interfaces del panel derecho. En modo <strong>ap</strong> sostiene la red Wi-Fi (la celda) y admite varios clientes; en modo <strong>cliente</strong> se asocia a un ap; en modo <strong>bridge</strong> une dos puntos a distancia. Dos clientes no se conectan entre sí: siempre hace falta un ap.</p>
 <p>En el ejemplo <em>Complejo turístico</em> vas a ver los dos usos. <strong>R1</strong> es un router inalámbrico: su wlan0 en modo ap crea una subred nueva (10.45.7.0/26) para los huéspedes, y R1 enruta entre esa red y las demás. <strong>AP-Admin</strong> es un punto de acceso: cuelga del switch de Administración y extiende al aire una subred que ya existía (10.45.7.64/27). Un AP no enruta, igual que un switch.</p>
