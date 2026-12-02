@@ -7097,6 +7097,69 @@ var Motor = (function () {
       [seguia, rEnl.interfaces[0].habilitada, buscarInterfaz(rEnl, "eth0.10").habilitada], [[false, false], true, true]);
   }
 
+  /* Dos cables entre los mismos switches (SRE-1770). Sin STP no hay árbol de expansión: el simulador no se
+   * cuelga ni pierde conectividad, usa un solo cable (redundancia, no agregación) y el otro entra si el primero
+   * se corta. Estas pruebas fijan ese comportamiento. */
+  function redDosCables(opciones) {
+    opciones = opciones || {};
+    var pc1 = fabPc("pc1", "192.168.10.11", 24, null), pc2 = fabPc("pc2", "192.168.10.12", 24, null);
+    var sw1 = fabSwitch("sw1"), sw2 = fabSwitch("sw2");
+    var enlaces = [fabEnlace("a1", "pc1", "eth0", "sw1", "fa0/1"), fabEnlace("a2", "pc2", "eth0", "sw2", "fa0/1"),
+      fabEnlace("c1", "sw1", "fa0/7", "sw2", "fa0/7"), fabEnlace("c2", "sw1", "fa0/8", "sw2", "fa0/8")];
+    if (opciones.vlan) {
+      [sw1, sw2].forEach(function (sw) { sw.interfaces[0].vlan = { modo: "acceso", id: 10 }; });
+      var troncal = function () { return { modo: "troncal", permitidas: [10, 20], nativa: 10 }; };
+      [sw1, sw2].forEach(function (sw) { sw.interfaces[6].vlan = troncal(); });
+      // El segundo cable: otro troncal, un acceso en la misma VLAN o un troncal que no lleva la VLAN 10.
+      if (opciones.segundo === "troncal") { [sw1, sw2].forEach(function (sw) { sw.interfaces[7].vlan = troncal(); }); }
+      if (opciones.segundo === "acceso") { [sw1, sw2].forEach(function (sw) { sw.interfaces[7].vlan = { modo: "acceso", id: 10 }; }); }
+      if (opciones.segundo === "otra") { [sw1, sw2].forEach(function (sw) { sw.interfaces[7].vlan = { modo: "troncal", permitidas: [20, 30], nativa: 20 }; }); }
+    }
+    (opciones.caidos || []).forEach(function (id) { enlaces.filter(function (e) { return e.id === id; })[0].estado = "down"; });
+    return fabTopo([pc1, pc2, sw1, sw2], enlaces);
+  }
+
+  function pruebasDosCables(comparar) {
+    function cablesDelPing(topo) {
+      var r = ping(crearEstado(topo), "pc1", "192.168.10.12");
+      return [r.exito ? "ok" : r.diagnostico.codigo, r.exito ? r.tramas[0].enlaces.join(",") : ""];
+    }
+    comparar("dos cables entre switches, sin VLAN: llega y usa un solo cable (el primero)", cablesDelPing(redDosCables()), ["ok", "a1,c1,a2"]);
+    comparar("dos cables, sin VLAN: si el primero se corta, entra el segundo (respaldo)", cablesDelPing(redDosCables({ caidos: ["c1"] })), ["ok", "a1,c2,a2"]);
+    comparar("dos cables, sin VLAN: con los dos cortados no llega (D20)", cablesDelPing(redDosCables({ caidos: ["c1", "c2"] })), ["D20", ""]);
+    comparar("dos cables, sin VLAN: la difusión recorre un cable entre los switches, no los dos (no hay agregación)",
+      Object.keys(recorrerSegmento(crearEstado(redDosCables()), "pc1", "eth0")).map(function (k) { return recorrerSegmento(crearEstado(redDosCables()), "pc1", "eth0")[k].enlace; })
+        .filter(function (x, i, a) { return x && a.indexOf(x) === i && /^c/.test(x); }), ["c1"]);
+    comparar("dos cables, sin VLAN: los dos cables están en el mismo dominio de broadcast",
+      dominios(crearEstado(redDosCables())).broadcast.map(function (d) { return d.enlaces.slice().sort().join(","); }), ["a1,a2,c1,c2"]);
+    var e = crearEstado(redDosCables());
+    ping(e, "pc1", "192.168.10.12");
+    comparar("dos cables, sin VLAN: cada switch aprende la MAC por un solo puerto (la tabla no se duplica)",
+      [tablaMac(e, "sw1").filter(function (x) { return x.puerto !== "fa0/1"; }).map(function (x) { return x.puerto; }),
+        tablaMac(e, "sw2").filter(function (x) { return x.puerto !== "fa0/1"; }).map(function (x) { return x.puerto; })], [["fa0/7"], ["fa0/7"]]);
+    comparar("dos cables, sin VLAN: no hay ningún aviso", ["sw1", "sw2", "pc1"].map(function (id) { return advertenciasDe(crearEstado(redDosCables()), id).length; }), [0, 0, 0]);
+
+    comparar("dos troncales con VLAN: llega por el primero, y por el segundo si el primero se corta",
+      [cablesDelPing(redDosCables({ vlan: true, segundo: "troncal" })), cablesDelPing(redDosCables({ vlan: true, segundo: "troncal", caidos: ["c1"] }))],
+      [["ok", "a1,c1,a2"], ["ok", "a1,c2,a2"]]);
+    comparar("un troncal y un acceso en la misma VLAN: llega y el segundo es respaldo",
+      [cablesDelPing(redDosCables({ vlan: true, segundo: "acceso" })), cablesDelPing(redDosCables({ vlan: true, segundo: "acceso", caidos: ["c1"] }))],
+      [["ok", "a1,c1,a2"], ["ok", "a1,c2,a2"]]);
+    comparar("un troncal que no lleva la VLAN 10 no es respaldo: cortado el primero, no llega (D39)",
+      [cablesDelPing(redDosCables({ vlan: true, segundo: "otra" }))[0], cablesDelPing(redDosCables({ vlan: true, segundo: "otra", caidos: ["c1"] }))[0]], ["ok", "D39"]);
+
+    // Anillo de tres switches
+    function anillo(caidos) {
+      var sws = ["sw1", "sw2", "sw3"].map(function (id) { return fabSwitch(id); });
+      var enl = [fabEnlace("a1", "pc1", "eth0", "sw1", "fa0/1"), fabEnlace("a2", "pc2", "eth0", "sw3", "fa0/1"),
+        fabEnlace("r12", "sw1", "fa0/7", "sw2", "fa0/7"), fabEnlace("r23", "sw2", "fa0/8", "sw3", "fa0/8"), fabEnlace("r31", "sw3", "fa0/7", "sw1", "fa0/8")];
+      (caidos || []).forEach(function (id) { enl.filter(function (x) { return x.id === id; })[0].estado = "down"; });
+      return fabTopo([fabPc("pc1", "192.168.10.11", 24, null), fabPc("pc2", "192.168.10.12", 24, null)].concat(sws), enl);
+    }
+    comparar("anillo de tres switches: llega por el lado corto, y por el otro si ese cable se corta",
+      [cablesDelPing(anillo()), cablesDelPing(anillo(["r31"]))], [["ok", "a1,r31,a2"], ["ok", "a1,r12,r23,a2"]]);
+  }
+
   function autopruebas() {
     var total = 0;
     var pasadas = 0;
@@ -7263,6 +7326,7 @@ var Motor = (function () {
 
     pruebasGuia(comparar);
     pruebasVlan(comparar);
+    pruebasDosCables(comparar);
 
     // 13. D13: destino apagado.
     (function () {
