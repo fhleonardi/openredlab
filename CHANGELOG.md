@@ -12,7 +12,7 @@ Los archivos de red llevan el número de su formato (`version`) y la versión de
 
 ## 1.29.1 — 2026-12-02
 
-- **Arreglo** (SRE-1773). Un troncal con muchas VLAN permitidas, como `1-4094`, trababa el simulador entre 10 y 15 segundos cada vez que se redibujaba la red. Contar los dominios ahora recorre sólo las VLAN que pueden formar uno (la 1, las de acceso, las nativas y las de las subinterfaces) y las cuentas son las mismas.
+- **Arreglo** (SRE-1773). Un troncal con muchas VLAN permitidas, como `1-4094`, podía trabar el simulador en cada redibujo (entre 10 y 15 segundos en la red con la que se midió, en Chrome). Contar los dominios ahora recorre sólo las VLAN que pueden formar uno (la 1, las de acceso, las nativas y las de las subinterfaces) y las cuentas son las mismas.
 
 ## 1.29.0 — 2026-12-02
 

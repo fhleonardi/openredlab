@@ -6965,7 +6965,7 @@ var Motor = (function () {
     comparar("troncal 1-4094: los dominios son los mismos que permitiendo sólo las VLAN que la red usa", conTodas, conPocas);
     comparar("troncal 1-4094: hay un dominio por VLAN usada (10, 20, la de la subinterfaz 30 y la nativa 99)",
       conTodas.map(function (x) { return Number(x.split(" ")[0]); }).sort(function (a, b) { return a - b; }), [10, 20, 30, 99]);
-    // El margen es amplio a propósito: antes del arreglo tardaba más de un minuto.
+    // El margen es amplio a propósito: antes del arreglo, esta cuenta tardaba en Node más de un minuto.
     comparar("troncal 1-4094: contar los dominios no recorre las 4094 VLAN", tardo < 10000, true);
   }
 
