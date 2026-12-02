@@ -4226,6 +4226,14 @@ var Autotest = (function () {
       if (rotulos().length !== 2) { prob.push("al restaurar el cable no vuelve el aviso"); }
       UI.setModo("docente");
       if (/tormenta de broadcast/.test(avisos())) { prob.push("en modo Docente los avisos de configuración tienen que ocultarse"); }
+      if (rotulos().length !== 0 || cables(/bucle de capa 2/).length !== 0) { prob.push("en modo Docente el lienzo delata el bucle"); }
+      UI.setModo("topologia");
+      if (rotulos().length !== 2) { prob.push("al volver a Topología no vuelven las marcas"); }
+      // Un laboratorio (una red con objetivos) no delata un bucle plantado.
+      var lab = clonar(ejemploPorId("dos-cables").topologia);
+      lab.escenario = { fallas: [], objetivos: [{ texto: "PC-1 llega a PC-2", tipo: "ping", origen: "pc1", destino: "192.168.1.20" }] };
+      UI.cargarTopologia(lab);
+      if (rotulos().length !== 0 || cables(/bucle de capa 2/).length !== 0 || /tormenta de broadcast/.test(avisos())) { prob.push("un laboratorio delata el bucle"); }
       if (prob.length === 0) { return fila(59, nombre, true, "Los dos cables quedan marcados y SW1 avisa la tormenta que habría sin STP; el ping va por el primero, pasa al segundo cuando ése se corta, y entonces el aviso desaparece."); }
       return fila(59, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {

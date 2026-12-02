@@ -324,7 +324,7 @@ En la pestaña **Interfaces** de un switch elegís, por puerto, si es de acceso 
 Abrí el ejemplo *Dos cables entre switches (bucle)*. Los dos cables que unen los switches aparecen marcados como **bucle**, y en la pestaña Estado de cada switch está el aviso.
 
 - **En una red real**, sin STP, un broadcast sale por un cable, vuelve por el otro y vuelve a salir, sin parar: es una **tormenta de broadcast**, y la red se cae. Pasa lo mismo con tres o más switches unidos en anillo.
-- **En el simulador** no hay tormenta: usa un solo cable y deja el otro de **respaldo**. Cortá el que está usando (**Fallas en vivo**) y repetí el ping: pasa por el otro.
+- **En el simulador** no hay tormenta: con dos cables usa uno y deja el otro de **respaldo**. Cortá el que está usando (**Fallas en vivo**) y repetí el ping: pasa por el otro.
 - **No se suman**: dos cables de 100 Mbps no dan 200. Para eso haría falta agregación de enlaces (EtherChannel/LACP), que el simulador no modela, igual que STP.
 
 ## Wi-Fi: router inalámbrico y punto de acceso

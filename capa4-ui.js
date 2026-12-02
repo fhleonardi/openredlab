@@ -2378,7 +2378,7 @@ var UI = (function () {
     return info;
   }
 
-  var TEXTO_BUCLE = "forma parte de un bucle de capa 2: sin STP, en un equipo real sería una tormenta de broadcast; el simulador usa un solo cable y deja el otro de respaldo";
+  var TEXTO_BUCLE = "forma parte de un bucle de capa 2: sin STP, en un equipo real sería una tormenta de broadcast; el simulador usa un camino sin vueltas y deja de respaldo los cables que sobran";
 
   // Lo que dice de un cable su cartel y su nombre accesible; vacío si no hay nada de VLAN que decir.
   function textoVlanEnlace(e) {
@@ -2472,7 +2472,7 @@ var UI = (function () {
     // Los cables que cierran un bucle de capa 2 (sin STP): se marcan en su rótulo y en su cartel.
     S.enlacesEnBucle = {};
     try {
-      if (S.estado && Motor.buclesL2) { Motor.buclesL2(S.estado).forEach(function (b) { b.enlaces.forEach(function (id) { S.enlacesEnBucle[id] = true; }); }); }
+      if (S.estado && Motor.buclesL2 && !sinAvisosDeDiseno()) { Motor.buclesL2(S.estado).forEach(function (b) { b.enlaces.forEach(function (id) { S.enlacesEnBucle[id] = true; }); }); }
     } catch (eBucle) { S.enlacesEnBucle = {}; }
     while (S.capaEnlaces.firstChild) { S.capaEnlaces.removeChild(S.capaEnlaces.firstChild); }
     while (S.capaNodos.firstChild) { S.capaNodos.removeChild(S.capaNodos.firstChild); }
@@ -4225,7 +4225,7 @@ var UI = (function () {
     reconstruirEstado(); renderLienzo(); renderPropiedades();
     var extra = "";
     if (S.enlacesEnBucle && S.enlacesEnBucle[nuevo.id]) {
-      extra = " Ojo: este cable cierra un bucle de capa 2. Sin STP, en un equipo real sería una tormenta de broadcast; el simulador usa un solo cable y deja el otro de respaldo.";
+      extra = " Ojo: este cable cierra un bucle de capa 2. Sin STP, en un equipo real sería una tormenta de broadcast; el simulador usa un camino sin vueltas y deja de respaldo los cables que sobran.";
     }
     if (nuevo.tipo === "wireless") {
       var dist = Math.round(Math.sqrt(Math.pow(od.x - d.x, 2) + Math.pow(od.y - d.y, 2)));
@@ -6037,6 +6037,17 @@ var UI = (function () {
       : "ninguna")));
   }
 
+  // Un laboratorio (una red con objetivos) no avisa sus fallas plantadas, en ningún modo: encontrarlas es
+  // el ejercicio. El modo Docente tampoco. Vale para la pestaña Estado y para las marcas del lienzo.
+  function esLaboratorioAbierto() {
+    var esc = S.topologia && S.topologia.escenario;
+    return !!(esc && esc.objetivos && esc.objetivos.length);
+  }
+
+  function sinAvisosDeDiseno() {
+    return S.modo === "docente" || esLaboratorioAbierto();
+  }
+
   function panelEstado(c, d) {
     var prim = primeraIp(d);
     c.appendChild(el("p", "", "MAC: " + escapar(prim ? (prim.mac || "—") : "—") + "<br>Enlace: " +
@@ -6059,11 +6070,8 @@ var UI = (function () {
         c.appendChild(el("p", "", "<b>Tabla MAC" + (d.tipo === "router" ? " del bridge" : "") + ":</b><br>" +
           (mac.length ? escapar(mac.map(function (x) { return x.mac + " → " + x.puerto + (conVlan ? " (VLAN " + (x.vlan || 1) + ")" : ""); }).join(", ")) : "vacía")));
       }
-      // Un laboratorio (una red con objetivos) no avisa sus fallas plantadas,
-      // en ningún modo: encontrarlas es el ejercicio. El modo Docente tampoco.
-      var esc = S.topologia.escenario;
-      var esLaboratorio = !!(esc && esc.objetivos && esc.objetivos.length);
-      var sinAvisos = S.modo === "docente" || esLaboratorio;
+      var esLaboratorio = esLaboratorioAbierto();
+      var sinAvisos = sinAvisosDeDiseno();
       var avisos = [];
       try {
         avisos = sinAvisos ? [] : (Motor.advertenciasDe(S.estado, d.id) || []);
@@ -8843,7 +8851,7 @@ var UI = (function () {
     caja.appendChild(el("section", "",
       "<h3>Qué simplifica el simulador</h3><ul>" +
       "<li>Rutas a mano (sin OSPF, BGP ni RIP); sin STP ni IPv6.</li>" +
-      "<li>Sin STP: dos cables entre los mismos switches (o un anillo) forman un bucle de capa 2 y el simulador lo avisa. Usa un solo cable y deja el otro de respaldo, que entra si el primero se corta: no suma los enlaces (no hay agregación) ni arma una tormenta de broadcast.</li>" +
+      "<li>Sin STP: dos cables entre los mismos switches (o un anillo) forman un bucle de capa 2 y el simulador lo avisa. Cada trama va por un camino sin vueltas y los cables que sobran quedan de respaldo, por si ese camino se corta: no suma los enlaces (no hay agregación) ni arma una tormenta de broadcast.</li>" +
       "<li>VLAN: sin VTP, DTP ni STP por VLAN, sin QinQ y sin switch de capa 3 (enruta el router, con subinterfaces); los nombres valen para toda la red, y el hub repite la etiqueta.</li>" +
       "<li>NAT de salida y redirección de puertos; DHCP, un rango por router; wireless, sólo distancia (" + alcance + " m; la escala del dibujo es aproximada).</li>" +
       "<li>Reglas: red, protocolo, puerto y entrada.</li>" +
