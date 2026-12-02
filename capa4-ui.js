@@ -2378,6 +2378,8 @@ var UI = (function () {
     return info;
   }
 
+  var TEXTO_BUCLE = "forma parte de un bucle de capa 2: sin STP, en un equipo real sería una tormenta de broadcast; el simulador usa un solo cable y deja el otro de respaldo";
+
   // Lo que dice de un cable su cartel y su nombre accesible; vacío si no hay nada de VLAN que decir.
   function textoVlanEnlace(e) {
     var info = infoVlanEnlace(e);
@@ -2467,6 +2469,11 @@ var UI = (function () {
     actualizarHerramientasFalla();
     var svgNS = "http://www.w3.org/2000/svg";
     S.vlanesUso = Escenarios.vlanesEnUso ? Escenarios.vlanesEnUso(S.topologia) : [];
+    // Los cables que cierran un bucle de capa 2 (sin STP): se marcan en su rótulo y en su cartel.
+    S.enlacesEnBucle = {};
+    try {
+      if (S.estado && Motor.buclesL2) { Motor.buclesL2(S.estado).forEach(function (b) { b.enlaces.forEach(function (id) { S.enlacesEnBucle[id] = true; }); }); }
+    } catch (eBucle) { S.enlacesEnBucle = {}; }
     while (S.capaEnlaces.firstChild) { S.capaEnlaces.removeChild(S.capaEnlaces.firstChild); }
     while (S.capaNodos.firstChild) { S.capaNodos.removeChild(S.capaNodos.firstChild); }
     var porId = {};
@@ -2540,9 +2547,14 @@ var UI = (function () {
     }
     actualizarContadores(calculados);
 
+    // Los cables que unen los mismos dos equipos (dos cables entre switches) escalonan sus rótulos para no pisarse.
+    var paralelos = {};
     (S.topologia.enlaces || []).forEach(function (e) {
       var a = porId[e.a.dispositivo], b = porId[e.b.dispositivo];
       if (!a || !b) { return; }
+      var parClave = [e.a.dispositivo, e.b.dispositivo].sort().join("|");
+      var lugarParalelo = paralelos[parClave] || 0;
+      paralelos[parClave] = lugarParalelo + 1;
       var g = document.createElementNS(svgNS, "g");
       g.setAttribute("class", "enlace");
       g.setAttribute("tabindex", "0");
@@ -2550,7 +2562,7 @@ var UI = (function () {
       g.setAttribute("aria-label", mayus(cableTexto(e)) + (nombreCable(e) !== e.id ? ", «" + nombreCable(e) + "»" : "") + ", " + palabraCable(e.tipo) + ", " + (enlaceEnFalla(e) ? "cortado en vivo" : (e.estado === "up" ? "activo" : "caído")) +
         ", del " + puertoTexto(e.a.dispositivo, e.a.interfaz).replace(/^el /, "") +
         " al " + puertoTexto(e.b.dispositivo, e.b.interfaz).replace(/^el /, "") +
-        (textoVlanEnlace(e) ? ", " + textoVlanEnlace(e) : ""));
+        (textoVlanEnlace(e) ? ", " + textoVlanEnlace(e) : "") + (S.enlacesEnBucle && S.enlacesEnBucle[e.id] ? ", " + TEXTO_BUCLE : ""));
       var pa = puntoPuerto(a, e.a.interfaz);
       var pb = puntoPuerto(b, e.b.interfaz);
       var x1 = pa.x, y1 = pa.y, x2 = pb.x, y2 = pb.y;
@@ -2637,15 +2649,28 @@ var UI = (function () {
           }
         }
       }
+      // Un cable que cierra un bucle de capa 2 lleva un halo ámbar debajo (no con un dominio elegido: ahí manda su color).
+      if (S.enlacesEnBucle && S.enlacesEnBucle[e.id] && !S.verDominios && e.tipo !== "wireless") {
+        var haloBucle = document.createElementNS(svgNS, "line");
+        haloBucle.setAttribute("x1", x1); haloBucle.setAttribute("y1", y1); haloBucle.setAttribute("x2", x2); haloBucle.setAttribute("y2", y2);
+        haloBucle.setAttribute("stroke-width", "12"); haloBucle.setAttribute("stroke-linecap", "round"); haloBucle.setAttribute("opacity", "0.4");
+        haloBucle.setAttribute("pointer-events", "none");
+        pintarSvg(haloBucle, "stroke", "var(--sim-aviso)");
+        g.insertBefore(haloBucle, g.firstChild);
+      }
       g.appendChild(dib);
       if (dib2) { g.appendChild(dib2); }
       if (centro) { g.appendChild(centro); }
       var mid = document.createElementNS(svgNS, "text");
-      mid.setAttribute("x", (x1 + x2) / 2 + 6); mid.setAttribute("y", (y1 + y2) / 2 - 6);
+      mid.setAttribute("x", (x1 + x2) / 2 + 6); mid.setAttribute("y", (y1 + y2) / 2 - 6 - lugarParalelo * 14);
       mid.setAttribute("font-size", S.presentacion ? String(Math.round(15 * escalaRotulos())) : "12");
       pintarSvg(mid, "fill", colorEnlace(e));
       mid.textContent = nombreCable(e) + (enlaceEnFalla(e) ? " \u26A1 cortado en vivo" : (e.estado === "down" ? " (caído)"
         : ""));
+      if (S.enlacesEnBucle && S.enlacesEnBucle[e.id]) {
+        mid.textContent += " · bucle";
+        pintarSvg(mid, "fill", "var(--sim-aviso)");
+      }
       if (sinSenal) {
         mid.textContent = sinSenal.codigo === "D37" ? "faltan " + sinSenal.ctx.faltan + " dB" : "mal conectado";
         var haciaA = Motor.esOnt(buscarDisp(e.a.dispositivo)) ? 0.35 : (Motor.esOnt(buscarDisp(e.b.dispositivo)) ? 0.65 : 0.5);
@@ -3068,7 +3093,8 @@ var UI = (function () {
       escapar(String(e.retardoMs)) + " ms<br>estado " + (enlaceEnFalla(e) ? "cortado en vivo" : escapar(e.estado)) + d +
       (esCablePon(e) ? "<br>longitud " + textoDb(kmDeCable(e)) + " km" : "") +
       (sinSenalPon(e) ? "<br>" + escapar(sinSenalPon(e).detalle) : "") +
-      (textoVlanEnlace(e) ? "<br>" + escapar(textoVlanEnlace(e)) : "");
+      (textoVlanEnlace(e) ? "<br>" + escapar(textoVlanEnlace(e)) : "") +
+      (S.enlacesEnBucle && S.enlacesEnBucle[e.id] ? "<br><b>Bucle de capa 2:</b> " + escapar(TEXTO_BUCLE) : "");
     S.tooltip.style.display = "block";
     posicionarTip(ev);
   }
@@ -4198,10 +4224,13 @@ var UI = (function () {
     S.cableOrigen = null;
     reconstruirEstado(); renderLienzo(); renderPropiedades();
     var extra = "";
+    if (S.enlacesEnBucle && S.enlacesEnBucle[nuevo.id]) {
+      extra = " Ojo: este cable cierra un bucle de capa 2. Sin STP, en un equipo real sería una tormenta de broadcast; el simulador usa un solo cable y deja el otro de respaldo.";
+    }
     if (nuevo.tipo === "wireless") {
       var dist = Math.round(Math.sqrt(Math.pow(od.x - d.x, 2) + Math.pow(od.y - d.y, 2)));
       var umbral = (S.estado && S.estado.umbralWireless) || 250;
-      if (dist > umbral) { extra = " Ojo: están a " + dist + " m y el alcance es de " + umbral + " m, así que la señal no va a llegar."; }
+      if (dist > umbral) { extra += " Ojo: están a " + dist + " m y el alcance es de " + umbral + " m, así que la señal no va a llegar."; }
     }
     avisoCable("cable", "Cable " + palabraCable(nuevo.tipo) + " conectado entre " + nombreDe(o.dispositivo) + " (" + o.interfaz + ") y " +
       (d.nombre || d.id) + " (" + iface.id + ")." + extra);
@@ -8814,6 +8843,7 @@ var UI = (function () {
     caja.appendChild(el("section", "",
       "<h3>Qué simplifica el simulador</h3><ul>" +
       "<li>Rutas a mano (sin OSPF, BGP ni RIP); sin STP ni IPv6.</li>" +
+      "<li>Sin STP: dos cables entre los mismos switches (o un anillo) forman un bucle de capa 2 y el simulador lo avisa. Usa un solo cable y deja el otro de respaldo, que entra si el primero se corta: no suma los enlaces (no hay agregación) ni arma una tormenta de broadcast.</li>" +
       "<li>VLAN: sin VTP, DTP ni STP por VLAN, sin QinQ y sin switch de capa 3 (enruta el router, con subinterfaces); los nombres valen para toda la red, y el hub repite la etiqueta.</li>" +
       "<li>NAT de salida y redirección de puertos; DHCP, un rango por router; wireless, sólo distancia (" + alcance + " m; la escala del dibujo es aproximada).</li>" +
       "<li>Reglas: red, protocolo, puerto y entrada.</li>" +
