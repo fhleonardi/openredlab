@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.29.1 — 2026-12-02
+
+- **Arreglo** (SRE-1773). Un troncal con muchas VLAN permitidas, como `1-4094`, podía trabar el simulador en cada redibujo (entre 10 y 15 segundos en la red con la que se midió, en Chrome). Contar los dominios ahora recorre sólo las VLAN que pueden formar uno (la 1, las de acceso, las nativas y las de las subinterfaces) y las cuentas son las mismas.
+
 ## 1.29.0 — 2026-12-02
 
 - **Se ve cuándo hay un ejercicio abierto**. Bajo la barra aparece una franja de color que dice si la red es un **laboratorio** (ámbar) o un **desafío VLSM** (violeta), con su nombre, cuántos objetivos, sectores o fallas tiene y con qué botón se comprueba. Se ve en cualquier modo, también en Presentación, y no aparece en una red libre.

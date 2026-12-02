@@ -2053,6 +2053,24 @@ var Motor = (function () {
     return usadas.sort(function (a, b) { return a - b; });
   }
 
+  // Las VLAN que pueden formar un dominio de broadcast: la 1, las de acceso, las nativas y las de las
+  // subinterfaces. Una que sólo figura en la lista de algún troncal viaja siempre etiquetada y no llega a
+  // ninguna interfaz, así que su dominio se descartaría: no se calcula (con «1-4094», trababa la interfaz).
+  function vlanesDeDominio(devs) {
+    var usadas = [VLAN_DE_FABRICA], ya = {};
+    ya[VLAN_DE_FABRICA] = true;
+    function sumar(v) { if (idVlanValido(v) && !ya[v]) { ya[v] = true; usadas.push(v); } }
+    devs.forEach(function (dev) {
+      dev.interfaces.forEach(function (f) {
+        if (esSubinterfaz(f)) { sumar(f.vlan); return; }
+        if (!entiendeVlan(dev)) { return; }
+        var cfg = vlanDePuerto(f);
+        sumar(cfg.modo === "acceso" ? cfg.id : cfg.nativa);
+      });
+    });
+    return usadas.sort(function (a, b) { return a - b; });
+  }
+
   /* Dominios de broadcast con VLAN: unión de conjuntos sobre pares (enlace, etiqueta). Un troncal
    * lleva un par por VLAN, así que puede quedar en varios dominios. Un switch une los pares de cada
    * VLAN; un hub, los de cada etiqueta; un AP, una OLT o un splitter, los sin etiqueta; un router o
@@ -2061,7 +2079,7 @@ var Motor = (function () {
    * une (más de una si las nativas no coinciden) y sus interfaces de capa 3. Un dominio sólo con
    * tramos etiquetados de una VLAN que nadie usa en ese segmento no cuenta. */
   function dominiosBroadcast(estado, enlaces, devs) {
-    var enUso = vlanesEnUso(devs);
+    var enUso = vlanesDeDominio(devs);
     var porId = {};
     enlaces.forEach(function (e) { porId[e.id] = e; });
     function nodo(idEnlace, etiqueta) { return idEnlace + "|" + (etiqueta === null ? "-" : etiqueta); }
@@ -6913,6 +6931,44 @@ var Motor = (function () {
         tablaMac(estPuente, "r1").map(function (x) { return x.puerto; })], [true, "a1,b1", ["e1"]]);
   }
 
+  /* Un troncal «1-4094» (SRE-1773): contar los dominios recorría las 4094 VLAN y trababa la interfaz. Sólo
+   * forman dominio la 1, las de acceso, las nativas y las de las subinterfaces. */
+  function pruebasTroncalAmplio(comparar) {
+    function red(permitidas) {
+      var troncal = function () { return { modo: "troncal", permitidas: permitidas.slice(), nativa: 99 }; };
+      var sw1 = fabSwitch("sw1"), sw2 = fabSwitch("sw2"), hub = fabSwitch("h1");
+      hub.modelo = "hub";
+      sw1.interfaces[0].vlan = { modo: "acceso", id: 10 };
+      sw1.interfaces[1].vlan = { modo: "acceso", id: 20 };
+      sw2.interfaces[0].vlan = { modo: "acceso", id: 10 };
+      sw1.interfaces[6].vlan = troncal(); sw2.interfaces[6].vlan = troncal();
+      sw1.interfaces[7].vlan = troncal(); sw2.interfaces[7].vlan = troncal();
+      var r1 = fabRouter("r1", [{ id: "g0" }]);
+      r1.interfaces[0].subinterfaces = [{ vlan: 10, ip: "192.168.10.1", prefijo: 24 }, { vlan: 30, ip: "192.168.30.1", prefijo: 24 }];
+      return fabTopo([fabPc("pc1", "192.168.10.11", 24, null), fabPc("pc2", "192.168.10.12", 24, null), fabPc("pc3", "192.168.20.13", 24, null),
+        fabPc("pc4", "192.168.99.14", 24, null), sw1, sw2, hub, r1],
+        [fabEnlace("a1", "pc1", "eth0", "sw1", "fa0/1"), fabEnlace("a3", "pc3", "eth0", "sw1", "fa0/2"), fabEnlace("a2", "pc2", "eth0", "sw2", "fa0/1"),
+          fabEnlace("t1", "sw1", "fa0/7", "sw2", "fa0/7"), fabEnlace("tr", "sw1", "fa0/8", "r1", "g0"),
+          fabEnlace("th", "sw2", "fa0/8", "h1", "fa0/1"), fabEnlace("a4", "pc4", "eth0", "h1", "fa0/2")]);
+    }
+    function resumen(permitidas) {
+      return dominios(crearEstado(red(permitidas))).broadcast.map(function (d) {
+        return d.vlan + " [" + d.vlanes.join("+") + "] " + d.enlaces.slice().sort().join(",") + " " + d.puertos.slice().sort().join(",");
+      });
+    }
+    var todas = [];
+    for (var v = 1; v <= 4094; v++) { todas.push(v); }
+    var antes = Date.now();
+    var conTodas = resumen(todas);
+    var tardo = Date.now() - antes;
+    var conPocas = resumen([1, 10, 20, 30, 99]);
+    comparar("troncal 1-4094: los dominios son los mismos que permitiendo sólo las VLAN que la red usa", conTodas, conPocas);
+    comparar("troncal 1-4094: hay un dominio por VLAN usada (10, 20, la de la subinterfaz 30 y la nativa 99)",
+      conTodas.map(function (x) { return Number(x.split(" ")[0]); }).sort(function (a, b) { return a - b; }), [10, 20, 30, 99]);
+    // El margen es amplio a propósito: antes del arreglo, esta cuenta tardaba en Node más de un minuto.
+    comparar("troncal 1-4094: contar los dominios no recorre las 4094 VLAN", tardo < 10000, true);
+  }
+
   function autopruebas() {
     var total = 0;
     var pasadas = 0;
@@ -7080,6 +7136,7 @@ var Motor = (function () {
     pruebasGuia(comparar);
     pruebasVlan(comparar);
     pruebasDosCables(comparar);
+    pruebasTroncalAmplio(comparar);
 
     // 13. D13: destino apagado.
     (function () {
