@@ -3094,7 +3094,7 @@ var UI = (function () {
       (esCablePon(e) ? "<br>longitud " + textoDb(kmDeCable(e)) + " km" : "") +
       (sinSenalPon(e) ? "<br>" + escapar(sinSenalPon(e).detalle) : "") +
       (textoVlanEnlace(e) ? "<br>" + escapar(textoVlanEnlace(e)) : "") +
-      (S.enlacesEnBucle && S.enlacesEnBucle[e.id] ? "<br><b>Bucle de capa 2:</b> " + escapar(TEXTO_BUCLE) : "");
+      (S.enlacesEnBucle && S.enlacesEnBucle[e.id] ? "<br><b>Ojo:</b> " + escapar(TEXTO_BUCLE) : "");
     S.tooltip.style.display = "block";
     posicionarTip(ev);
   }
