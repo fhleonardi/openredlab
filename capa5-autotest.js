@@ -2019,6 +2019,46 @@ var Autotest = (function () {
       exportada.dispositivos.forEach(function (d) { if (d.id === "r2") { r2 = d; } });
       if (!r2 || r2.encendido !== true) { prob.push("la falla llegó a lo exportado"); }
       if (UI.alternarFalla("equipo", "no-existe") !== false) { prob.push("una falla sobre un equipo inexistente no se rechaza"); }
+      // Redibujar el panel por una falla no borra lo escrito y todavía sin confirmar.
+      UI.cargarTopologia(clonar(ejemploPorId("oficina-dns").topologia));
+      var cables = UI.topologiaActual().enlaces.map(function (e) { return e.id; });
+      var equipo = UI.topologiaActual().dispositivos.filter(function (d) { return d.tipo === "pc"; })[0].id;
+      var servidor = UI.topologiaActual().dispositivos.filter(function (d) { return d.tipo === "servidor"; })[0];
+      function enPanel(rotulo) { return document.querySelector(".simprop [aria-label='" + rotulo + "']"); }
+      function escribir(control, valor) {
+        control.value = valor;
+        control.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      UI.seleccionar(servidor.id);
+      document.getElementById("sim-tab-prop-servicios").click();
+      if (!enPanel("Nombre del servicio")) { prob.push("no está el formulario de otros servicios"); }
+      else {
+        escribir(enPanel("Nombre del servicio"), "Intranet");
+        escribir(enPanel("Protocolo"), "udp");
+        escribir(enPanel("Puerto"), "8080");
+        function borrador() { return [enPanel("Nombre del servicio").value, enPanel("Protocolo").value, enPanel("Puerto").value].join(" "); }
+        UI.alternarFalla("enlace", cables[0]);
+        if (borrador() !== "Intranet udp 8080") { prob.push("cortar un cable borra el servicio a medio escribir (" + borrador() + ")"); }
+        UI.alternarFalla("equipo", equipo);
+        if (borrador() !== "Intranet udp 8080") { prob.push("una segunda falla borra el servicio a medio escribir (" + borrador() + ")"); }
+        var restaurar = Array.prototype.filter.call(document.querySelectorAll("button"), function (b) { return b.textContent === "Restaurar todo"; })[0];
+        restaurar.click();
+        if (borrador() !== "Intranet udp 8080") { prob.push("«Restaurar todo» borra el servicio a medio escribir (" + borrador() + ")"); }
+      }
+      // Un valor inválido sigue escrito y marcado.
+      UI.seleccionar(null);
+      UI.seleccionarEnlace(cables[0]);
+      function nombreDelCable() {
+        var r = null;
+        document.querySelectorAll(".simprop label").forEach(function (l) { if (l.textContent === "Nombre") { r = document.getElementById(l.htmlFor); } });
+        return r;
+      }
+      var otroCable = UI.topologiaActual().enlaces.filter(function (e) { return e.id !== cables[0]; })[0].id;
+      escribir(nombreDelCable(), otroCable);
+      UI.alternarFalla("enlace", cables[0]);
+      if (nombreDelCable().value !== otroCable || !nombreDelCable().classList.contains("invalido")) { prob.push("una falla borra o deja de marcar un valor inválido"); }
+      if (cable(cables[0]).nombre === otroCable) { prob.push("una falla confirma un valor inválido"); }
+      UI.alternarFalla("enlace", cables[0]);
       UI.cargarTopologia(clonar(ejemploPorId("complejo").topologia));
       var quedan = UI.fallasEnVivo();
       if (quedan.enlaces.length || quedan.equipos.length) { prob.push("cargar otra red no limpia las fallas"); }
@@ -4198,10 +4238,14 @@ var Autotest = (function () {
       function rotulos() {
         return Array.prototype.filter.call(document.querySelectorAll(".enlace text"), function (t) { return /· bucle/.test(t.textContent); });
       }
+      // Lo que dice el panel tal como está, sin volver a elegir el equipo.
+      function panel() {
+        return Array.prototype.map.call(document.querySelectorAll(".simprop .advertencia"), function (a) { return a.textContent; }).join(" ");
+      }
       function avisos() {
         UI.seleccionar("sw1");
         document.querySelector("#sim-tab-prop-estado").click();
-        return Array.prototype.map.call(document.querySelectorAll(".simprop .advertencia"), function (a) { return a.textContent; }).join(" ");
+        return panel();
       }
       // La red como la ve la simulación: el diseño con las fallas en vivo aplicadas.
       function ping() {
@@ -4224,6 +4268,27 @@ var Autotest = (function () {
       if (rotulos().length !== 0 || /Bucle de capa 2/.test(avisos())) { prob.push("con un solo cable en servicio sigue avisando el bucle"); }
       UI.alternarFalla("enlace", "c1");
       if (rotulos().length !== 2) { prob.push("al restaurar el cable no vuelve el aviso"); }
+      // El panel abierto sigue a las fallas en vivo sin volver a elegir nada.
+      avisos();
+      UI.alternarFalla("enlace", "c1");
+      if (/Bucle de capa 2/.test(panel())) { prob.push("al cortar, el panel Estado abierto sigue avisando el bucle"); }
+      avisos();
+      UI.alternarFalla("enlace", "c1");
+      if (!/Bucle de capa 2/.test(panel())) { prob.push("al restaurar, el panel Estado abierto no vuelve a avisar"); }
+      UI.alternarFalla("enlace", "c1");
+      var todo = Array.prototype.filter.call(document.querySelectorAll("button"), function (b) { return b.textContent === "Restaurar todo"; })[0];
+      if (!todo) { prob.push("no está el botón «Restaurar todo»"); }
+      else {
+        avisos();
+        todo.click();
+        if (!/Bucle de capa 2/.test(panel())) { prob.push("con «Restaurar todo», el panel Estado abierto no vuelve a avisar"); }
+      }
+      UI.seleccionarEnlace("c1");
+      UI.alternarFalla("enlace", "c1");
+      if (!/Cortado en vivo/.test(panel())) { prob.push("al cortar el cable elegido, sus propiedades no lo dicen"); }
+      UI.seleccionarEnlace("c1");
+      UI.alternarFalla("enlace", "c1");
+      if (/Cortado en vivo/.test(panel())) { prob.push("al restaurar el cable elegido, sus propiedades siguen diciendo que está cortado"); }
       UI.setModo("docente");
       if (/tormenta de broadcast/.test(avisos())) { prob.push("en modo Docente los avisos de configuración tienen que ocultarse"); }
       if (rotulos().length !== 0 || cables(/bucle de capa 2/).length !== 0) { prob.push("en modo Docente el lienzo delata el bucle"); }
