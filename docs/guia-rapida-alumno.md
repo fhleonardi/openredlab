@@ -123,6 +123,10 @@ Cada paso lleva su **capa** (por ejemplo «Capa 2 · Enlace»): pasá el mouse p
 | **D35** | El simulador no tiene el árbol público de in-addr.arpa | La zona inversa del servidor: que la IP tenga su PTR en una zona que el lienzo tenga cargada |
 | **D36** | Esos puertos no se conectan así en una red GPON | La fibra va de la OLT a la entrada (in) del splitter, y de sus salidas a una ONT u otro splitter |
 | **D37** | La señal óptica no alcanza | La longitud de cada cable de fibra y cuántas salidas tienen los splitters del camino |
+| **D38** | Están en la misma red, pero en VLAN distintas | La VLAN de cada puerto en la pestaña Interfaces del switch: tienen que ser la misma, o hace falta un router |
+| **D39** | Esa VLAN no pasa por el troncal | Las VLAN permitidas del puerto troncal que nombra el diagnóstico, o si un puerto de acceso está unido a un troncal |
+| **D40** | Los extremos del cable no coinciden en la VLAN sin etiqueta | La VLAN nativa de las dos puntas del troncal: tiene que ser la misma |
+| **D41** | La puerta de enlace no está en la VLAN del equipo | La VLAN del puerto del equipo, y que el router tenga una subinterfaz para esa VLAN |
 
 ## La pestaña Cálculo de subred
 
@@ -257,7 +261,7 @@ Tené en cuenta:
 
 En la pestaña **Captura** elegís un cable (o todos), apretás **Iniciar captura** y después hacés pings, consultas DNS o conexiones en Simulación. Cada paquete que pase por ese cable aparece numerado, como en Wireshark: origen, destino, protocolo e información (por ejemplo `49612 → 80 [SYN] Seq=1000`). Al tocar uno, ves sus capas: la trama (MAC), el paquete IP (IP y TTL), el segmento TCP o el datagrama UDP (puertos, indicadores) y los datos de la aplicación.
 
-El **filtro** acepta palabras como `icmp`, `tcp`, `udp`, `dns` o `http`, y expresiones como `ip.addr==10.45.7.66`, `ip.src==…`, `ip.dst==…` o `tcp.port==80`, separadas por espacios (se tienen que cumplir todas). La captura guarda los últimos 500 paquetes y no muestra ARP ni DHCP.
+El **filtro** acepta palabras como `icmp`, `tcp`, `udp`, `dns` o `http`, y expresiones como `ip.addr==10.45.7.66`, `ip.src==…`, `ip.dst==…`, `tcp.port==80` o `vlan==10` (sola, `vlan` deja las tramas con etiqueta 802.1Q), separadas por espacios (se tienen que cumplir todas). Una trama etiquetada muestra `[VLAN 10]` en Info y la línea *802.1Q* entre la trama y el paquete IP; con un cable elegido, la etiqueta se ve sólo si ese cable la lleva. La captura guarda los últimos 500 paquetes y no muestra ARP ni DHCP.
 
 ## Hub, switch y router: los dominios
 
@@ -303,6 +307,17 @@ Un router como el MikroTik viene de fábrica con casi todos sus puertos en un **
 - Un ping de PC-1 al servidor sí pasa por el router: el servidor está en ether6, un puerto ruteado con otra red, y el TTL baja.
 
 En la pestaña **Interfaces** del router se marca qué puertos van **en el bridge** y se carga su IP. En el lienzo, los puertos del bridge tienen borde verde, y en la pestaña Estado se ve la tabla MAC del bridge. Un puerto del bridge no lleva IP propia: la IP va en el bridge.
+
+### VLAN: varias redes en un mismo switch
+
+Una **VLAN** parte un switch en redes de capa 2 que no se ven entre sí, aunque estén enchufadas al mismo aparato. Abrí el ejemplo *Oficina con VLAN*: Administración, Ventas y Gestión comparten dos switches, pero cada una es su propia red.
+
+- Un puerto de **acceso** pertenece a una sola VLAN y manda y recibe las tramas sin etiqueta. En el lienzo, el borde del puerto y el cable llevan el color de su VLAN.
+- Un puerto **troncal** (*trunk*) lleva varias VLAN por un solo cable, y a cada trama le pone una **etiqueta 802.1Q** con el número de VLAN. La VLAN **nativa** es la única que va sin etiqueta. Se dibuja con doble línea, y una fila de puntitos bajo el puerto dice qué VLAN lleva.
+- Dos equipos en VLAN distintas no se ven aunque tengan IP de la misma red: el diagnóstico es D38. Para pasar de una VLAN a otra hace falta un **router**: el de la oficina tiene una **subinterfaz** por VLAN (`g0/0.10`, `g0/0.20`) en un solo cable, y esa IP es la puerta de enlace de cada VLAN.
+- Un ping de PC-Admin-1 a PC-Ventas-1 pasa por el router: entra con la etiqueta de la VLAN 10, sale con la de la 20 y el TTL baja. Lo ves en **Cómo viaja el paquete**.
+
+En la pestaña **Interfaces** de un switch elegís, por puerto, si es de acceso (con su VLAN) o troncal (con las VLAN permitidas, por ejemplo `10,20,30-35`, y la nativa), y podés ponerles nombre a las VLAN. En la del router agregás las subinterfaces. Un valor fuera de rango (las VLAN van de 1 a 4094) se marca en el campo y no se aplica. Con **Dominios** en *de broadcast* hay un dominio por VLAN, y **Redes IP** dice a qué VLAN pertenece cada red.
 
 ## Wi-Fi: router inalámbrico y punto de acceso
 

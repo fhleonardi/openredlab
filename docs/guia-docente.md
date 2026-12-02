@@ -25,11 +25,12 @@ Esta guía explica cómo usar OpenRedLab en clase, qué mostrar en cada unidad d
 
 **Para proyectar.** La tecla **F** (o *Presentación*) oculta la paleta y las propiedades, agranda los rótulos y deja la franja de abajo en una línea. El simulador arranca en tema oscuro; si el proyector se ve mejor con fondo claro, está el botón **Tema claro**; el navegador recuerda la elección. Al abrir un ejemplo o un archivo, la red aparece entera en pantalla.
 
-**Los ejemplos.** En **Ejemplos…** hay dieciséis redes listas:
+**Los ejemplos.** En **Ejemplos…** hay dieciocho redes listas:
 
 | Para | Ejemplos |
 |---|---|
 | Direccionamiento y subnetting | *Básica*, *Dos subredes*, *Complejo turístico*, *Complejo roto (docente)* (con fallas y objetivos), *Desafío VLSM (complejo)*, *Router de 8 puertos* y *MikroTik de fábrica* |
+| Conmutación y VLAN (unidad 7) | *Oficina con VLAN* y *VLAN mal configuradas (docente)* (con fallas y objetivos) |
 | Topologías y dispositivos | *Topología en estrella*, *Bus (medio compartido con un hub)*, *Malla entre tres routers* y *Dos LAN unidas por una WAN* |
 | Internet, NAT y servicios | *Oficina con DNS propio*, *Dos ISP: peering y tránsito*, *Dos sitios por internet* y *Servidor publicado con redirección de puertos* |
 | Redes de acceso (unidad 7) | *Barrio con GPON* |
@@ -100,7 +101,16 @@ Abrí el resultado con **Importar**, acomodalo con **Ordenar** si hace falta y r
 2. Sacar un puerto del bridge en la pestaña Interfaces y ver que el equipo de ese puerto queda aislado hasta darle una red propia.
 3. Comparar con el ejemplo *Router de 8 puertos*, donde cada puerto es ruteado.
 
-El bridge tiene simplificaciones: es uno solo por router, sin VLAN ni STP.
+El bridge tiene simplificaciones: es uno solo por router, sin STP.
+
+**VLAN y troncales.** El ejemplo *Oficina con VLAN* tiene dos switches unidos por un troncal con tres VLAN: la 10 (Administración), la 20 (Ventas) y la 99 (Gestión, la nativa), y un router con una subinterfaz por VLAN (*router-on-a-stick*), NAT hacia internet y DHCP en la VLAN 20. Sirve para ver que un switch parte una red en dominios de broadcast que no se ven entre sí, y que para pasar de una VLAN a otra hace falta un router. Para trabajarlo:
+
+1. Hacer un ping dentro de la VLAN 10, entre los dos pisos, y mirar en *Cómo viaja el paquete* qué cable lleva la etiqueta 802.1Q y dónde la agrega y la quita cada switch.
+2. Hacer un ping de la VLAN 10 a la 20: pasa por el router, entra por una subinterfaz y sale por otra, con la etiqueta de cada una, y el TTL baja a 63.
+3. Pasar un puerto de acceso a otra VLAN y ver D38 (la misma red en VLAN distintas, aunque las IP sean de la misma red); sacar una VLAN de las permitidas de un troncal y ver D39; poner nativas distintas en las dos puntas del troncal y ver D40; borrar una subinterfaz y ver D41.
+4. Con *Dominios* en broadcast, comprobar que hay un dominio por VLAN y que el troncal pertenece a todos; con *Redes IP*, que cada red dice su VLAN.
+
+Cada puerto de acceso se pinta con el color de su VLAN, el troncal lleva una fila de puntitos (una por VLAN que lleva) y su cable se dibuja con doble línea. La Captura muestra `[VLAN n]` y la línea 802.1Q, y su filtro acepta `vlan` y `vlan==10`. Simplificaciones: sin VTP, DTP ni STP por VLAN, sin QinQ y sin switch de capa 3; los nombres de VLAN valen para toda la red y un hub repite la etiqueta.
 
 **Colisiones (CSMA/CD).** La herramienta **Transmitir a la vez** hace que dos equipos envíen en el mismo instante y muestra colisión, jam, espera y reintento sobre el lienzo, con una tabla de los valores sorteados. Sirve para la clase de medio compartido: (1) en *Bus (medio compartido con un hub)* pedir que **predigan** entre qué valores sortea cada estación después de la primera y la segunda colisión, antes de mirar la tabla; (2) juntar los resultados de varias pruebas del curso y comparar con la teoría (la primera espera coincide la mitad de las veces); (3) cambiar el hub por un switch (o abrir *Topología en estrella*) y discutir por qué desaparecen las colisiones. Cada prueba sortea esperas nuevas, y al recargar la página la secuencia vuelve a empezar, así que dos compus recién abiertas ven lo mismo si hacen lo mismo. Simplificaciones: las dos estaciones arrancan exactamente a la vez, la de menor espera transmite primero y no hay otro tráfico.
 
@@ -167,7 +177,7 @@ Si borrás o renombrás un equipo que una falla u objetivo usaba, el ítem queda
 
 **Recomendaciones:**
 
-- **Una falla, un síntoma claro.** Las fallas que mejor funcionan son las que el recorrido explica: máscara incorrecta (D09 o D14), puerta de enlace incorrecta (D09 o D10), ruta faltante (D11 a la ida, D12 a la vuelta), IP duplicada (D07), interfaz deshabilitada (D01), cable caído (D02).
+- **Una falla, un síntoma claro.** Las fallas que mejor funcionan son las que el recorrido explica: máscara incorrecta (D09 o D14), puerta de enlace incorrecta (D09 o D10), ruta faltante (D11 a la ida, D12 a la vuelta), IP duplicada (D07), interfaz deshabilitada (D01), cable caído (D02), un puerto en otra VLAN (D38 o D41), una VLAN que el troncal no deja pasar (D39) o VLAN nativas distintas (D40).
 - **Las fallas de servicios separan la red del servicio.** Sin NAT (D28), DNS incorrecto (D29), registro borrado (D25), servicio detenido (D31), sin redirección (D31 en el router) y regla agregada (D27): con varias de ellas, el ping llega y el servicio no. La tabla de la sección 2 sugiere una por tema.
 - **Combiná fallas que se tapan entre sí** para el nivel avanzado: hasta que no se arregla la primera, la segunda no aparece.
 - **Exigí la causa cuando importa.** Un objetivo que espera una falla puede indicar el código: «el huésped *no* tiene que llegar al servidor, y tiene que ser por una regla de filtrado (D27)». Si falla por otra razón, no se cumple.
@@ -249,6 +259,9 @@ En el archivo del alumno de un laboratorio **sólo de fallas** (sin objetivos ni
 | `registro-dns-borrado` | `dispositivo`, `nombre`, `tipoRegistro` (opcional) | Borra ese registro del servidor DNS (D25). |
 | `servicio-detenido` | `dispositivo`, `protocolo`, `puerto` | El servidor deja de atender ese puerto (D31); UDP 53 apaga su DNS. |
 | `regla-agregada` | `dispositivo`, `regla`, `posicion` (opcional) | Agrega una regla de filtrado, por defecto en el primer lugar (D27). |
+| `vlan-cambiada` | `dispositivo`, `interfaz`, `vlan` | Pasa un puerto de acceso de un switch a otra VLAN (D38 o D41). |
+| `vlan-no-permitida` | `dispositivo`, `interfaz`, `vlan` | Saca esa VLAN de las permitidas de un puerto troncal (D39). Si el troncal permitía todas, queda con las que se usan, menos ésa. |
+| `vlan-nativa-distinta` | `dispositivo`, `interfaz`, `nativa` | Cambia la VLAN nativa de una punta del troncal (D40). |
 
 **Objetivos:**
 

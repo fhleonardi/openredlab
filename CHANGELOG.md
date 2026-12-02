@@ -10,6 +10,15 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.27.0 — 2026-12-02
+
+- **VLAN** (SRE-1740). En la pestaña **Interfaces** de un switch, cada puerto es de *acceso* (una VLAN) o *troncal* (varias, con la etiqueta 802.1Q y una VLAN nativa), y se pueden nombrar las VLAN de la red. Dos equipos en VLAN distintas no se ven aunque tengan IP de la misma red; en un router, una **subinterfaz** por VLAN (`g0/0.10`) enruta entre ellas por un solo cable, como en un *router-on-a-stick*, con NAT, DHCP y reglas de filtrado.
+- **Se ve en el lienzo.** Cada VLAN tiene su color: los puertos de acceso y sus cables lo llevan, el troncal se dibuja con doble línea y una fila de puntitos bajo su puerto, y si un cable une dos accesos en VLAN distintas, cada mitad lleva el color de su punta. **Dominios** cuenta un dominio de broadcast por VLAN y parte el troncal en tramos; **Redes IP** dice la VLAN de cada red y avisa la misma red en dos VLAN.
+- **Cómo viaja la etiqueta.** El recorrido dice dónde cada switch agrega y quita la etiqueta 802.1Q y por qué subinterfaz entra y sale el router; la ficha del equipo y el cartel de cada puerto dicen su VLAN, la tabla MAC del switch lleva una fila por VLAN, y la **Captura** muestra `[VLAN n]`, la línea 802.1Q y los filtros `vlan` y `vlan==10`.
+- **Cuatro diagnósticos nuevos.** D38: la misma red en VLAN distintas. D39: una VLAN que el troncal no deja pasar. D40: VLAN nativas distintas en las dos puntas de un cable. D41: la puerta de enlace en otra VLAN, o un router sin la subinterfaz de esa VLAN. Un switch con VLAN mal configuradas también avisa.
+- **Para clase.** Ejemplos nuevos: *Oficina con VLAN* y el laboratorio *VLAN mal configuradas (docente)*. Tres fallas para laboratorios: *Puerto en otra VLAN*, *VLAN fuera del troncal* y *VLAN nativa distinta*. Los criterios 57 y 58 del Autotest.
+- **Los archivos no cambian de formato.** `vlan`, `subinterfaces` y `vlanes` son campos opcionales: una red sin VLAN se abre y se simula igual que antes, y el esquema JSON y la guía para IA los incluyen. Sin STP, VTP ni QinQ, y sin switch de capa 3.
+
 ## 1.26.1 — 2026-12-01
 
 - **Deshacer vuelve atrás lo escrito** (SRE-1767). Cambiar una IP, una puerta de enlace, una ruta o cualquier otro campo de texto y apretar **Deshacer** devuelve el valor de antes, entero y de a un campo por vez. Antes no lo deshacía y, si se había abierto otra red, Deshacer volvía a esa.
