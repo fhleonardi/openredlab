@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.29.2 — 2026-12-02
+
+- **Arreglo** (SRE-1775). Un troncal que permite muchas VLAN, como `1-4094`, las enumeraba una por una en la descripción del puerto, en el aviso de la VLAN nativa y en el diagnóstico D39. Ahora se escriben como rango: «1-4094» o «1-9, 11-4094». Y un troncal que una falla deja sin VLAN permitidas dice «ninguna».
+- **Arreglo** (SRE-1775). Los puntitos de un puerto troncal muestran sólo VLAN que la red usa: las de los puertos de acceso, las nativas y las de las subinterfaces. Una VLAN que figura únicamente en listas de troncal ya no tiene puntito.
+
 ## 1.29.1 — 2026-12-02
 
 - **Arreglo** (SRE-1773). Un troncal con muchas VLAN permitidas, como `1-4094`, podía trabar el simulador en cada redibujo (entre 10 y 15 segundos en la red con la que se midió, en Chrome). Contar los dominios ahora recorre sólo las VLAN que pueden formar uno (la 1, las de acceso, las nativas y las de las subinterfaces) y las cuentas son las mismas.

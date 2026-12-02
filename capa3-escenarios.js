@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.29.1";
+  var VERSION_APP = "1.29.2";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -730,7 +730,7 @@ var Escenarios = (function () {
   // La lista de VLAN como se escribe: [10,20,30,31,32] → «10,20,30-32».
   function textoVlanes(lista) {
     if (!Array.isArray(lista)) { return ""; }
-    var orden = lista.filter(esVlanValida).sort(function (a, b) { return a - b; });
+    var orden = lista.filter(esVlanValida).sort(function (a, b) { return a - b; }).filter(function (v, k, todas) { return v !== todas[k - 1]; });
     var partes = [];
     for (var i = 0; i < orden.length; i++) {
       var j = i;
@@ -2269,8 +2269,14 @@ var Escenarios = (function () {
     });
   }
 
-  // Las VLAN que se usan en la red: las de acceso, las nativas, las permitidas y las de las subinterfaces.
-  function vlanesEnUsoDe(topologia) {
+  // Las VLAN que alguien tiene puestas: las de acceso, las nativas y las de las subinterfaces. Una que sólo figura
+  // en la lista de un troncal no la usa nadie.
+  function vlanesAsignadasDe(topologia) { return listarVlanes(topologia, false); }
+
+  // Las VLAN que aparecen en la red: las asignadas y además las permitidas en los troncales.
+  function vlanesEnUsoDe(topologia) { return listarVlanes(topologia, true); }
+
+  function listarVlanes(topologia, conPermitidas) {
     var lista = [];
     function sumar(v) { if (esVlanValida(v) && lista.indexOf(v) < 0) { lista.push(v); } }
     (topologia.dispositivos || []).forEach(function (d) {
@@ -2279,7 +2285,7 @@ var Escenarios = (function () {
         if (!esSwitchVlan(d)) { return; }
         if (modoVlanDe(f) === "acceso") { sumar(f.vlan && f.vlan.id ? f.vlan.id : 1); return; }
         sumar(f.vlan.nativa || 1);
-        (Array.isArray(f.vlan.permitidas) ? f.vlan.permitidas : []).forEach(sumar);
+        if (conPermitidas) { (Array.isArray(f.vlan.permitidas) ? f.vlan.permitidas : []).forEach(sumar); }
       });
     });
     return lista.sort(function (a, b) { return a - b; });
@@ -2302,7 +2308,7 @@ var Escenarios = (function () {
   function textoInterfaz(f) {
     var extra = [];
     if (f.vlan && f.vlan.modo === "acceso") { extra.push("VLAN " + f.vlan.id); }
-    if (f.vlan && f.vlan.modo === "troncal") { extra.push("troncal" + (Array.isArray(f.vlan.permitidas) ? " " + f.vlan.permitidas.join(",") : "") + ", nativa " + (f.vlan.nativa || 1)); }
+    if (f.vlan && f.vlan.modo === "troncal") { extra.push("troncal" + (Array.isArray(f.vlan.permitidas) ? " " + (textoVlanes(f.vlan.permitidas) || "ninguna") : "") + ", nativa " + (f.vlan.nativa || 1)); }
     if (textoNoVacio(f.ip)) { extra.push(f.ip + "/" + f.prefijo); }
     if (f.nat) { extra.push("NAT"); }
     if (f.habilitada === false) { extra.push("deshabilitado"); }
@@ -4544,6 +4550,24 @@ var Escenarios = (function () {
         [Escenarios.vlanesEnUso(oficina()), Escenarios.vlanesEnUso(clonar(ejemploPorId("basica").topologia)),
           Escenarios.vlanesEnUso(vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [30, 10], nativa: 5 }; }))],
         [[1, 10, 20, 99], [1], [1, 5, 10, 20, 30]]);
+      // SRE-1775: un troncal «1-4094» no llena los textos ni los puntitos.
+      var todasVlan = [];
+      for (var nv = 1; nv <= 4094; nv++) { todasVlan.push(nv); }
+      var amplia = vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: todasVlan, nativa: 5 }; });
+      var corta = vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [30, 10], nativa: 5 }; });
+      comparar("vlanesAsignadas: las de acceso, las nativas y las de las subinterfaces; lo que sólo figura en una lista de troncal no cuenta",
+        [Escenarios.vlanesAsignadas(amplia), Escenarios.vlanesAsignadas(corta), Escenarios.vlanesAsignadas(oficina())],
+        [Escenarios.vlanesAsignadas(corta), [1, 5, 10, 20], [1, 10, 20, 99]]);
+      comparar("la lista de puertos de un troncal escribe las VLAN como rango",
+        Escenarios.opcionesCampo(amplia, { dispositivo: "sw1" }, { clase: "interfaz", filtro: "troncal", clave: "puerto" })
+          .map(function (o) { return o.texto; }).filter(function (x) { return x.indexOf("fa0/3 ") === 0; }),
+        ["fa0/3 (troncal 1-4094, nativa 5)"]);
+      comparar("textoVlanes: una VLAN repetida en un archivo se escribe una sola vez", Escenarios.textoVlanes([12, 10, 10, 11]), "10-12");
+      comparar("la lista de puertos dice «ninguna» en un troncal que quedó sin VLAN permitidas",
+        Escenarios.opcionesCampo(vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [], nativa: 5 }; }),
+          { dispositivo: "sw1" }, { clase: "interfaz", filtro: "troncal", clave: "puerto" })
+          .map(function (o) { return o.texto; }).filter(function (x) { return x.indexOf("fa0/3 ") === 0; }),
+        ["fa0/3 (troncal ninguna, nativa 5)"]);
       // Code review: cambiar el modelo con VLAN.
       var aHub = vlanMini(); cambiarModelo(aHub, "sw1", "hub");
       var aOlt = vlanMini(); cambiarModelo(aOlt, "sw1", "olt");
@@ -5555,6 +5579,7 @@ var Escenarios = (function () {
     },
     subinterfacesVirtuales: subinterfacesVirtuales,
     vlanesEnUso: vlanesEnUsoDe,
+    vlanesAsignadas: vlanesAsignadasDe,
     leerVlanes: leerVlanes,
     textoVlanes: textoVlanes,
     leerVlan: leerVlan,

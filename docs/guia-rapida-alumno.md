@@ -313,7 +313,7 @@ En la pestaña **Interfaces** del router se marca qué puertos van **en el bridg
 Una **VLAN** parte un switch en redes de capa 2 que no se ven entre sí, aunque estén enchufadas al mismo aparato. Abrí el ejemplo *Oficina con VLAN*: Administración, Ventas y Gestión comparten dos switches, pero cada una es su propia red.
 
 - Un puerto de **acceso** pertenece a una sola VLAN y manda y recibe las tramas sin etiqueta. En el lienzo, el borde del puerto y el cable llevan el color de su VLAN.
-- Un puerto **troncal** (*trunk*) lleva varias VLAN por un solo cable, y a cada trama le pone una **etiqueta 802.1Q** con el número de VLAN. La VLAN **nativa** es la única que va sin etiqueta. Se dibuja con doble línea, y una fila de puntitos bajo el puerto dice qué VLAN lleva.
+- Un puerto **troncal** (*trunk*) lleva varias VLAN por un solo cable, y a cada trama le pone una **etiqueta 802.1Q** con el número de VLAN. La VLAN **nativa** es la única que va sin etiqueta. Se dibuja con doble línea, y una fila de puntitos bajo el puerto dice cuáles de las VLAN que usa la red pasan por ahí (la 1 no se marca; si son más de tres, se ven dos y una cruz).
 - Dos equipos en VLAN distintas no se ven aunque tengan IP de la misma red: el diagnóstico es D38. Para pasar de una VLAN a otra hace falta un **router**: el de la oficina tiene una **subinterfaz** por VLAN (`g0/0.10`, `g0/0.20`) en un solo cable, y esa IP es la puerta de enlace de cada VLAN.
 - Un ping de PC-Admin-1 a PC-Ventas-1 pasa por el router: entra con la etiqueta de la VLAN 10, sale con la de la 20 y el TTL baja. Lo ves en **Cómo viaja el paquete**.
 
