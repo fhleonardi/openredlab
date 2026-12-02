@@ -48,6 +48,15 @@ Preguntá lo que falte, de a pocas preguntas, y no inventes datos que cambien el
 
 No es el modo de radio `bridge`: es unir varios puertos de un router para que conmuten entre sí, como en MikroTik. El router lleva `"bridge": { "ip": "192.168.88.1", "prefijo": 24 }` y cada puerto miembro `"enBridge": true`. Los puertos miembro van **sin IP** y sin `nat`: la IP del bridge es la puerta de enlace de esa red.
 
+### VLAN
+
+- Un puerto de **switch** (no el de un hub ni una OLT) puede llevar `"vlan"`. De **acceso**, en una sola VLAN y sin etiqueta: `{ "modo": "acceso", "id": 10 }`. **Troncal**, con varias VLAN etiquetadas (802.1Q): `{ "modo": "troncal", "permitidas": [10, 20, 99], "nativa": 99 }`. Sin `vlan`, el puerto es de acceso en la VLAN 1; sin `permitidas`, el troncal lleva todas; sin `nativa`, la nativa es la 1. Las VLAN van de 1 a 4094.
+- Dos equipos en **VLAN distintas no se ven, aunque sus direcciones sean de la misma red**: cada VLAN es su propia red, y para pasar de una a otra hace falta un **router**.
+- El router enruta entre VLAN con una **subinterfaz** por VLAN en el puerto que va al troncal: `"subinterfaces": [{ "vlan": 10, "ip": "192.168.10.1", "prefijo": 24 }]` dentro de ese puerto. Su IP es la puerta de enlace de la VLAN. La IP del puerto físico, si la tiene, es la de la VLAN nativa. No van en un puerto del bridge ni en uno inalámbrico.
+- Las dos puntas de un troncal tienen la **misma VLAN nativa**, y la nativa tiene que estar entre las permitidas. Un troncal conectado a una PC, un servidor o un punto de acceso sólo entrega la nativa.
+- `"vlanes": [{ "id": 10, "nombre": "Administración" }]` (a nivel de la red, no de un equipo) pone nombre a las VLAN. Es opcional.
+- El ejemplo «Oficina con VLAN» del simulador (**Ejemplos…**) arma todo junto.
+
 ### Fibra hasta el hogar (GPON)
 
 - **OLT** (el equipo del proveedor): `"tipo": "switch-l2"`, `"modelo": "olt"`. Su puerto `up1` va por cobre al router y `pon0` a la fibra.
@@ -91,7 +100,7 @@ Un **laboratorio** lleva `"escenario": { "modo": "docente", "fallas": [...], "ob
 - `fallas`, `objetivos`, `requerimientos` y los `dispositivos` de cada sector son **listas**, y cada falla, objetivo y sector es un **objeto**. Pueden estar vacías. En cada sector escribí siempre `sector`, `hosts` y `dispositivos`: el simulador abre uno incompleto, pero el esquema pide los tres.
 - Cada **falla** tiene un `tipo` y sus campos, que nombran equipos, puertos y cables por su `id`: por ejemplo `{ "tipo": "gateway-incorrecto", "dispositivo": "pc-admin", "gateway": "10.45.7.200" }`. La lista completa de tipos y campos está en la [guía para docentes](guia-docente.md#5-formato-de-los-archivos) y en el esquema.
 - Cada **objetivo** dice qué tiene que pasar: `{ "tipo": "ping", "origen": "pc-admin", "destino": "10.45.7.122", "esperado": "exito" }`. También hay `"conectar"` (con `protocolo` y `puerto`) y `"resolver"` (con `nombre`). Con `"esperado": "falla"` se puede exigir la causa con `codigo`, por ejemplo `"D27"`.
-- Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS) y que cada una rompa al menos un objetivo.
+- Elegí fallas que el recorrido del ping explique (máscara, puerta de enlace, ruta, cable caído, NAT, DNS, un puerto en otra VLAN o una VLAN que el troncal no deja pasar) y que cada una rompa al menos un objetivo.
 
 Un **desafío VLSM** lleva `"escenario": { "modo": "desafio", "bloqueBase": "10.45.7.0/24", "requerimientos": [{ "sector": "Administración", "hosts": 25, "dispositivos": ["pc-admin", "r1:g0/0"] }] }`. En `dispositivos`, un puerto de router se nombra `"id:puerto"`; incluí siempre el del router de cada sector.
 

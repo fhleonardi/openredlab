@@ -193,6 +193,15 @@ var UI = (function () {
     if (disp.tipo === "router" && disp.bridge && disp.bridge.ip && Red.esIpValida(String(disp.bridge.ip))) {
       return { id: "bridge", nombre: "bridge", medio: "bridge", habilitada: true, ip: disp.bridge.ip, prefijo: disp.bridge.prefijo, mac: null };
     }
+    // Y uno que sólo tiene IP en subinterfaces (router-on-a-stick), con la primera.
+    var virtuales = Escenarios.subinterfacesVirtuales ? Escenarios.subinterfacesVirtuales(disp) : [];
+    for (i = 0; i < virtuales.length; i++) {
+      if (virtuales[i].habilitada && virtuales[i].ip && Red.esIpValida(String(virtuales[i].ip))) {
+        var padre = buscarIface(disp, virtuales[i].padre);
+        return { id: virtuales[i].id, nombre: virtuales[i].id, medio: "vlan", habilitada: true, ip: virtuales[i].ip, prefijo: virtuales[i].prefijo,
+          mac: padre ? padre.mac : null, padre: virtuales[i].padre };
+      }
+    }
     for (i = 0; i < disp.interfaces.length; i++) {
       var b = disp.interfaces[i];
       if (b.ip && Red.esIpValida(String(b.ip))) { return b; }
@@ -213,6 +222,9 @@ var UI = (function () {
       if (disp.bridge && disp.bridge.ip && Red.esIpValida(String(disp.bridge.ip))) {
         todas.push("bridge " + disp.bridge.ip + "/" + disp.bridge.prefijo);
       }
+      (Escenarios.subinterfacesVirtuales ? Escenarios.subinterfacesVirtuales(disp) : []).forEach(function (f) {
+        if (f.ip && Red.esIpValida(String(f.ip))) { todas.push(f.id + " " + f.ip + "/" + f.prefijo); }
+      });
       return todas.length ? todas : ["sin IP"];
     }
     var prim = primeraIp(disp);
@@ -472,6 +484,9 @@ var UI = (function () {
     ".simraiz.oscuro>.siminf.colapsado{border-top-width:0;border-bottom-width:0;padding-top:0;padding-bottom:0;}",
     ".simraiz.oscuro .simtools{border-radius:12px;box-shadow:0 8px 24px -8px rgba(0,0,0,.7);}",
     ".simraiz.oscuro rect.seleccion{filter:drop-shadow(0 0 6px var(--sim-acento));}",
+    // Un color por VLAN, lejos del verde y el rojo del estado de los cables y del azul de «ocupado»: ámbar, naranja, marrón, oliva, púrpura, magenta, violeta y rosa. El orden es el que separa los números del aula (10, 20, 30, 40, 50, 99).
+    ".simraiz{--sim-vlan-0:#a16b00;--sim-vlan-1:#c2580a;--sim-vlan-2:#8a5a2b;--sim-vlan-3:#6b7d12;--sim-vlan-4:#8b3fcf;--sim-vlan-5:#b8268f;--sim-vlan-6:#5b4fd1;--sim-vlan-7:#cf3b7a;}",
+    ".simraiz.oscuro{--sim-vlan-0:#fbbf24;--sim-vlan-1:#fb923c;--sim-vlan-2:#d6a77a;--sim-vlan-3:#bef264;--sim-vlan-4:#c084fc;--sim-vlan-5:#e879f9;--sim-vlan-6:#a5a0ff;--sim-vlan-7:#f9a8d4;}",
     ".simraiz.oscuro g.nodo:has(rect.seleccion) .ico{filter:drop-shadow(0 0 9px var(--ico));}",
     // Iconos luminosos: el color de cada tipo es el de la misma familia que en el tema claro (recuadroIcono).
     reglasIconoOscuro(),
@@ -606,6 +621,22 @@ var UI = (function () {
     ".simprop .bridge h3{margin-top:4px;}",
     ".simprop .bridge .tenue{color:var(--sim-tenue);}",
     ".filaif label{margin:0;}",
+    ".simprop .filaif input.vlan{width:58px;}",
+    ".simprop .filaif input.vlanes{width:96px;}",
+    ".simprop .filaif input.nombrevlan{flex:1;min-width:8em;width:auto;}",
+    ".filaif.vlannombre .datos{flex:0 0 4.5em;min-width:0;}",
+    ".nuevavlan{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px;margin:4px 0;}",
+    ".nuevavlan button{grid-column:1 / -1;}",
+    ".nuevavlan input{min-width:0;width:100%;box-sizing:border-box;}",
+    ".filaif .motivo{flex-basis:100%;color:var(--sim-mal);font-size:11.5px;}",
+    ".leyenda-redes .vlanred{grid-column:2;justify-self:start;margin:1px 0;padding:0 6px;border-left:4px solid var(--sim-tenue);font-size:12px;font-weight:600;}",
+    ".simprop details.subifs{margin:2px 0 6px;font-size:12px;}",
+    ".simprop details.subifs summary{cursor:pointer;color:var(--sim-tenue);padding:3px 0;}",
+    ".simprop details.subifs .filaif{padding-left:8px;}",
+    ".simprop .filaif input.ipsubif{flex:1;min-width:7em;width:auto;}",
+    ".nuevasubif{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px;margin:4px 0 4px 8px;}",
+    ".nuevasubif input,.nuevasubif select{min-width:0;width:100%;box-sizing:border-box;}",
+    ".nuevasubif select,.nuevasubif button{grid-column:1 / -1;}",
     ".filaif select{width:auto;}",
     ".siminf{height:clamp(290px,38vh,480px);flex:0 1 clamp(290px,38vh,480px);background:var(--sim-panel);border-top:1px solid var(--sim-borde);padding:6px 12px 8px;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;}",
     ".siminf.colapsado{height:44px;flex-basis:44px;}",
@@ -896,6 +927,13 @@ var UI = (function () {
     ".fichaequipo .boca.libre .vecino,.fichaequipo .boca.deshabilitado .vecino{color:var(--sim-tenue);}",
     ".fichaequipo .boca.cortado .vecino{color:var(--sim-mal);font-weight:600;}",
     ".fichaequipo .franja{width:2.4em;height:4px;border-radius:2px;margin-bottom:2px;}",
+    ".fichaequipo .boca.convlan .chapa{fill:var(--vlan);fill-opacity:.55;stroke:var(--vlan);}",
+    ".fichaequipo .boca .vlan{font-size:.85em;color:var(--sim-tenue);}",
+    ".fichaequipo .puntosvlan{display:flex;align-items:center;justify-content:center;gap:3px;height:7px;margin-bottom:2px;}",
+    ".fichaequipo .puntosvlan i{display:block;width:6px;height:6px;border-radius:50%;}",
+    ".fichaequipo .puntosvlan b{font-size:9px;line-height:6px;color:var(--sim-tenue);}",
+    ".simres table .etq{display:inline-block;border-left:4px solid var(--sim-tenue);padding:0 4px;font-weight:600;}",
+    ".recorrido .trama .etq{display:inline-block;border-left:4px solid var(--sim-tenue);padding:0 5px;font-weight:600;}",
     ".fichaequipo .cortados{font-size:.92em;color:var(--sim-mal);font-weight:600;}",
     ".fichaequipo .resto{margin-top:4px;}",
     // Las bocas se eligen con el puntero, como los puertos del lienzo.
@@ -1446,7 +1484,7 @@ var UI = (function () {
     });
     pal.appendChild(bCable);
     S.botonCable = bCable;
-    pal.appendChild(el("p", "leyenda", "Cobre: lleno · fibra: grueso · wireless: puntos. Verde: activo · rojo y cortado: caído."));
+    pal.appendChild(el("p", "leyenda", "Cobre: lleno · fibra: grueso · wireless: puntos. Verde: activo · rojo y cortado: caído. Troncal: doble línea; acceso: el color de su VLAN."));
     pal.appendChild(el("h2", "titulopal", "Fallas en vivo"));
     var bCortar = boton("Cortar cable", "herramienta");
     bCortar.title = "Clic en un cable para cortarlo; otro clic lo restaura (Esc sale)";
@@ -1955,8 +1993,23 @@ var UI = (function () {
   }
 
   // Medio, estado y bridge de un puerto, para su cartel y su descripción accesible.
+  // La VLAN de un puerto: «acceso, VLAN 10 (Administración)», «troncal: VLAN 10, 20; nativa 1» o, en un router, sus
+  // subinterfaces. Vacío en un puerto de fábrica (acceso en la VLAN 1), para que una red sin VLAN diga lo de siempre.
+  function textoVlanPuerto(d, iface) {
+    if (esSwitchVlan(d)) {
+      var cfg = configVlanPuerto(iface);
+      if (cfg.modo === "troncal") {
+        return "troncal: " + (cfg.permitidas ? "VLAN " + cfg.permitidas.slice().sort(function (a, b) { return a - b; }).join(", ") : "todas las VLAN") + "; nativa " + cfg.nativa;
+      }
+      return cfg.id === 1 ? "" : "acceso, " + textoVlan(cfg.id);
+    }
+    var subs = (Escenarios.subinterfacesVirtuales && d.tipo === "router") ? Escenarios.subinterfacesVirtuales(d).filter(function (x) { return x.padre === iface.id; }) : [];
+    return subs.length ? "subinterfaces: " + subs.map(function (x) { return x.id + " en la " + textoVlan(x.vlan); }).join(", ") : "";
+  }
+
   function descripcionPuerto(d, iface) {
-    return "puerto " + palabraCable(iface.medio) + ", " + estadoPuerto(d, iface) + (enElBridge(d, iface) ? ", en el bridge" : "");
+    var vlan = textoVlanPuerto(d, iface);
+    return "puerto " + palabraCable(iface.medio) + ", " + estadoPuerto(d, iface) + (enElBridge(d, iface) ? ", en el bridge" : "") + (vlan ? ", " + vlan : "");
   }
 
   // El rótulo va en el grupo de rótulos del equipo, que se mueve con él al
@@ -1965,7 +2018,7 @@ var UI = (function () {
   function crearRotuloPuerto(g, d, iface, p) {
     var svgNS = "http://www.w3.org/2000/svg";
     var esc = escalaPuertos();
-    var tam = 9 * esc, sep = 7 * esc;
+    var tam = 9 * esc, sep = (7 + extraRotuloPuntos(d, iface)) * esc;
     var t = document.createElementNS(svgNS, "text");
     t.setAttribute("class", "rotpuerto mono");
     t.setAttribute("font-size", tam);
@@ -2016,49 +2069,82 @@ var UI = (function () {
   var COLORES_DOM = ["#e6194b", "#3cb44b", "#4363d8", "#f58231", "#911eb4", "#42d4f4", "#f032e6", "#9a6324"];
   var AVISO_SEGMENTO = "otra red en el mismo segmento";
   var AVISO_REPETIDA = "la misma red en dos segmentos";
+  var AVISO_VLAN = "la misma red en dos VLAN";
   var AVISO_APIPA = "APIPA: no obtuvo IP por DHCP";
   var AVISO_ENLACE_LOCAL = "169.254 es un rango de autoconfiguración";
 
+  /* Cada interfaz con IP y cable cuenta en el dominio de broadcast donde Motor.dominios la ubica (`puertos`): una
+   * subinterfaz, en el de su VLAN, y el puerto físico de un router-on-a-stick, en el de la VLAN nativa. Un switch o un punto
+   * de acceso con IP de gestión cuenta en todos los dominios de sus cables. */
   function calcularRedesIp() {
-    var vista = { lista: [], porMiembro: {}, dominioDe: {}, mayoritaria: {} };
+    var vista = { lista: [], porMiembro: {}, porPuerto: {}, dominiosDe: {}, mayoritaria: {}, hayVlan: false };
     if (!S.topologia) { return vista; }
     var doms = [];
     try { doms = (S.estado && Motor.dominios) ? (Motor.dominios(S.estado).broadcast || []) : []; } catch (e) { doms = []; }
-    doms.forEach(function (dom, k) { dom.enlaces.forEach(function (id) { vista.dominioDe[id] = k; }); });
+    doms.forEach(function (dom, k) {
+      if (dom.vlan && dom.vlan !== 1) { vista.hayVlan = true; }
+      dom.enlaces.forEach(function (id) { (vista.dominiosDe[id] = vista.dominiosDe[id] || []).push(k); });
+    });
     var porClave = {}, miembros = {};
+    // Las interfaces con IP que salen por el puerto de un cable: el puerto (o el bridge, si es miembro) y sus subinterfaces.
+    function candidatas(d, f) {
+      var lista = [];
+      if (f.enBridge && d.bridge) { lista.push({ ip: d.bridge.ip, crudo: d.bridge.prefijo, idIf: "bridge", dhcp: false, base: true }); }
+      else { lista.push({ ip: f.ip, crudo: f.prefijo, idIf: f.id, dhcp: f.modo === "dhcp", base: true }); }
+      (Escenarios.subinterfacesVirtuales ? Escenarios.subinterfacesVirtuales(d) : []).forEach(function (sub) {
+        if (sub.padre === f.id) { lista.push({ ip: sub.ip, crudo: sub.prefijo, idIf: sub.id, dhcp: false, base: false }); }
+      });
+      return lista;
+    }
     (S.topologia.enlaces || []).forEach(function (en) {
-      var k = vista.dominioDe[en.id];
+      var ks = vista.dominiosDe[en.id] || [];
       [en.a, en.b].forEach(function (ext) {
         var d = buscarDisp(ext.dispositivo), f = buscarIface(d, ext.interfaz);
         if (!d || !f) { return; }
-        // Los puertos del bridge no tienen IP propia: cuentan con la del bridge.
-        var ip = f.ip, crudo = f.prefijo, idIf = f.id;
-        if (f.enBridge && d.bridge) { ip = d.bridge.ip; crudo = d.bridge.prefijo; idIf = "bridge"; }
-        // Sin prefijo no hay red (Number(null) daría /0).
-        if (crudo === null || crudo === undefined || crudo === "") { return; }
-        var prefijo = Number(crudo);
-        if (!ip || !Red.esIpValida(String(ip)) || !(prefijo >= 0 && prefijo <= 32 && Math.floor(prefijo) === prefijo)) { return; }
-        var red = Red.direccionDeRed(String(ip), prefijo);
-        if (!red) { return; }
-        var clave = red + "/" + prefijo;
-        var r = porClave[clave] || (porClave[clave] = { clave: clave, red: red, prefijo: prefijo, miembros: [], dominios: [], avisos: [], aviso: null, cuenta: {} });
-        var idMiembro = d.id + "|" + idIf;
-        var m = miembros[idMiembro];
-        if (!m) {
-          m = miembros[idMiembro] = { dispositivo: d.id, interfaz: idIf, ip: String(ip), dhcp: f.modo === "dhcp", dominios: [], avisos: [] };
-          r.miembros.push(m);
-        }
-        vista.porMiembro[d.id + "|" + f.id] = { red: r, miembro: m };
-        if (k !== undefined && m.dominios.indexOf(k) < 0) {
-          m.dominios.push(k);
-          if (r.dominios.indexOf(k) < 0) { r.dominios.push(k); }
-          r.cuenta[k] = (r.cuenta[k] || 0) + 1;
-        }
+        var deGestion = Motor.esConmutador(d) || Motor.esSplitter(d);
+        candidatas(d, f).forEach(function (c) {
+          // Sin prefijo no hay red (Number(null) daría /0).
+          if (c.crudo === null || c.crudo === undefined || c.crudo === "") { return; }
+          var prefijo = Number(c.crudo);
+          if (!c.ip || !Red.esIpValida(String(c.ip)) || !(prefijo >= 0 && prefijo <= 32 && Math.floor(prefijo) === prefijo)) { return; }
+          var red = Red.direccionDeRed(String(c.ip), prefijo);
+          if (!red) { return; }
+          var propios;
+          if (esSwitchVlan(d)) {
+            // La IP de gestión de un switch con VLAN es de la VLAN del puerto: la de acceso, o la nativa de un troncal.
+            var cfgG = configVlanPuerto(f);
+            var propia = cfgG.modo === "troncal" ? cfgG.nativa : cfgG.id;
+            propios = ks.filter(function (k) { return (doms[k].vlanes || [doms[k].vlan]).indexOf(propia) >= 0; });
+            if (!propios.length) { propios = ks; }
+          } else if (deGestion) { propios = ks; }
+          else { propios = ks.filter(function (k) { var pu = doms[k].puertos; return !pu || pu.indexOf(d.id + ":" + c.idIf) >= 0; }); }
+          var clave = red + "/" + prefijo;
+          var r = porClave[clave] || (porClave[clave] = { clave: clave, red: red, prefijo: prefijo, miembros: [], dominios: [], vlanes: [], avisos: [], aviso: null, cuenta: {} });
+          var idMiembro = d.id + "|" + c.idIf;
+          var m = miembros[idMiembro];
+          if (!m) {
+            m = miembros[idMiembro] = { dispositivo: d.id, interfaz: c.idIf, ip: String(c.ip), dhcp: c.dhcp, dominios: [], avisos: [] };
+            r.miembros.push(m);
+          }
+          var clavePuerto = d.id + "|" + f.id;
+          (vista.porPuerto[clavePuerto] = vista.porPuerto[clavePuerto] || []).push({ red: r, miembro: m });
+          propios.forEach(function (k) {
+            if (m.dominios.indexOf(k) < 0) {
+              m.dominios.push(k);
+              if (r.dominios.indexOf(k) < 0) { r.dominios.push(k); }
+              r.cuenta[k] = (r.cuenta[k] || 0) + 1;
+            }
+          });
+        });
       });
     });
     var lista = Object.keys(porClave).map(function (c) { return porClave[c]; });
     lista.sort(function (a, b) { return (Red.aNumero(a.red) - Red.aNumero(b.red)) || (a.prefijo - b.prefijo); });
-    lista.forEach(function (r, i) { r.color = COLORES_DOM[i % COLORES_DOM.length]; });
+    lista.forEach(function (r, i) {
+      r.color = COLORES_DOM[i % COLORES_DOM.length];
+      r.dominios.forEach(function (k) { var v = doms[k].vlan || 1; if (r.vlanes.indexOf(v) < 0) { r.vlanes.push(v); } });
+      r.vlanes.sort(function (a, b) { return a - b; });
+    });
     // Los avisos son de cada interfaz en su segmento: la misma red puede estar
     // bien en un lado y mal en otro.
     function marcar(r, texto, segmentos) {
@@ -2078,40 +2164,78 @@ var UI = (function () {
         enEste.forEach(function (r) { if (r.cuenta[k] < max || lideres.length > 1) { marcar(r, AVISO_SEGMENTO, [k]); } });
       }
     });
+    // ¿Los dos dominios pasan por un mismo switch? Entonces la red repetida está en dos VLAN de la misma LAN.
+    function comparteSwitch(a, b) {
+      return doms[a].dispositivos.some(function (id) {
+        return doms[b].dispositivos.indexOf(id) >= 0 && Motor.esConmutador(buscarDisp(id));
+      });
+    }
     lista.forEach(function (r) {
       // La misma red en dos segmentos es un error cuando un mismo equipo llega a
       // los dos (un router con dos interfaces en la misma red). Detrás de routers
-      // distintos puede ser correcto: dos casas con 192.168.1.0/24 y NAT.
+      // distintos puede ser correcto: dos casas con 192.168.1.0/24 y NAT. Si los
+      // segmentos son VLAN distintas, el aviso es el de VLAN (más abajo).
       var porEquipo = {};
       r.miembros.forEach(function (m) { porEquipo[m.dispositivo] = (porEquipo[m.dispositivo] || []).concat(m.dominios); });
       Object.keys(porEquipo).forEach(function (id) {
         var suyos = porEquipo[id];
-        if (suyos.some(function (k) { return k !== suyos[0]; })) { marcar(r, AVISO_REPETIDA, suyos); }
+        var repetidos = [];
+        for (var a1 = 0; a1 < suyos.length; a1++) {
+          for (var b1 = a1 + 1; b1 < suyos.length; b1++) {
+            var ka1 = suyos[a1], kb1 = suyos[b1];
+            if (ka1 === kb1) { continue; }
+            // Dos VLAN de un mismo switch las avisa «la misma red en dos VLAN»; el resto, como siempre.
+            if ((doms[ka1].vlan || 1) !== (doms[kb1].vlan || 1) && comparteSwitch(ka1, kb1)) { continue; }
+            if (repetidos.indexOf(ka1) < 0) { repetidos.push(ka1); }
+            if (repetidos.indexOf(kb1) < 0) { repetidos.push(kb1); }
+          }
+        }
+        if (repetidos.length) { marcar(r, AVISO_REPETIDA, repetidos); }
       });
+      var enVlanes = [];
+      for (var a = 0; a < r.dominios.length; a++) {
+        for (var b = a + 1; b < r.dominios.length; b++) {
+          var ka = r.dominios[a], kb = r.dominios[b];
+          if ((doms[ka].vlan || 1) !== (doms[kb].vlan || 1) && comparteSwitch(ka, kb)) {
+            if (enVlanes.indexOf(ka) < 0) { enVlanes.push(ka); }
+            if (enVlanes.indexOf(kb) < 0) { enVlanes.push(kb); }
+          }
+        }
+      }
+      if (enVlanes.length) { marcar(r, AVISO_VLAN, enVlanes); }
       if (Red.clasificar(r.red) === "apipa") {
         // Sin respuesta de DHCP, ése es el aviso que explica todo.
         r.miembros.forEach(function (m) { if (m.dhcp) { m.avisos = [AVISO_APIPA]; } else { m.avisos.push(AVISO_ENLACE_LOCAL); } });
       }
       var todos = [];
-      r.miembros.forEach(function (m) { m.avisos.forEach(function (a) { if (todos.indexOf(a) < 0) { todos.push(a); } }); });
+      r.miembros.forEach(function (m) { m.avisos.forEach(function (a2) { if (todos.indexOf(a2) < 0) { todos.push(a2); } }); });
       r.avisos = todos;
-      r.aviso = todos.length ? todos.join(" \u00B7 ") : null;
+      r.aviso = todos.length ? todos.join(" · ") : null;
+    });
+    // Un puerto con varias interfaces con IP (el router-on-a-stick) se marca por la que tiene aviso, si la hay.
+    Object.keys(vista.porPuerto).forEach(function (clave) {
+      var entradas = vista.porPuerto[clave];
+      vista.porMiembro[clave] = entradas.filter(function (x) { return x.miembro.avisos.length; })[0] || entradas[0];
     });
     vista.lista = lista;
     return vista;
   }
 
-  // Las redes de un cable: la mayoritaria de su segmento primero, y la de
-  // cada punta que no coincida (la IP que quedó en otra red).
-  function redesDeEnlace(vista, en) {
-    var redes = [];
-    var k = vista.dominioDe[en.id];
-    if (k !== undefined && vista.mayoritaria[k]) { redes.push(vista.mayoritaria[k]); }
-    [en.a, en.b].forEach(function (ext) {
-      var punta = vista.porMiembro[ext.dispositivo + "|" + ext.interfaz];
-      if (punta && redes.indexOf(punta.red) < 0) { redes.push(punta.red); }
+  // Las redes de cada tramo de un cable: uno por dominio de broadcast que lo lleva (un troncal tiene varios). En cada uno,
+  // la red mayoritaria de su segmento primero, y la de cada punta que no coincida (la IP que quedó en otra red).
+  function tramosRedesDeEnlace(vista, en) {
+    var ks = vista.dominiosDe[en.id] || [];
+    return (ks.length ? ks : [undefined]).map(function (k) {
+      var redes = [];
+      if (k !== undefined && vista.mayoritaria[k]) { redes.push(vista.mayoritaria[k]); }
+      [en.a, en.b].forEach(function (ext) {
+        (vista.porPuerto[ext.dispositivo + "|" + ext.interfaz] || []).forEach(function (punta) {
+          var suya = k === undefined || !punta.miembro.dominios.length || punta.miembro.dominios.indexOf(k) >= 0;
+          if (suya && redes.indexOf(punta.red) < 0) { redes.push(punta.red); }
+        });
+      });
+      return redes;
     });
-    return redes;
   }
 
   // Resaltar una red desde la leyenda: sus cables se ven y los demás se
@@ -2131,6 +2255,14 @@ var UI = (function () {
 
   function miembrosTexto(r) { return r.miembros.map(miembroTexto).join(", "); }
 
+  // «VLAN 10 Administración»: las VLAN de una red, con su nombre si lo tienen; vacío si la red no usa VLAN.
+  function vlanesTexto(r, vista) {
+    if (!vista.hayVlan) { return ""; }
+    // La VLAN 1 sin nombre es la de fábrica: una red que no pasa por VLAN no la muestra.
+    return r.vlanes.filter(function (v) { return v !== 1 || nombreDeVlan(1); })
+      .map(function (v) { return textoVlan(v).replace(/ \((.*)\)$/, " $1"); }).join(", ");
+  }
+
   // Un renglón por aviso; si no le toca a toda la red, dice a quiénes.
   function avisosTexto(r) {
     return r.avisos.map(function (a) {
@@ -2144,7 +2276,7 @@ var UI = (function () {
     if (!cont) { return; }
     if (!vista) { cont.hidden = true; cont.innerHTML = ""; S.firmaLeyendaRedes = null; S.redResaltada = null; return; }
     // Sólo se rehace si cambió lo que muestra: un arrastre redibuja el lienzo a cada paso.
-    var firma = JSON.stringify([S.leyendaRedesPlegada, vista.lista.map(function (r) { return [r.clave, r.color, avisosTexto(r), miembrosTexto(r)]; })]);
+    var firma = JSON.stringify([S.leyendaRedesPlegada, vista.lista.map(function (r) { return [r.clave, r.color, avisosTexto(r), miembrosTexto(r), vlanesTexto(r, vista)]; })]);
     if (firma === S.firmaLeyendaRedes && !cont.hidden) { return; }
     S.firmaLeyendaRedes = firma;
     // Las filas se reemplazan sin avisar la salida del puntero: el resaltado se apaga acá.
@@ -2179,6 +2311,12 @@ var UI = (function () {
       muestra.setAttribute("aria-hidden", "true");
       li.appendChild(muestra);
       li.appendChild(el("span", "mono", escapar(r.clave)));
+      if (vlanesTexto(r, vista)) {
+        var chipVlan = el("span", "vlanred", escapar(vlanesTexto(r, vista)));
+        var cv = r.vlanes.length === 1 ? colorVlan(r.vlanes[0]) : null;
+        if (cv) { chipVlan.style.borderLeftColor = cv; }
+        li.appendChild(chipVlan);
+      }
       li.appendChild(el("span", "miembros", escapar(miembrosTexto(r))));
       avisosTexto(r).forEach(function (a) { li.appendChild(el("span", "aviso", "\u26A0 " + escapar(a))); });
       li.addEventListener("pointerenter", function () { resaltarRed(r.clave); });
@@ -2194,7 +2332,7 @@ var UI = (function () {
   function redesIp() {
     return calcularRedesIp().lista.map(function (r) {
       return { red: r.red, prefijo: r.prefijo, color: r.color, miembros: r.miembros.map(function (m) { return { dispositivo: m.dispositivo, interfaz: m.interfaz, ip: m.ip, avisos: m.avisos.slice() }; }),
-        dominios: r.dominios.slice(), aviso: r.aviso };
+        dominios: r.dominios.slice(), vlanes: r.vlanes.slice(), aviso: r.aviso };
     });
   }
 
@@ -2211,6 +2349,91 @@ var UI = (function () {
   }
 
   function colorEnlace(e) { return enlaceCaido(e) || sinSenalPon(e) ? "var(--sim-mal)" : "var(--sim-ok)"; }
+
+  /* ---------------- Color de cada VLAN ----------------
+   * Cada número de VLAN tiene su color, siempre el mismo (sale del número y no de las que haya en la red), en los dos
+   * temas y también en la imagen exportada. La VLAN 1 no se colorea: es la de fábrica, y una red sin VLAN tiene que verse
+   * como siempre. El número se mezcla para que 10, 20, 30, 40 y 50 no se repitan. */
+  var N_COLORES_VLAN = 8;
+  function indiceColorVlan(id) { return (id + Math.floor(id / 8)) % N_COLORES_VLAN; }
+  function colorVlan(id) { return id === 1 || !(id >= 1) ? null : "var(--sim-vlan-" + indiceColorVlan(id) + ")"; }
+
+  // Cómo está configurado un puerto de switch: { modo: "acceso", id } o { modo: "troncal", permitidas (null = todas), nativa }.
+  function configVlanPuerto(f) {
+    var v = f && f.vlan;
+    if (v && v.modo === "troncal") { return { modo: "troncal", permitidas: Array.isArray(v.permitidas) ? v.permitidas : null, nativa: v.nativa || 1 }; }
+    return { modo: "acceso", id: v && v.modo === "acceso" ? v.id : 1 };
+  }
+
+  // Un cable visto desde las VLAN: troncal si alguna punta es un puerto troncal de un switch; si no, los puertos de acceso
+  // de sus puntas (null en una punta que no es un puerto de acceso de un switch).
+  function infoVlanEnlace(e) {
+    var info = { troncal: false, accesos: [null, null] };
+    [e.a, e.b].forEach(function (ext, i) {
+      var d = buscarDisp(ext.dispositivo), f = d && buscarIface(d, ext.interfaz);
+      if (!esSwitchVlan(d) || !f) { return; }
+      var cfg = configVlanPuerto(f);
+      if (cfg.modo === "troncal") { info.troncal = true; } else { info.accesos[i] = cfg.id; }
+    });
+    return info;
+  }
+
+  // Lo que dice de un cable su cartel y su nombre accesible; vacío si no hay nada de VLAN que decir.
+  function textoVlanEnlace(e) {
+    var info = infoVlanEnlace(e);
+    if (info.troncal) { return "troncal (etiquetas 802.1Q)"; }
+    var a = info.accesos[0], b = info.accesos[1];
+    if (a !== null && b !== null && a !== b) { return "acceso: " + textoVlan(a) + " de un lado y " + textoVlan(b) + " del otro, sin etiqueta"; }
+    var id = a !== null ? a : b;
+    return id !== null && id !== 1 ? "acceso, " + textoVlan(id) : "";
+  }
+
+  // Las VLAN que lleva un troncal y se usan en la red, sin la 1: lo que se dibuja con puntitos.
+  function vlanesDeTroncal(f) {
+    var cfg = configVlanPuerto(f);
+    if (cfg.modo !== "troncal") { return []; }
+    var uso = S.vlanesUso || (Escenarios.vlanesEnUso ? Escenarios.vlanesEnUso(S.topologia) : []);
+    return uso.filter(function (v) { return v !== 1 && (cfg.permitidas === null || cfg.permitidas.indexOf(v) >= 0); });
+  }
+
+  // Los puertos de un switch con VLAN, con puntitos del lado de afuera del equipo: la distancia que se corre un rótulo.
+  function extraRotuloPuntos(d, iface) {
+    return esSwitchVlan(d) && vlanesDeTroncal(iface).length ? 9 : 0;
+  }
+
+  // Una fila de puntitos junto al puerto, uno por VLAN, del color de cada una. Con más de tres, los dos primeros y una cruz.
+  // Si los puertos están muy juntos, se achican.
+  function dibujarPuntosTroncal(g, p, ids, espacio) {
+    var svgNS = "http://www.w3.org/2000/svg";
+    var celdas = ids.length <= 3 ? ids : [ids[0], ids[1], "+"];
+    var ancho = Math.max(4, Math.min(12, espacio - 1));
+    var paso = ancho / Math.max(celdas.length, 1);
+    var radio = Math.min(2.1, paso / 2);
+    var y = p.y + (p.y < 0 ? -(8 + radio) : 8 + radio);
+    var gr = document.createElementNS(svgNS, "g");
+    gr.setAttribute("class", "puntosvlan");
+    gr.setAttribute("aria-hidden", "true");
+    gr.setAttribute("pointer-events", "none");
+    celdas.forEach(function (celda, i) {
+      var x = p.x - paso * (celdas.length - 1) / 2 + i * paso;
+      if (celda === "+") {
+        [[x - radio * 1.2, y, x + radio * 1.2, y], [x, y - radio * 1.2, x, y + radio * 1.2]].forEach(function (c) {
+          var l = document.createElementNS(svgNS, "line");
+          l.setAttribute("x1", c[0]); l.setAttribute("y1", c[1]); l.setAttribute("x2", c[2]); l.setAttribute("y2", c[3]);
+          l.setAttribute("stroke-width", "1"); pintarSvg(l, "stroke", "var(--sim-tenue)");
+          gr.appendChild(l);
+        });
+        return;
+      }
+      var c = document.createElementNS(svgNS, "circle");
+      c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", radio);
+      pintarSvg(c, "fill", colorVlan(celda));
+      gr.appendChild(c);
+    });
+    g.appendChild(gr);
+    // Hasta dónde llega la fila, para que el rótulo del equipo no la tape.
+    return p.y < 0 ? y - radio : y + radio;
+  }
 
   // Los colores del tema (var(--sim-…)) van como estilo: en un atributo SVG no todos los navegadores
   // resuelven las variables.
@@ -2243,6 +2466,7 @@ var UI = (function () {
     }
     actualizarHerramientasFalla();
     var svgNS = "http://www.w3.org/2000/svg";
+    S.vlanesUso = Escenarios.vlanesEnUso ? Escenarios.vlanesEnUso(S.topologia) : [];
     while (S.capaEnlaces.firstChild) { S.capaEnlaces.removeChild(S.capaEnlaces.firstChild); }
     while (S.capaNodos.firstChild) { S.capaNodos.removeChild(S.capaNodos.firstChild); }
     var porId = {};
@@ -2256,20 +2480,24 @@ var UI = (function () {
     S.franjasRedes = [];
     if (redesVista) {
       (S.topologia.enlaces || []).forEach(function (en) {
-        var redes = redesDeEnlace(redesVista, en);
-        if (!redes.length) { return; }
+        var tramos = tramosRedesDeEnlace(redesVista, en);
         var tr = tramoEnlace(en, en.a.dispositivo);
         if (!tr) { return; }
-        var franja = document.createElementNS(svgNS, "line");
-        franja.setAttribute("x1", tr.de.x); franja.setAttribute("y1", tr.de.y);
-        franja.setAttribute("x2", tr.a.x); franja.setAttribute("y2", tr.a.y);
-        franja.setAttribute("stroke", redes[0].color);
-        franja.setAttribute("stroke-width", "14"); franja.setAttribute("stroke-linecap", "round");
-        var tt = document.createElementNS(svgNS, "title");
-        tt.textContent = "Red " + redes.map(function (r) { return r.red + "/" + r.prefijo; }).join(" y ");
-        franja.appendChild(tt);
-        S.capaEnlaces.appendChild(franja);
-        S.franjasRedes.push({ nodo: franja, claves: redes.map(function (r) { return r.clave; }) });
+        var n = tramos.length;
+        tramos.forEach(function (redes, i) {
+          if (!redes.length) { return; }
+          var t0 = i / n, t1 = (i + 1) / n;
+          var franja = document.createElementNS(svgNS, "line");
+          franja.setAttribute("x1", tr.de.x + (tr.a.x - tr.de.x) * t0); franja.setAttribute("y1", tr.de.y + (tr.a.y - tr.de.y) * t0);
+          franja.setAttribute("x2", tr.de.x + (tr.a.x - tr.de.x) * t1); franja.setAttribute("y2", tr.de.y + (tr.a.y - tr.de.y) * t1);
+          franja.setAttribute("stroke", redes[0].color);
+          franja.setAttribute("stroke-width", "14"); franja.setAttribute("stroke-linecap", n > 1 ? "butt" : "round");
+          var tt = document.createElementNS(svgNS, "title");
+          tt.textContent = "Red " + redes.map(function (r) { return r.red + "/" + r.prefijo; }).join(" y ");
+          franja.appendChild(tt);
+          S.capaEnlaces.appendChild(franja);
+          S.franjasRedes.push({ nodo: franja, claves: redes.map(function (r) { return r.clave; }) });
+        });
       });
       resaltarRed(S.redResaltada);
       if (S.cuentaDominios) { S.cuentaDominios.textContent = redesVista.lista.length + (redesVista.lista.length === 1 ? " red" : " redes"); }
@@ -2280,19 +2508,30 @@ var UI = (function () {
       calculados = dominiosActuales();
       var doms = (calculados && calculados[S.verDominios]) || [];
       var palabra = S.verDominios === "colision" ? "colisión" : "broadcast";
+      // Un cable troncal está en un dominio de broadcast por cada VLAN que lleva: se parte en tramos iguales, uno por dominio.
+      var dominiosDe = {}, ordenCables = [];
       doms.forEach(function (dom, k) {
         dom.enlaces.forEach(function (idE) {
-          var en = buscarEnlace(idE);
-          var tr = en && tramoEnlace(en, en.a.dispositivo);
-          if (!tr) { return; }
+          if (!dominiosDe[idE]) { dominiosDe[idE] = []; ordenCables.push(idE); }
+          dominiosDe[idE].push({ dom: dom, k: k });
+        });
+      });
+      ordenCables.forEach(function (idE) {
+        var en = buscarEnlace(idE);
+        var tr = en && tramoEnlace(en, en.a.dispositivo);
+        if (!tr) { return; }
+        var lista = dominiosDe[idE], n = lista.length;
+        lista.forEach(function (it, i) {
           var franja = document.createElementNS(svgNS, "line");
-          franja.setAttribute("x1", tr.de.x); franja.setAttribute("y1", tr.de.y);
-          franja.setAttribute("x2", tr.a.x); franja.setAttribute("y2", tr.a.y);
-          franja.setAttribute("stroke", COLORES_DOM[k % COLORES_DOM.length]);
-          franja.setAttribute("stroke-width", "14"); franja.setAttribute("stroke-linecap", "round");
+          var t0 = i / n, t1 = (i + 1) / n;
+          franja.setAttribute("x1", tr.de.x + (tr.a.x - tr.de.x) * t0); franja.setAttribute("y1", tr.de.y + (tr.a.y - tr.de.y) * t0);
+          franja.setAttribute("x2", tr.de.x + (tr.a.x - tr.de.x) * t1); franja.setAttribute("y2", tr.de.y + (tr.a.y - tr.de.y) * t1);
+          franja.setAttribute("stroke", COLORES_DOM[it.k % COLORES_DOM.length]);
+          franja.setAttribute("stroke-width", "14"); franja.setAttribute("stroke-linecap", n > 1 ? "butt" : "round");
           franja.setAttribute("opacity", "0.35");
           var tt = document.createElementNS(svgNS, "title");
-          tt.textContent = "Dominio de " + palabra + " " + (k + 1) + ": " + dom.dispositivos.map(nombreDe).join(", ");
+          tt.textContent = "Dominio de " + palabra + " " + (it.k + 1) + (palabra === "broadcast" && it.dom.vlan && it.dom.vlan !== 1 ? " (" + textoVlan(it.dom.vlan) + ")" : "") +
+            ": " + it.dom.dispositivos.map(nombreDe).join(", ");
           franja.appendChild(tt);
           S.capaEnlaces.appendChild(franja);
         });
@@ -2310,7 +2549,8 @@ var UI = (function () {
       g.setAttribute("role", "button");
       g.setAttribute("aria-label", mayus(cableTexto(e)) + (nombreCable(e) !== e.id ? ", «" + nombreCable(e) + "»" : "") + ", " + palabraCable(e.tipo) + ", " + (enlaceEnFalla(e) ? "cortado en vivo" : (e.estado === "up" ? "activo" : "caído")) +
         ", del " + puertoTexto(e.a.dispositivo, e.a.interfaz).replace(/^el /, "") +
-        " al " + puertoTexto(e.b.dispositivo, e.b.interfaz).replace(/^el /, ""));
+        " al " + puertoTexto(e.b.dispositivo, e.b.interfaz).replace(/^el /, "") +
+        (textoVlanEnlace(e) ? ", " + textoVlanEnlace(e) : ""));
       var pa = puntoPuerto(a, e.a.interfaz);
       var pb = puntoPuerto(b, e.b.interfaz);
       var x1 = pa.x, y1 = pa.y, x2 = pb.x, y2 = pb.y;
@@ -2353,7 +2593,53 @@ var UI = (function () {
         if (brillo) { brillo.setAttribute("stroke-dasharray", "12 8"); brillo.setAttribute("stroke-linecap", "butt"); }
       }
       if (S.enlaceSel === e.id) { dib.setAttribute("stroke-width", e.tipo === "fibra" ? 7 : 5); }
+      // VLAN. Un troncal es una doble línea neutra (se distingue sin depender del color); un cable caído o sin señal
+      // conserva su rojo y sus guiones. Un cable de acceso toma el color de su VLAN, o dos mitades si sus puntas están en
+      // VLAN distintas; con un dominio elegido en «Dominios» manda el color del dominio y el trazo queda como siempre.
+      var dib2 = null, centro = null;
+      var vlanCable = e.tipo === "wireless" ? null : infoVlanEnlace(e);
+      if (vlanCable) {
+        var malo = enlaceCaido(e) || sinSenal;
+        var elegido = S.enlaceSel === e.id;
+        if (vlanCable.troncal) {
+          pintarSvg(dib, "stroke", malo ? "var(--sim-mal)" : "var(--sim-tenue)");
+          dib.setAttribute("stroke-width", elegido ? 11 : 8);
+          centro = document.createElementNS(svgNS, "line");
+          centro.setAttribute("x1", x1); centro.setAttribute("y1", y1); centro.setAttribute("x2", x2); centro.setAttribute("y2", y2);
+          centro.setAttribute("stroke-width", elegido ? 6 : 4);
+          centro.setAttribute("pointer-events", "none");
+          pintarSvg(centro, "stroke", "var(--sim-fondo)");
+        } else if (!malo && !S.verDominios) {
+          var ca = vlanCable.accesos[0] !== null ? colorVlan(vlanCable.accesos[0]) : null;
+          var cb = vlanCable.accesos[1] !== null ? colorVlan(vlanCable.accesos[1]) : null;
+          var distintas = vlanCable.accesos[0] !== null && vlanCable.accesos[1] !== null && vlanCable.accesos[0] !== vlanCable.accesos[1];
+          if (distintas) {
+            var mx2 = (x1 + x2) / 2, my2 = (y1 + y2) / 2;
+            dib.setAttribute("x2", mx2); dib.setAttribute("y2", my2);
+            pintarSvg(dib, "stroke", ca || colorEnlace(e));
+            if (brillo) {
+              brillo.setAttribute("x2", mx2); brillo.setAttribute("y2", my2);
+              pintarSvg(brillo, "stroke", ca || colorEnlace(e));
+              var brillo2 = document.createElementNS(svgNS, "line");
+              brillo2.setAttribute("x1", mx2); brillo2.setAttribute("y1", my2); brillo2.setAttribute("x2", x2); brillo2.setAttribute("y2", y2);
+              brillo2.setAttribute("stroke-width", 11); brillo2.setAttribute("stroke-linecap", "round"); brillo2.setAttribute("opacity", "0.25");
+              pintarSvg(brillo2, "stroke", cb || colorEnlace(e));
+              g.appendChild(brillo2);
+            }
+            dib2 = document.createElementNS(svgNS, "line");
+            dib2.setAttribute("x1", mx2); dib2.setAttribute("y1", my2); dib2.setAttribute("x2", x2); dib2.setAttribute("y2", y2);
+            dib2.setAttribute("stroke-width", dib.getAttribute("stroke-width"));
+            pintarSvg(dib2, "stroke", cb || colorEnlace(e));
+            if (dib.getAttribute("stroke-linecap")) { dib2.setAttribute("stroke-linecap", dib.getAttribute("stroke-linecap")); }
+          } else if (ca || cb) {
+            pintarSvg(dib, "stroke", ca || cb);
+            if (brillo) { pintarSvg(brillo, "stroke", ca || cb); }
+          }
+        }
+      }
       g.appendChild(dib);
+      if (dib2) { g.appendChild(dib2); }
+      if (centro) { g.appendChild(centro); }
       var mid = document.createElementNS(svgNS, "text");
       mid.setAttribute("x", (x1 + x2) / 2 + 6); mid.setAttribute("y", (y1 + y2) / 2 - 6);
       mid.setAttribute("font-size", S.presentacion ? String(Math.round(15 * escalaRotulos())) : "12");
@@ -2429,7 +2715,7 @@ var UI = (function () {
       // Los rótulos de puertos van en la capa de los cables, al final: por
       // encima de los cables y por debajo de los equipos, así el fondo del
       // rótulo de otro equipo los tapa si se cruzan.
-      var rotulosNodo = [], gRot = null;
+      var rotulosNodo = [], gRot = null, puntosAbajoNodo = 0;
       if (S.rotulosPuertos && (d.interfaces || []).length) {
         gRot = document.createElementNS(svgNS, "g");
         gRot.setAttribute("class", "rotulos");
@@ -2460,6 +2746,26 @@ var UI = (function () {
         if (redPuerto && redPuerto.miembro.avisos.length) {
           c.style.stroke = redPuerto.red.color;
           c.style.strokeWidth = "3";
+        }
+        // VLAN: un puerto de acceso en otra VLAN que la 1 lleva el color de su VLAN, de relleno si tiene cable y está
+        // habilitado y de borde si no (así se sigue viendo si está libre); un troncal, sus puntitos.
+        if (esSwitchVlan(d)) {
+          var cfgVlan = configVlanPuerto(iface);
+          if (cfgVlan.modo === "acceso" && colorVlan(cfgVlan.id)) {
+            c.style.stroke = colorVlan(cfgVlan.id);
+            c.style.strokeWidth = "2.5";
+            if (ocupado && iface.habilitada) { pintarSvg(c, "fill", colorVlan(cfgVlan.id)); }
+          } else if (cfgVlan.modo === "troncal") {
+            var idsTroncal = vlanesDeTroncal(iface);
+            if (idsTroncal.length) {
+              // El espacio entre este puerto y el de al lado, en la misma fila, para achicar los puntitos si hace falta.
+              var vecinoIdx = idx + 1 < d.interfaces.length ? idx + 1 : idx - 1;
+              var pVecino = vecinoIdx >= 0 ? posicionPuerto({ id: d.id, x: 0, y: 0, tipo: d.tipo, modelo: d.modelo }, vecinoIdx, d.interfaces.length) : null;
+              var espacio = pVecino && pVecino.y === p.y ? Math.abs(pVecino.x - p.x) : 14;
+              var extremo = dibujarPuntosTroncal(g, p, idsTroncal, espacio);
+              if (p.y > 0) { puntosAbajoNodo = Math.max(puntosAbajoNodo, extremo); }
+            }
+          }
         }
         if (S.herramientaCable || S.cableOrigen) {
           // Sin origen todavía, sirve cualquier puerto habilitado y libre (el
@@ -2529,6 +2835,7 @@ var UI = (function () {
       var etq = crearEtiqueta(g, d);
       etq.halo = halo;
       etq.rotulos = rotulosNodo;
+      etq.puntosAbajo = puntosAbajoNodo;
       etiquetas.push(etq);
 
       g.addEventListener("pointerenter", function (ev) { entrarAlEquipo(ev, d); });
@@ -2673,6 +2980,8 @@ var UI = (function () {
       (e.rotulos || []).forEach(function (r) {
         if (r.lado !== "arriba") { e.base = Math.max(e.base, cajaRotuloPuerto(r).y2 + 3 - ETIQUETA_TOP); }
       });
+      // Y debajo de los puntitos de los troncales.
+      if (e.puntosAbajo) { e.base = Math.max(e.base, e.puntosAbajo + 3 - ETIQUETA_TOP); }
     });
     etiquetas.forEach(fijarTamanos);
     etiquetas.forEach(medirEtiqueta);
@@ -2758,7 +3067,8 @@ var UI = (function () {
       "velocidad " + escapar(String(e.velocidadMbps)) + " Mbps, retardo " +
       escapar(String(e.retardoMs)) + " ms<br>estado " + (enlaceEnFalla(e) ? "cortado en vivo" : escapar(e.estado)) + d +
       (esCablePon(e) ? "<br>longitud " + textoDb(kmDeCable(e)) + " km" : "") +
-      (sinSenalPon(e) ? "<br>" + escapar(sinSenalPon(e).detalle) : "");
+      (sinSenalPon(e) ? "<br>" + escapar(sinSenalPon(e).detalle) : "") +
+      (textoVlanEnlace(e) ? "<br>" + escapar(textoVlanEnlace(e)) : "");
     S.tooltip.style.display = "block";
     posicionarTip(ev);
   }
@@ -2806,6 +3116,11 @@ var UI = (function () {
       } else if (dhcp) { lineas.push([f.id, "DHCP sin IP", false]); }
     });
     if (d.tipo === "router" && d.bridge && d.bridge.ip) { lineas.push(["bridge", d.bridge.ip + "/" + d.bridge.prefijo, false]); }
+    if (d.tipo === "router" && Escenarios.subinterfacesVirtuales) {
+      Escenarios.subinterfacesVirtuales(d).forEach(function (x) {
+        if (x.ip) { lineas.push([x.id, x.ip + "/" + x.prefijo, false]); }
+      });
+    }
     return lineas;
   }
 
@@ -2880,11 +3195,26 @@ var UI = (function () {
     var punta = redes && redes.porMiembro[d.id + "|" + f.id];
     var sirve = bocaDisponible(d, f);
     var origen = S.cableOrigen && S.cableOrigen.dispositivo === d.id && S.cableOrigen.interfaz === f.id;
+    // VLAN: un puerto de acceso (que no sea de la VLAN 1) con el color de su VLAN; un troncal, con puntitos.
+    var cfgV = esSwitchVlan(d) ? configVlanPuerto(f) : null;
+    var colorV = cfgV && cfgV.modo === "acceso" ? colorVlan(cfgV.id) : null;
+    var idsV = cfgV && cfgV.modo === "troncal" ? vlanesDeTroncal(f) : [];
+    var puntosV = "";
+    if (idsV.length) {
+      puntosV = "<span class='puntosvlan' role='img' aria-label='" + escapar(textoVlanPuerto(d, f)) + "'>" + (idsV.length <= 3 ? idsV : idsV.slice(0, 2)).map(function (v) {
+        return "<i style='background:" + colorVlan(v) + "'></i>";
+      }).join("") + (idsV.length > 3 ? "<b>+</b>" : "") + "</span>";
+    }
+    var estilo = [];
+    if (punta) { estilo.push("--red:" + punta.red.color); }
+    if (colorV) { estilo.push("--vlan:" + colorV); }
     return "<div class='boca " + (estado === "AP activo" ? "ap" : estado) + (enElBridge(d, f) ? " enbridge" : "") +
       (sirve === false ? " nosirve" : "") + (origen ? " origen" : "") +
       (conLuz ? " conluz" : "") + (sinSenal ? " sinsenal" : "") + (sinEnergia ? " sinenergia" : "") +
-      (punta ? " conred' style='--red:" + punta.red.color : "") + "' data-puerto='" + escapar(f.id) + "'>" +
-      "<span class='nombre mono'>" + escapar(f.id) + "</span><span class='conector'>" + dibujoBoca(d, f) + "</span>" +
+      (punta ? " conred" : "") + (colorV ? " convlan" : "") + "'" + (estilo.length ? " style='" + estilo.join(";") + "'" : "") +
+      " data-puerto='" + escapar(f.id) + "'" + (textoVlanPuerto(d, f) ? " title='" + escapar(textoVlanPuerto(d, f)) + "'" : "") + ">" +
+      "<span class='nombre mono'>" + escapar(f.id) + "</span><span class='conector'>" + dibujoBoca(d, f) + "</span>" + puntosV +
+      (colorV ? "<span class='vlan'>" + escapar(textoVlan(cfgV.id)) + "</span>" : "") +
       (punta ? "<span class='franja' style='background:" + punta.red.color + "'></span>" : "") +
       "<span class='vecino'>" + escapar(vecino) + "</span>" + aparte + "</div>";
   }
@@ -4066,6 +4396,12 @@ var UI = (function () {
     if (p.campo === "nat") { return marcado("nat-" + p.interfaz); }
     if (p.campo === "radio") { return marcado("radio-" + p.interfaz); }
     if (p.campo === "bridge") { return S.prop.querySelector("[data-foco='bridge-" + p.interfaz + "']"); }
+    if (p.campo === "subinterfaces") {
+      // La primera subinterfaz del puerto que todavía no tiene IP; si todas la tienen, la primera.
+      var campos = S.prop.querySelectorAll("[data-guia^='subif-" + p.interfaz + ".']");
+      for (var k = 0; k < campos.length; k++) { if (!campos[k].value) { return campos[k]; } }
+      return campos[0] || S.prop.querySelector("[data-guia='subif-nueva-" + p.interfaz + "']");
+    }
     if (p.campo === "ruta" || p.campo === "ruta-nueva") {
       var rutas = d.rutas || [], porDefecto = p.campo === "ruta";
       for (var i = 0; i < rutas.length; i++) {
@@ -4585,8 +4921,14 @@ var UI = (function () {
     else { inp.setAttribute("autocomplete", "off"); }
     var lab = etiqueta(titulo, inp);
     inp.value = valor === null || valor === undefined ? "" : String(valor);
-    // Lo que se escribe de una vez en el campo es un solo paso de Deshacer: se anota con el primer
-    // cambio que de verdad cambia la red, y el próximo, después de volver a entrar al campo.
+    vincularCampoTexto(inp, alCambiar, validar);
+    c.appendChild(lab); c.appendChild(inp);
+    return inp;
+  }
+
+  // Lo que se escribe de una vez en un campo es un solo paso de Deshacer: se anota con el primer
+  // cambio que de verdad cambia la red, y el próximo, después de volver a entrar al campo.
+  function vincularCampoTexto(inp, alCambiar, validar) {
     var anotado = false;
     inp.addEventListener("focus", function () { anotado = false; });
     inp.addEventListener("change", function () { anotado = false; });
@@ -4599,8 +4941,6 @@ var UI = (function () {
       alCambiar(inp.value);
       if (previo && JSON.stringify(S.topologia) !== previo.texto) { anotarPaso(previo); anotado = true; }
     });
-    c.appendChild(lab); c.appendChild(inp);
-    return inp;
   }
 
   var MODELOS_UI = {
@@ -4667,9 +5007,11 @@ var UI = (function () {
       opB.value = "bridge"; opB.textContent = "bridge (sus puertos conmutan entre sí)";
       selIf.appendChild(opB);
     }
+    // Una subinterfaz no es una opción del selector: se edita su puerto.
+    var idPrincipal = principal ? (principal.padre || principal.id) : null;
     var interfazInicial = S.interfazEditada[d.id] || (conBridge && d.bridge.ip ? "bridge" : null) ||
-      (principal ? principal.id : (d.interfaces[0] && d.interfaces[0].id));
-    if (interfazInicial === "bridge" && !conBridge) { interfazInicial = principal ? principal.id : (d.interfaces[0] && d.interfaces[0].id); }
+      (idPrincipal || (d.interfaces[0] && d.interfaces[0].id));
+    if (interfazInicial === "bridge" && !conBridge) { interfazInicial = idPrincipal || (d.interfaces[0] && d.interfaces[0].id); }
     if (interfazInicial) { selIf.value = interfazInicial; }
     c.appendChild(etiqueta("Interfaz que se edita", selIf)); c.appendChild(selIf);
     var esBridge = conBridge && selIf.value === "bridge";
@@ -4808,8 +5150,10 @@ var UI = (function () {
       empujarHistorial();
       f.medio = selMedio.value;
       if (f.medio === "wireless") { f.modoRadio = f.modoRadio || "ap"; } else { delete f.modoRadio; }
+      var seFueron = f.medio === "wireless" ? descartarSubinterfaces(d, f) : 0;
       reconstruirEstado(); renderTodo();
-      registrar("topologia", "El puerto " + f.id + " de " + (d.nombre || d.id) + " pasa a ser " + palabraCable(f.medio) + ".");
+      registrar("topologia", "El puerto " + f.id + " de " + (d.nombre || d.id) + " pasa a ser " + palabraCable(f.medio) + "." +
+        (seFueron ? " Se quitaron sus subinterfaces: un puerto inalámbrico no las tiene." : ""));
     });
     fila.appendChild(selMedio);
     var bQuitar = boton("Quitar");
@@ -4818,6 +5162,7 @@ var UI = (function () {
     bQuitar.setAttribute("aria-label", "Quitar el puerto " + f.id);
     bQuitar.addEventListener("click", function () {
       empujarHistorial();
+      descartarSubinterfaces(d, f);
       d.interfaces = d.interfaces.filter(function (x) { return x !== f; });
       if (S.interfazEditada[d.id] === f.id) { delete S.interfazEditada[d.id]; }
       var texto = "Se quitó el puerto " + f.id + " de " + (d.nombre || d.id) + ".";
@@ -4877,6 +5222,7 @@ var UI = (function () {
     empujarHistorial();
     var texto;
     if (adentro) {
+      var descartadas = descartarSubinterfaces(d, f);
       f.enBridge = true;
       var nuevo = !d.bridge;
       if (nuevo) { d.bridge = { ip: null, prefijo: f.ip ? f.prefijo : 24 }; }
@@ -4892,6 +5238,7 @@ var UI = (function () {
         delete f.nat;
         texto += " Se le quitó el NAT: el tráfico sale por el bridge.";
       }
+      if (descartadas) { texto += " Se quitaron sus subinterfaces: van en un puerto ruteado."; }
       // Lo que entraba por este puerto ahora entra por el bridge.
       var cambio = {};
       cambio[f.id] = "bridge";
@@ -4911,16 +5258,257 @@ var UI = (function () {
     avisar(texto);
   }
 
+  /* ---------------- VLAN en un switch ----------------
+   * Cada puerto es de acceso (una VLAN, sin etiqueta) o troncal (varias VLAN con la etiqueta 802.1Q; la nativa
+   * va sin etiqueta). Sin configurar, es de acceso en la VLAN 1. Un valor inválido se marca en el campo con su
+   * motivo y no se aplica. No hay VLAN en un hub ni en una OLT. */
+  function esSwitchVlan(d) {
+    return !!d && d.tipo === "switch-l2" && d.modelo !== "hub" && d.modelo !== "olt";
+  }
+
+  function nombreDeVlan(id) {
+    var v = ((S.topologia && S.topologia.vlanes) || []).filter(function (x) { return x && x.id === id; })[0];
+    return v && v.nombre ? v.nombre : null;
+  }
+
+  function textoVlan(id) {
+    var n = nombreDeVlan(id);
+    return "VLAN " + id + (n ? " (" + n + ")" : "");
+  }
+
+  // Cómo se nombra un puerto de switch en la lista: nada si está como viene de fábrica (acceso, VLAN 1).
+  function resumenVlanPuerto(f) {
+    var v = f.vlan;
+    if (v && v.modo === "troncal") {
+      return "troncal " + (Array.isArray(v.permitidas) ? Escenarios.textoVlanes(v.permitidas) : "con todas las VLAN") + ", nativa " + (v.nativa || 1);
+    }
+    var id = v && v.modo === "acceso" ? v.id : 1;
+    return id === 1 ? "" : "acceso, " + textoVlan(id);
+  }
+
+  function seccionVlan(c, d) {
+    var caja = el("div", "bridge");
+    caja.setAttribute("data-foco", "vlan");
+    caja.appendChild(el("h3", "", "VLAN"));
+    caja.appendChild(el("p", "tenue", "Cada puerto es de <b>acceso</b> (una VLAN, sin etiqueta) o <b>troncal</b> (<i>trunk</i>: varias VLAN con la etiqueta " +
+      "802.1Q; la nativa va sin etiqueta). Sin configurar, todos están en la VLAN 1. Dos VLAN distintas no se ven sin un router. " +
+      "Los nombres valen para toda la red."));
+    var nombres = (S.topologia.vlanes || []).slice().sort(function (a, b) { return a.id - b.id; });
+    var largoMax = Escenarios.FORMATO.LARGO_NOMBRE_VLAN;
+    nombres.forEach(function (v) {
+      var fila = el("div", "filaif vlannombre", "<span class='datos'><b>VLAN " + v.id + "</b></span>");
+      var inNom = document.createElement("input");
+      inNom.type = "text"; inNom.value = v.nombre || ""; inNom.className = "nombrevlan"; inNom.maxLength = largoMax;
+      inNom.setAttribute("autocomplete", "off"); inNom.setAttribute("aria-label", "Nombre de la VLAN " + v.id);
+      vincularCampoTexto(inNom, function (txt) { v.nombre = txt.trim(); renderLienzo(); },
+        function (txt) { return txt.trim().length >= 1 && txt.trim().length <= largoMax; });
+      fila.appendChild(inNom);
+      var bQ = boton("Quitar");
+      bQ.setAttribute("aria-label", "Quitar el nombre de la VLAN " + v.id);
+      bQ.addEventListener("click", function () {
+        empujarHistorial();
+        S.topologia.vlanes = S.topologia.vlanes.filter(function (x) { return x !== v; });
+        if (!S.topologia.vlanes.length) { delete S.topologia.vlanes; }
+        renderTodo();
+        registrar("VLAN", "Se quitó el nombre de la VLAN " + v.id + ".");
+      });
+      fila.appendChild(bQ);
+      caja.appendChild(fila);
+    });
+    var form = el("div", "nuevavlan");
+    var inId = document.createElement("input"); inId.type = "text"; inId.placeholder = "p. ej. 10…"; inId.setAttribute("aria-label", "Número de la VLAN a nombrar");
+    inId.setAttribute("autocomplete", "off");
+    var inNombre = document.createElement("input"); inNombre.type = "text"; inNombre.placeholder = "p. ej. Ventas…"; inNombre.maxLength = largoMax;
+    inNombre.setAttribute("aria-label", "Nombre de la VLAN"); inNombre.setAttribute("autocomplete", "off");
+    var bA = boton("Nombrar");
+    bA.addEventListener("click", function () {
+      var n = Escenarios.leerVlan(inId.value);
+      if (n.error) { avisar(n.error); return; }
+      var nom = inNombre.value.trim();
+      if (!nom) { avisar("Escribí el nombre de la VLAN " + n.valor + "."); return; }
+      if ((S.topologia.vlanes || []).some(function (x) { return x.id === n.valor; })) { avisar("La VLAN " + n.valor + " ya tiene nombre: cambialo en su fila."); return; }
+      empujarHistorial();
+      S.topologia.vlanes = (S.topologia.vlanes || []).concat([{ id: n.valor, nombre: nom.slice(0, largoMax) }]);
+      renderTodo();
+      registrar("VLAN", "La VLAN " + n.valor + " se llama " + nom.slice(0, largoMax) + ".");
+    });
+    [inId, inNombre, bA].forEach(function (x) { form.appendChild(x); });
+    caja.appendChild(form);
+    c.appendChild(caja);
+  }
+
+  // El modo y la VLAN de un puerto de switch, en la fila del puerto.
+  function controlesVlan(fila, d, f, refrescarResumen) {
+    var troncal = !!f.vlan && f.vlan.modo === "troncal";
+    var selModo = document.createElement("select");
+    selModo.innerHTML = "<option value='acceso'>acceso</option><option value='troncal'>troncal</option>";
+    selModo.value = troncal ? "troncal" : "acceso";
+    selModo.setAttribute("aria-label", "Modo de VLAN del puerto " + f.id);
+    selModo.title = "Acceso: una sola VLAN, sin etiqueta. Troncal (trunk): varias VLAN con la etiqueta 802.1Q; la nativa va sin etiqueta.";
+    selModo.addEventListener("change", function () {
+      empujarHistorial();
+      if (selModo.value === "troncal") { f.vlan = { modo: "troncal" }; } else { delete f.vlan; }
+      reconstruirEstado(); renderTodo();
+      registrar("VLAN", (d.nombre || d.id) + ":" + f.id + (selModo.value === "troncal" ? " es troncal (lleva todas las VLAN, nativa 1)." : " vuelve a ser de acceso en la VLAN 1."));
+    });
+    fila.appendChild(selModo);
+    var motivos = [];
+    function campo(valor, placeholder, aria, ancho, analizar, aplicar) {
+      var motivo = el("span", "motivo");
+      motivo.id = idCampo("motivo"); motivo.hidden = true;
+      motivos.push(motivo);
+      var inp = document.createElement("input");
+      inp.type = "text"; inp.value = valor; inp.placeholder = placeholder; inp.className = ancho;
+      inp.setAttribute("autocomplete", "off"); inp.setAttribute("aria-label", aria + " " + f.id);
+      inp.setAttribute("aria-describedby", motivo.id);
+      vincularCampoTexto(inp, function (v) { aplicar(analizar(v)); reconstruirEstado(); renderLienzo(); refrescarResumen(); },
+        function (v) {
+          var r = analizar(v);
+          motivo.textContent = r.error ? aria + " " + f.id + ": " + r.error.charAt(0).toLowerCase() + r.error.slice(1) : "";
+          motivo.hidden = !r.error;
+          return !r.error;
+        });
+      fila.appendChild(inp);
+    }
+    if (troncal) {
+      campo(Escenarios.textoVlanes(f.vlan.permitidas), "todas", "VLAN permitidas del puerto", "vlanes", Escenarios.leerVlanes,
+        function (r) { if (r.lista) { f.vlan.permitidas = r.lista; } else { delete f.vlan.permitidas; } });
+      campo(f.vlan.nativa ? String(f.vlan.nativa) : "", "nativa 1", "VLAN nativa del puerto", "vlan", function (v) {
+        return v.trim() === "" ? { valor: null } : Escenarios.leerVlan(v);
+      }, function (r) { if (r.valor) { f.vlan.nativa = r.valor; } else { delete f.vlan.nativa; } });
+    } else {
+      var id = f.vlan && f.vlan.modo === "acceso" ? f.vlan.id : 1;
+      campo(String(id), "VLAN", "VLAN del puerto", "vlan", Escenarios.leerVlan,
+        function (r) { if (r.valor === 1) { delete f.vlan; } else { f.vlan = { modo: "acceso", id: r.valor }; } });
+    }
+    motivos.forEach(function (m) { fila.appendChild(m); });
+  }
+
+  /* ---------------- Subinterfaces de un router (router-on-a-stick) ----------------
+   * Un puerto ruteado puede llevar una subinterfaz por VLAN ("g0/0.10"): recibe lo que llega con la etiqueta 802.1Q de
+   * esa VLAN y tiene su propia IP, que es la puerta de enlace de la VLAN. Si el puerto tiene IP, es la de la VLAN
+   * nativa. No hay en un puerto del bridge, en uno inalámbrico ni en una ONT. */
+  function admiteSubinterfaces(d, f) {
+    return !!d && d.tipo === "router" && d.modelo !== "ont" && !!f && !enElBridge(d, f) && f.medio !== "wireless";
+  }
+
+  // Las subinterfaces de un puerto se van con él (lo meten en el bridge, lo hacen inalámbrico o lo quitan): también las
+  // reglas de filtrado que entraban por ellas. Devuelve cuántas se descartaron.
+  function descartarSubinterfaces(d, f) {
+    var subs = Array.isArray(f.subinterfaces) ? f.subinterfaces : [];
+    subs.forEach(function (s) {
+      var cambio = {};
+      cambio[f.id + "." + s.vlan] = null;
+      Escenarios.renombrarReferencias(S.topologia, d.id, cambio);
+    });
+    delete f.subinterfaces;
+    return subs.length;
+  }
+
+  function opcionesMascara(sel, prefijo) {
+    for (var p = 8; p <= 30; p++) {
+      var op = document.createElement("option");
+      op.value = String(p);
+      op.textContent = "/" + p + " — " + Red.prefijoAMascara(p);
+      sel.appendChild(op);
+    }
+    sel.value = String(prefijo);
+  }
+
+  function bloqueSubinterfaces(d, f) {
+    var subs = Array.isArray(f.subinterfaces) ? f.subinterfaces : [];
+    var clave = d.id + ":" + f.id;
+    S.subifAbiertas = S.subifAbiertas || {};
+    var det = document.createElement("details");
+    det.className = "subifs";
+    det.open = subs.length > 0 || !!S.subifAbiertas[clave];
+    det.addEventListener("toggle", function () { S.subifAbiertas[clave] = det.open; });
+    var sum = document.createElement("summary");
+    sum.textContent = "Subinterfaces de " + f.id + (subs.length ? " (" + subs.length + ")" : "");
+    sum.title = "Una subinterfaz por VLAN en este puerto, que tiene que ir a un troncal: el router enruta entre VLAN por un solo cable.";
+    det.appendChild(sum);
+    subs.slice().sort(function (a, b) { return a.vlan - b.vlan; }).forEach(function (s) {
+      var id = f.id + "." + s.vlan;
+      var fila = el("div", "filaif", "<span class='datos'><b>" + escapar(id) + "</b> · " + escapar(textoVlan(s.vlan)) + "</span>");
+      var inIp = document.createElement("input");
+      inIp.type = "text"; inIp.value = s.ip || ""; inIp.placeholder = "IP…"; inIp.className = "ipsubif";
+      inIp.setAttribute("aria-label", "IP de la subinterfaz " + id);
+      inIp.setAttribute("data-guia", "subif-" + id);
+      campoDireccion(inIp, "subif-" + id);
+      vincularCampoTexto(inIp, function (v) {
+        s.ip = v.trim() === "" ? null : v.trim();
+        reconstruirEstado(); renderLienzo(); refrescarCalculo();
+      }, function (v) { return v.trim() === "" || Red.esIpValida(v.trim()); });
+      fila.appendChild(inIp);
+      var selM = document.createElement("select");
+      opcionesMascara(selM, s.prefijo);
+      selM.setAttribute("aria-label", "Máscara de la subinterfaz " + id);
+      selM.addEventListener("change", function () {
+        empujarHistorial(); s.prefijo = parseInt(selM.value, 10);
+        reconstruirEstado(); renderTodo();
+      });
+      fila.appendChild(selM);
+      var bQ = boton("Quitar");
+      bQ.setAttribute("aria-label", "Quitar la subinterfaz " + id);
+      bQ.addEventListener("click", function () {
+        empujarHistorial();
+        f.subinterfaces = f.subinterfaces.filter(function (x) { return x !== s; });
+        if (!f.subinterfaces.length) { delete f.subinterfaces; }
+        var cambio = {}; cambio[id] = null;
+        Escenarios.renombrarReferencias(S.topologia, d.id, cambio);
+        reconstruirEstado(); renderTodo();
+        registrar("VLAN", "Se quitó la subinterfaz " + id + " de " + (d.nombre || d.id) + ".");
+      });
+      fila.appendChild(bQ);
+      det.appendChild(fila);
+    });
+    var form = el("div", "nuevasubif");
+    var inVlan = document.createElement("input"); inVlan.type = "text"; inVlan.placeholder = "VLAN…"; inVlan.setAttribute("autocomplete", "off");
+    inVlan.setAttribute("aria-label", "VLAN de la nueva subinterfaz de " + f.id);
+    inVlan.setAttribute("data-guia", "subif-nueva-" + f.id);
+    var inIpN = document.createElement("input"); inIpN.type = "text"; inIpN.placeholder = "IP…";
+    inIpN.setAttribute("aria-label", "IP de la nueva subinterfaz de " + f.id);
+    campoDireccion(inIpN, "subif-nueva-" + f.id);
+    var selMN = document.createElement("select");
+    opcionesMascara(selMN, 24);
+    selMN.setAttribute("aria-label", "Máscara de la nueva subinterfaz de " + f.id);
+    var bA = boton("Agregar subinterfaz");
+    bA.setAttribute("aria-label", "Agregar una subinterfaz a " + f.id);
+    bA.addEventListener("click", function () {
+      var n = Escenarios.leerVlan(inVlan.value);
+      if (n.error) { avisar(n.error); return; }
+      var ipN = inIpN.value.trim();
+      if (ipN !== "" && !Red.esIpValida(ipN)) { avisar("«" + ipN + "» no es una IP (cuatro números de 0 a 255 separados por puntos)."); return; }
+      if ((f.subinterfaces || []).some(function (x) { return x.vlan === n.valor; })) { avisar(f.id + " ya tiene una subinterfaz de la VLAN " + n.valor + "."); return; }
+      if ((d.interfaces || []).some(function (x) { return x.id === f.id + "." + n.valor; })) { avisar("El router ya tiene un puerto llamado " + f.id + "." + n.valor + "."); return; }
+      empujarHistorial();
+      f.subinterfaces = (f.subinterfaces || []).concat([{ vlan: n.valor, ip: ipN === "" ? null : ipN, prefijo: parseInt(selMN.value, 10) }]);
+      S.subifAbiertas[clave] = true;
+      reconstruirEstado(); renderTodo();
+      registrar("VLAN", "Subinterfaz " + f.id + "." + n.valor + " en " + (d.nombre || d.id) + (ipN ? " con la IP " + ipN + "/" + selMN.value : "") + ".");
+    });
+    [inVlan, inIpN, selMN, bA].forEach(function (x) { form.appendChild(x); });
+    det.appendChild(form);
+    return det;
+  }
+
   function panelInterfaces(c, d) {
     if (d.tipo === "router") { seccionBridge(c, d); }
+    if (esSwitchVlan(d)) { seccionVlan(c, d); }
     (d.interfaces || []).forEach(function (f) {
       var fila = el("div", "filaif");
       var enl = enlaceEnPuerto(d.id, f.id);
       // Con el puerto de destino: en el celular no hay cartel al pasar por encima.
       var vecinos = vecinosDePuerto(d, f);
-      fila.appendChild(el("span", "datos", "<b>" + escapar(f.id) + "</b> · " + escapar(palabraCable(f.medio)) +
-        "<br>" + (f.ip ? escapar(f.ip + "/" + f.prefijo) + " · " : "") + (vecinos.length ? escapar(textoVecinos(vecinos)) : "sin cable") +
-        (estadoPuerto(d, f) === "cortado" ? " · <b>cortado</b>" : "")));
+      function htmlDatos() {
+        var resumenVlan = esSwitchVlan(d) ? resumenVlanPuerto(f) : "";
+        return "<b>" + escapar(f.id) + "</b> · " + escapar(palabraCable(f.medio)) +
+          "<br>" + (f.ip ? escapar(f.ip + "/" + f.prefijo) + " · " : "") + (vecinos.length ? escapar(textoVecinos(vecinos)) : "sin cable") +
+          (resumenVlan ? " · " + escapar(resumenVlan) : "") +
+          (estadoPuerto(d, f) === "cortado" ? " · <b>cortado</b>" : "");
+      }
+      var spanDatos = el("span", "datos", htmlDatos());
+      fila.appendChild(spanDatos);
       if (f.medio === "wireless") {
         // Modo de radio (Parche 1): ap sostiene la celda, cliente se asocia a
         // un ap, bridge une dos puntos.
@@ -4951,6 +5539,7 @@ var UI = (function () {
       labH.appendChild(document.createTextNode("habilitada"));
       labH.setAttribute("title", "Deshabilitarla produce D01");
       fila.appendChild(labH);
+      if (esSwitchVlan(d)) { controlesVlan(fila, d, f, function () { spanDatos.innerHTML = htmlDatos(); }); }
       if (d.tipo === "router") {
         // NAT de salida: lo que sale por este puerto con IP privada se va
         // con la IP de este puerto. En un puerto del bridge no se aplica.
@@ -4982,6 +5571,7 @@ var UI = (function () {
       }
       controlesPuerto(fila, d, f, enl);
       c.appendChild(fila);
+      if (admiteSubinterfaces(d, f)) { c.appendChild(bloqueSubinterfaces(d, f)); }
     });
     var pie = editarPuertos(c, d);
     if (pie) { c.appendChild(pie); }
@@ -5423,7 +6013,7 @@ var UI = (function () {
     c.appendChild(el("p", "", "MAC: " + escapar(prim ? (prim.mac || "—") : "—") + "<br>Enlace: " +
       escapar((function () {
         if (!prim) { return "sin interfaz con IP"; }
-        var e = enlaceEnPuerto(d.id, prim.id);
+        var e = enlaceEnPuerto(d.id, prim.padre || prim.id);
         return e ? (nombreCable(e) + " (" + (enlaceEnFalla(e) ? "cortado en vivo" : e.estado) + ")") : "sin cable";
       })())));
     if (S.estado) {
@@ -5435,7 +6025,10 @@ var UI = (function () {
       } else if (d.tipo === "switch-l2" || (d.tipo === "router" && d.bridge)) {
         var mac = [];
         try { mac = Motor.tablaMac(S.estado, d.id) || []; } catch (e) { mac = []; }
-        c.appendChild(el("p", "", "<b>Tabla MAC" + (d.tipo === "router" ? " del bridge" : "") + ":</b><br>" + (mac.length ? escapar(mac.map(function (x) { return x.mac + " → " + x.puerto; }).join(", ")) : "vacía")));
+        // Con VLAN, cada fila dice la suya: la misma MAC puede estar en dos VLAN.
+        var conVlan = mac.some(function (x) { return x.vlan && x.vlan !== 1; });
+        c.appendChild(el("p", "", "<b>Tabla MAC" + (d.tipo === "router" ? " del bridge" : "") + ":</b><br>" +
+          (mac.length ? escapar(mac.map(function (x) { return x.mac + " → " + x.puerto + (conVlan ? " (VLAN " + (x.vlan || 1) + ")" : ""); }).join(", ")) : "vacía")));
       }
       // Un laboratorio (una red con objetivos) no avisa sus fallas plantadas,
       // en ningún modo: encontrarlas es el ejercicio. El modo Docente tampoco.
@@ -6165,7 +6758,8 @@ var UI = (function () {
   // icmp, tcp, udp, dns, http…, ip.addr==, ip.src==, ip.dst==, tcp.port==,
   // udp.port==. Devuelve null si alguna no se entiende.
   function armarFiltro(texto) {
-    var partes = String(texto || "").toLowerCase().replace(/&&|\band\b/g, " ").split(/\s+/).filter(Boolean);
+    // «vlan == 10» y «vlan==10» valen lo mismo.
+    var partes = String(texto || "").toLowerCase().replace(/\s*==\s*/g, "==").replace(/&&|\band\b/g, " ").split(/\s+/).filter(Boolean);
     var pruebas = [];
     for (var i = 0; i < partes.length; i++) {
       var x = partes[i];
@@ -6181,6 +6775,10 @@ var UI = (function () {
             return (!pr || transporteDe(t) === pr) && (String(t.puertoOrigen) === v || String(t.puertoDestino) === v);
           }; }(v, pr));
         }
+      } else if (x === "vlan") {
+        pruebas.push(function (t, vlan) { return !!vlan; });
+      } else if (/^vlan==\d+$/.test(x)) {
+        pruebas.push(function (n) { return function (t, vlan) { return vlan === n; }; }(Number(x.slice(6))));
       } else if (["icmp", "tcp", "udp"].indexOf(x) >= 0) {
         pruebas.push(function (x) { return function (t) { return transporteDe(t) === x.toUpperCase(); }; }(x));
       } else if (["dns", "http", "https", "ssh", "ftp", "smtp"].indexOf(x) >= 0) {
@@ -6189,10 +6787,10 @@ var UI = (function () {
         return null;
       }
     }
-    return function (t) { return pruebas.every(function (f) { return f(t); }); };
+    return function (t, vlan) { return pruebas.every(function (f) { return f(t, vlan); }); };
   }
 
-  function detalleCapas(t) {
+  function detalleCapas(t, vlan) {
     var cap = [];
     if (t.medio === "internet") {
       // El cruce de internet no es una trama: son muchos saltos entre routers
@@ -6204,6 +6802,8 @@ var UI = (function () {
         " · de " + escapar(nombreDe(t.de.dispositivo)) + " a " + escapar(nombreDe(t.a.dispositivo)) +
         (t.atraviesa && t.atraviesa.length ? " (cruza " + t.atraviesa.map(function (id) { return escapar(nombreDe(id)); }).join(", ") + ")" : ""));
     }
+    // Entre la trama y el paquete: la etiqueta 802.1Q, si el cable la lleva.
+    if (vlan) { cap.push("<b>802.1Q</b>: " + escapar(textoVlan(vlan)) + ", prioridad 0"); }
     cap.push("<b>Paquete IP (capa 3)</b> " + escapar(t.ipOrigen) + " → " + escapar(t.ipDestino) + " · TTL " + t.ttl);
     var tr = transporteDe(t);
     if (tr === "ICMP") {
@@ -6252,13 +6852,13 @@ var UI = (function () {
     ctrl.appendChild(bLim);
     var inF = document.createElement("input");
     inF.type = "text"; inF.value = cap.filtro; inF.className = "filtrocap";
-    inF.placeholder = "Filtro: icmp, tcp, dns, ip.addr==10.0.0.1, tcp.port==80…";
+    inF.placeholder = "Filtro: icmp, tcp, dns, vlan==10, ip.addr==10.0.0.1, tcp.port==80…";
     inF.setAttribute("autocomplete", "off");
     ctrl.appendChild(etiqueta("Filtro", inF)); ctrl.appendChild(inF);
     var filtro = armarFiltro(cap.filtro);
     inF.classList.toggle("invalido", !filtro);
     inF.addEventListener("change", function () { cap.filtro = inF.value; cap.sel = null; cap.desplazamiento = 0; renderInferior(); });
-    var visibles = filtro ? cap.paquetes.filter(function (p) { return filtro(p.t); }) : [];
+    var visibles = filtro ? cap.paquetes.filter(function (p) { return filtro(p.t, p.vlan); }) : [];
     ctrl.appendChild(el("span", "tenue", cap.paquetes.length + (cap.paquetes.length === 1 ? " paquete" : " paquetes") +
       (cap.filtro && filtro ? " · " + visibles.length + " con el filtro" : "") +
       (cap.descartados ? " · se muestran los últimos " + MAX_CAPTURA : "") + (cap.activa ? " · capturando…" : "")));
@@ -6269,7 +6869,7 @@ var UI = (function () {
     lista.appendChild(el("div", "cab", "<span>Paquetes" + (cap.enlace ? " en " + escapar(nombreCable(buscarEnlace(cap.enlace)) || cap.enlace) : " en todos los cables") + "</span>"));
     var cont = el("div", "pasos");
     if (!filtro) {
-      cont.appendChild(el("p", "", "El filtro no se entiende. Usá palabras como icmp, tcp, udp, dns o http, y expresiones como ip.addr==10.45.7.66 o tcp.port==80, separadas por espacios."));
+      cont.appendChild(el("p", "", "El filtro no se entiende. Usá palabras como icmp, tcp, udp, dns o http, y expresiones como ip.addr==10.45.7.66, tcp.port==80 o vlan==10 (vlan sola, las tramas con etiqueta 802.1Q), separadas por espacios."));
     } else if (!cap.paquetes.length) {
       cont.appendChild(el("p", "", cap.activa
         ? "Capturando. Hacé un ping, una consulta DNS o una conexión en la pestaña Simulación: lo que pase por " + (cap.enlace ? "este cable" : "los cables") + " aparece acá."
@@ -6293,7 +6893,9 @@ var UI = (function () {
         tr.setAttribute("aria-selected", String(p.n === cap.sel));
         tr.setAttribute("data-foco", "cap-" + p.n);
         tr.innerHTML = "<td>" + p.n + "</td><td>" + escapar(t.ipOrigen) + "</td><td>" + escapar(t.ipDestino) + "</td><td>" +
-          escapar(t.protocolo || "ICMP") + "</td><td>" + escapar(t.info || t.mensaje || "") + "</td>" +
+          escapar(t.protocolo || "ICMP") + "</td><td>" +
+          (p.vlan ? "<span class='etq'" + (colorVlan(p.vlan) ? " style='border-left-color:" + colorVlan(p.vlan) + "'" : "") + ">[VLAN " + p.vlan + "]</span> " : "") +
+          escapar(t.info || t.mensaje || "") + "</td>" +
           (cap.enlace ? "" : "<td>" + escapar(nombreDe(t.de.dispositivo) + " → " + nombreDe(t.a.dispositivo) + (t.medio === "internet" ? " (cruza internet)" : "")) + "</td>");
         function elegir() { cap.sel = p.n; cap.focoPendiente = "cap-" + p.n; renderInferior(); resaltarTrama(t); }
         tr.addEventListener("click", elegir);
@@ -6329,7 +6931,7 @@ var UI = (function () {
     var lado = el("div", "lado");
     var elegido = cap.paquetes.filter(function (p) { return p.n === cap.sel; })[0];
     lado.appendChild(el("div", "detallecap", elegido
-      ? "<b>Paquete " + elegido.n + "</b>" + detalleCapas(elegido.t)
+      ? "<b>Paquete " + elegido.n + "</b>" + detalleCapas(elegido.t, elegido.vlan)
       : "<span class='tenue'>Tocá un paquete para ver sus capas: la trama, el paquete IP, el segmento y los datos de la aplicación.</span>"));
     cuerpo.appendChild(lado);
     c.appendChild(cuerpo);
@@ -6814,10 +7416,16 @@ var UI = (function () {
       var cambiaTtl = prev && prev.ttl !== t.ttl;
       var partes = [escapar(nombreDe(t.de.dispositivo)) + " → " + escapar(nombreDe(t.a.dispositivo))];
       if (t.medio) { partes.push("por " + (PALABRA_MEDIO[t.medio] || escapar(t.medio))); }
+      if (t.vlan) {
+        var cv = colorVlan(t.vlan);
+        var cablesEtq = (t.etiquetadaEn || []).map(function (id) { var en = buscarEnlace(id); return escapar(en ? nombreCable(en) : id); });
+        partes.push("<span class='etq'" + (cv ? " style='border-left-color:" + cv + "'" : "") + ">etiqueta 802.1Q: " + escapar(textoVlan(t.vlan)) + "</span>" +
+          (cablesEtq.length ? " en " + (cablesEtq.length > 1 ? "los cables " : "el cable ") + cablesEtq.join(" y ") : ""));
+      }
       if (t.atraviesa && t.atraviesa.length) {
         var hubs = t.atraviesa.filter(function (id) { var x = buscarDisp(id); return x && x.tipo === "switch-l2" && x.modelo === "hub"; });
         partes.push("pasa por " + t.atraviesa.map(function (id) { return escapar(nombreDe(id)); }).join(" y ") +
-          (t.atraviesa.length > 1 ? ", que no cambian" : ", que no cambia") + " la trama" +
+          (t.atraviesa.length > 1 ? ", que no cambian" : ", que no cambia") + (t.vlan ? " las direcciones de la trama" : " la trama") +
           (hubs.length ? " (" + (hubs.length > 1 ? "los hubs la repiten" : "el hub la repite") + " por todos sus puertos)" : ""));
       }
       if (prev) {
@@ -6852,7 +7460,7 @@ var UI = (function () {
         function campo(texto, cambio) { return cambio ? "<mark>" + escapar(texto) + "</mark>" : escapar(texto); }
         lista.appendChild(el("div", "",
           "<span class='enc' title='Capa 2: trama'><b>Trama</b>MAC " + campo(t.macOrigen || "?", cambiaMac) + " → " +
-          campo(t.macDestino || "?", cambiaMac) +
+          campo(t.macDestino || "?", cambiaMac) + (t.vlan ? " · 802.1Q: " + escapar(textoVlan(t.vlan)) : "") +
           "<span class='enc' title='Capa 3: paquete'><b>Paquete IP</b>" + campo(t.ipOrigen, cambiaIp) + " → " + campo(t.ipDestino, cambiaIp) +
           " · TTL " + campo(String(t.ttl), cambiaTtl) +
           "<span class='enc' title='Va dentro del paquete IP'><b>ICMP</b>" + escapar(t.mensaje.replace("ICMP ", "")) + "</span></span></span>"));
@@ -7289,7 +7897,9 @@ var UI = (function () {
     (lista || []).forEach(function (t) {
       if (cap.enlace && (t.enlaces || []).indexOf(cap.enlace) < 0) { return; }
       cap.n += 1;
-      cap.paquetes.push({ n: cap.n, t: t });
+      // Con un cable elegido, la trama se ve etiquetada si ese cable la lleva así; con todos, si viaja etiquetada en alguno.
+      var etiquetada = t.vlan ? (cap.enlace ? ((t.etiquetadaEn || []).indexOf(cap.enlace) >= 0 ? t.vlan : null) : t.vlan) : null;
+      cap.paquetes.push({ n: cap.n, t: t, vlan: etiquetada });
     });
     var sobra = cap.paquetes.length - MAX_CAPTURA;
     if (sobra > 0) {
@@ -8171,6 +8781,7 @@ var UI = (function () {
       "<li>Cada equipo hace <b>«AND»</b> entre su máscara y las dos IP: misma red, entrega directa; si no, a la puerta de enlace.</li>" +
       "<li>La puerta de enlace va <b>en la misma red</b> que el equipo.</li>" +
       "<li>El switch no enruta: entre subredes hace falta un router.</li>" +
+      "<li>Una <b>VLAN</b> parte un switch en redes de capa 2 que no se ven entre sí. Un puerto de <b>acceso</b> está en una VLAN; uno <b>troncal</b> (<i>trunk</i>, 802.1Q) lleva varias con una etiqueta, menos la <b>nativa</b>, que va sin ella. Entre VLAN hace falta un router, con una <b>subinterfaz</b> por VLAN. Los colores y el cartel de cada puerto dicen cuál es cuál.</li>" +
       "<li>El ping va y vuelve: la <b>respuesta</b> también necesita ruta.</li>" +
       "<li>/24 es 255.255.255.0 (<i>Probar prefijo</i> compara otros).</li>" +
       "<li>La cuenta de dominios no cambia con un cable caído.</li>" +
@@ -8202,7 +8813,8 @@ var UI = (function () {
     var alcance = (Motor && Motor.UMBRAL_WIRELESS) || 250;
     caja.appendChild(el("section", "",
       "<h3>Qué simplifica el simulador</h3><ul>" +
-      "<li>Rutas a mano (sin OSPF, BGP ni RIP); sin STP, VLAN ni IPv6.</li>" +
+      "<li>Rutas a mano (sin OSPF, BGP ni RIP); sin STP ni IPv6.</li>" +
+      "<li>VLAN: sin VTP, DTP ni STP por VLAN, sin QinQ y sin switch de capa 3 (enruta el router, con subinterfaces); los nombres valen para toda la red, y el hub repite la etiqueta.</li>" +
       "<li>NAT de salida y redirección de puertos; DHCP, un rango por router; wireless, sólo distancia (" + alcance + " m; la escala del dibujo es aproximada).</li>" +
       "<li>Reglas: red, protocolo, puerto y entrada.</li>" +
       "<li>TCP sin retransmisiones ni congestión; la QoS es latencia, jitter y pérdida por cable.</li>" +
@@ -9175,8 +9787,9 @@ var UI = (function () {
       var fondo = estiloRaiz.getPropertyValue("--sim-fondo").trim() || "#ffffff";
       var texto = estiloRaiz.getPropertyValue("--sim-texto").trim() || "#000000";
       // Con «Redes IP», la leyenda va a la derecha del dibujo, sin tapar equipos.
-      var leyenda = S.verDominios === "redes" ? leyendaSvg(calcularRedesIp().lista, texto,
-        estiloRaiz.getPropertyValue("--sim-tenue").trim() || texto, estiloRaiz.getPropertyValue("--sim-mal").trim() || "#c00") : null;
+      var vistaRedes = S.verDominios === "redes" ? calcularRedesIp() : null;
+      var leyenda = vistaRedes ? leyendaSvg(vistaRedes.lista, texto,
+        estiloRaiz.getPropertyValue("--sim-tenue").trim() || texto, estiloRaiz.getPropertyValue("--sim-mal").trim() || "#c00", vistaRedes) : null;
       var anchoDibujo = caja.x2 - caja.x1 + 2 * margen;
       var ancho = Math.ceil(Math.max(anchoDibujo + (leyenda ? leyenda.ancho + margen : 0), anchoTexto(nombre) + 2 * margen));
       var alto = Math.ceil(Math.max(caja.y2 - caja.y1, leyenda ? leyenda.alto : 0) + 2 * margen + titulo);
@@ -9216,7 +9829,7 @@ var UI = (function () {
   }
 
   // La leyenda de redes IP para la imagen: desplegada y sin resaltado.
-  function leyendaSvg(lista, colorTexto, colorTenue, colorAviso) {
+  function leyendaSvg(lista, colorTexto, colorTenue, colorAviso, vista) {
     var svgNS = "http://www.w3.org/2000/svg";
     var g = document.createElementNS(svgNS, "g");
     var y = 0, ancho = 0;
@@ -9240,6 +9853,7 @@ var UI = (function () {
       muestra.setAttribute("fill", r.color);
       g.appendChild(muestra);
       linea(r.clave, 20, 13, colorTexto, "600");
+      if (vista && vlanesTexto(r, vista)) { linea(vlanesTexto(r, vista), 20, 12, colorTexto, "600"); }
       linea(miembrosTexto(r), 20, 12, colorTenue);
       avisosTexto(r).forEach(function (a) { linea("\u26A0 " + a, 20, 12, colorAviso, "600"); });
       y += 4;

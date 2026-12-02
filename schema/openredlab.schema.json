@@ -51,6 +51,20 @@
         "$ref": "#/$defs/enlace"
       }
     },
+    "vlanes": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nombreVlan"
+          }
+        }
+      ],
+      "description": "Nombres de las VLAN; valen para toda la red."
+    },
     "escenario": {
       "anyOf": [
         {
@@ -173,6 +187,117 @@
             "null"
           ],
           "description": "Puerto miembro del bridge del router; no lleva IP."
+        },
+        "vlan": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/vlanPuerto"
+            }
+          ],
+          "description": "Sólo en puertos de un switch (no un hub ni una OLT). Sin esto, el puerto es de acceso en la VLAN 1."
+        },
+        "subinterfaces": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/subinterfaz"
+          },
+          "description": "Sólo en puertos ruteados de un router: una subinterfaz por VLAN (router-on-a-stick)."
+        }
+      }
+    },
+    "idVlan": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4094,
+      "description": "Número de VLAN (802.1Q)."
+    },
+    "vlanPuerto": {
+      "description": "Puerto de acceso (una VLAN, sin etiqueta) o troncal (varias VLAN con etiqueta 802.1Q; la nativa va sin etiqueta).",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "modo",
+            "id"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "modo": {
+              "const": "acceso"
+            },
+            "id": {
+              "$ref": "#/$defs/idVlan"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "modo"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "modo": {
+              "const": "troncal"
+            },
+            "permitidas": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "#/$defs/idVlan"
+                  }
+                }
+              ],
+              "description": "VLAN que lleva. Sin lista, lleva todas."
+            },
+            "nativa": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/idVlan"
+                }
+              ],
+              "description": "VLAN que va sin etiqueta. Sin esto, la 1."
+            }
+          }
+        }
+      ]
+    },
+    "subinterfaz": {
+      "type": "object",
+      "required": [
+        "vlan",
+        "prefijo"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "vlan": {
+          "$ref": "#/$defs/idVlan"
+        },
+        "ip": {
+          "$ref": "#/$defs/ipOpcional"
+        },
+        "prefijo": {
+          "$ref": "#/$defs/prefijo"
+        },
+        "nat": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       }
     },
@@ -3629,6 +3754,64 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "switch-l2"
+              },
+              "modelo": {
+                "not": {
+                  "enum": [
+                    "hub",
+                    "olt"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "else": {
+            "properties": {
+              "interfaces": {
+                "items": {
+                  "properties": {
+                    "vlan": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "tipo": {
+                "const": "router"
+              }
+            },
+            "required": [
+              "tipo"
+            ]
+          },
+          "else": {
+            "properties": {
+              "interfaces": {
+                "items": {
+                  "properties": {
+                    "subinterfaces": {
+                      "maxItems": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -3697,6 +3880,24 @@
           "minimum": 0,
           "maximum": 100,
           "description": "Longitud de un cable de fibra (GPON)."
+        }
+      }
+    },
+    "nombreVlan": {
+      "type": "object",
+      "required": [
+        "id",
+        "nombre"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/idVlan"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
         }
       }
     },
@@ -4113,6 +4314,90 @@
             "tipo",
             "dispositivo",
             "regla"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "Puerto en otra VLAN",
+          "properties": {
+            "tipo": {
+              "const": "vlan-cambiada"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Switch (id de un equipo de la red)"
+            },
+            "interfaz": {
+              "type": "string",
+              "description": "Puerto de acceso (nombre de un puerto de ese equipo)"
+            },
+            "vlan": {
+              "$ref": "#/$defs/idVlan",
+              "description": "VLAN en la que queda"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "interfaz",
+            "vlan"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "VLAN fuera del troncal",
+          "properties": {
+            "tipo": {
+              "const": "vlan-no-permitida"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Switch (id de un equipo de la red)"
+            },
+            "interfaz": {
+              "type": "string",
+              "description": "Puerto troncal (nombre de un puerto de ese equipo)"
+            },
+            "vlan": {
+              "$ref": "#/$defs/idVlan",
+              "description": "VLAN que deja de pasar"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "interfaz",
+            "vlan"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "title": "VLAN nativa distinta",
+          "properties": {
+            "tipo": {
+              "const": "vlan-nativa-distinta"
+            },
+            "dispositivo": {
+              "type": "string",
+              "description": "Switch (id de un equipo de la red)"
+            },
+            "interfaz": {
+              "type": "string",
+              "description": "Puerto troncal (nombre de un puerto de ese equipo)"
+            },
+            "nativa": {
+              "$ref": "#/$defs/idVlan",
+              "description": "VLAN nativa que queda"
+            }
+          },
+          "required": [
+            "tipo",
+            "dispositivo",
+            "interfaz",
+            "nativa"
           ],
           "additionalProperties": false
         }
