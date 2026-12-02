@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.29.0 — 2026-12-02
+
+- **Se ve cuándo hay un ejercicio abierto**. Bajo la barra aparece una franja de color que dice si la red es un **laboratorio** (ámbar) o un **desafío VLSM** (violeta), con su nombre, cuántos objetivos, sectores o fallas tiene y con qué botón se comprueba. Se ve en cualquier modo, también en Presentación, y no aparece en una red libre.
+
 ## 1.28.0 — 2026-12-02
 
 - **Bucles de capa 2** (SRE-1770). Dos cables entre los mismos switches, o un anillo de switches, ya no pasan como una red cualquiera: los cables llevan un halo ámbar y el rótulo *bucle*, al conectar el que cierra el anillo aparece un aviso, y la pestaña **Estado** de cada equipo explica que en un equipo real, sin STP, sería una tormenta de broadcast. Con VLAN, el bucle se calcula por VLAN, también a través de un hub o de un cable que une puertos de acceso de VLAN distintas. En un laboratorio y en modo Docente no se marca ni se avisa.

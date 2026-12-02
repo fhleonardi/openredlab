@@ -9264,7 +9264,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.28.0";
+  var VERSION_APP = "1.29.0";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -15321,6 +15321,14 @@ var UI = (function () {
     ".simbarra .bacerca .rotulo{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}",
     ".simbarra .enpres{display:none;font-size:13px;opacity:.85;}",
     ".simcuerpo{flex:1;display:flex;min-height:0;}",
+    // La franja que dice que la red abierta es un ejercicio: una línea de color bajo la barra.
+    ".simcinta{--cinta:#a14a00;--cintafondo:#fff1e0;display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 10px;padding:4px 12px 5px;border-top:4px solid var(--cinta);border-bottom:1px solid var(--cinta);background:var(--cintafondo);font-size:13px;line-height:1.35;}",
+    ".simcinta[hidden]{display:none;}",
+    ".simcinta.vlsm{--cinta:#6d28d9;--cintafondo:#f1eafe;}",
+    ".simraiz.oscuro .simcinta{--cinta:#fbbf24;--cintafondo:#2c2008;}",
+    ".simraiz.oscuro .simcinta.vlsm{--cinta:#c4b5fd;--cintafondo:#221a3d;}",
+    ".simcinta b{color:var(--cinta);text-transform:uppercase;letter-spacing:.04em;}",
+    ".simcinta .nombre{font-weight:600;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
     ".simpaleta{width:200px;flex:0 0 200px;background:var(--sim-panel);border-right:1px solid var(--sim-borde);padding:8px;overflow:auto;scrollbar-width:thin;box-sizing:border-box;}",
     ".simpaleta.colapsada{width:60px;flex-basis:60px;}",
     ".simpaleta.colapsada .etiqueta,.simpaleta.colapsada .titulopal,.simpaleta.colapsada .leyenda,.simpaleta.colapsada select,.simpaleta.colapsada label{display:none;}",
@@ -15674,6 +15682,7 @@ var UI = (function () {
     "svg .fondoetq{fill:var(--sim-fondo);fill-opacity:.9;}",
     ".simraiz.presentacion .simpaleta,.simraiz.presentacion .simprop,.simraiz.presentacion .simbarra .modos,.simraiz.presentacion .simbarra select,.simraiz.presentacion .simbarra .enedicion{display:none;}",
     ".simraiz.presentacion .simbarra .enpres{display:inline;}",
+    ".simraiz.presentacion .simcinta .como{display:none;}",
     ".simraiz.presentacion .leyenda-lienzo{display:block;}",
     ".tooltip{position:absolute;pointer-events:none;background:var(--sim-panel);border:1px solid var(--sim-borde);border-radius:6px;padding:6px 8px;font-size:12px;max-width:260px;box-shadow:0 2px 8px rgba(0,0,0,.2);z-index:5;}",
     // La ficha del equipo imita al aparato: una carpeta con pestaña del color de su tipo, el ícono con
@@ -15804,6 +15813,7 @@ var UI = (function () {
       ".simbarra.menuabierto>select{flex-basis:100%;}" +
       ".simbarra.menuabierto>button[hidden]{display:none;}" +
       ".simcuerpo{flex:1;min-height:0;}" +
+      ".simcinta .como{display:none;}" +
       ".simpaleta,.simprop,.siminf{display:none;}" +
       ".simacciones{display:flex;}" +
       ".simhoja:not([hidden]){display:flex;}" +
@@ -16240,6 +16250,11 @@ var UI = (function () {
     bAcerca.addEventListener("click", abrirAcerca);
     barra.appendChild(bTema); barra.appendChild(bPres); barra.appendChild(bAcerca);
     S.raiz.appendChild(barra);
+
+    S.cinta = el("div", "simcinta");
+    S.cinta.setAttribute("role", "note");
+    S.cinta.hidden = true;
+    S.raiz.appendChild(S.cinta);
 
     var cuerpo = el("main", "simcuerpo");
     var pal = el("div", "simpaleta");
@@ -22794,9 +22809,12 @@ var UI = (function () {
   // Hay un diseño VLSM para verificar cuando el escenario declara sus
   // sectores; el modo elegido en la barra no alcanza: sin sectores no hay
   // contra qué comparar.
+  function sectoresPedidos(esc) {
+    return esc ? (esc.requerimientos || esc.sectores || []).length : 0;
+  }
+
   function esDesafioActual() {
-    var esc = S.topologia.escenario;
-    return !!(esc && (esc.sectores || esc.requerimientos));
+    return sectoresPedidos(S.topologia.escenario) > 0;
   }
 
   // Verifica lo que el escenario pida: el diseño VLSM si es un desafío, los
@@ -22878,6 +22896,7 @@ var UI = (function () {
   function cambioLab(texto) {
     reconstruirEstado();
     actualizarBotonAlumno();
+    actualizarCinta();
     renderInferior();
     if (texto) { registrar("laboratorio", texto); }
   }
@@ -25169,8 +25188,45 @@ var UI = (function () {
       : "Esta red no tiene fallas, objetivos ni sectores: no es un laboratorio";
   }
 
+  // Qué clase de ejercicio es la red abierta, o null. No depende del modo elegido en la barra.
+  function ejercicioAbierto() {
+    var esc = S.topologia && S.topologia.escenario;
+    if (!esc) { return null; }
+    var sectores = sectoresPedidos(esc);
+    var objetivos = (esc.objetivos || []).length;
+    var fallas = (esc.fallas || []).length;
+    if (!sectores && !objetivos && !fallas && !esc.ejercicio) { return null; }
+    function cuantos(n, uno, varios) { return n + " " + (n === 1 ? uno : varios); }
+    var partes = [];
+    if (sectores) { partes.push(cuantos(sectores, "sector para direccionar", "sectores para direccionar")); }
+    if (objetivos) { partes.push(cuantos(objetivos, "objetivo por cumplir", "objetivos por cumplir")); }
+    if (fallas) { partes.push("versión del docente, con " + cuantos(fallas, "falla sin aplicar", "fallas sin aplicar")); }
+    if (!partes.length) { partes.push("hay algo roto en la red: encontralo"); }
+    var verificar = sectores ? "Verificar diseño VLSM" : (objetivos ? "Verificar" : "");
+    return {
+      vlsm: !!sectores,
+      tipo: sectores ? "Desafío VLSM" : "Laboratorio",
+      detalle: partes.join(" · "),
+      como: verificar ? "Se comprueba con «" + verificar + "», en la pestaña Simulación." : ""
+    };
+  }
+
+  function actualizarCinta() {
+    if (!S.cinta) { return; }
+    var ej = ejercicioAbierto();
+    S.cinta.hidden = !ej;
+    if (!ej) { S.cinta.innerHTML = ""; return; }
+    S.cinta.classList.toggle("vlsm", ej.vlsm);
+    var nombre = String(S.topologia.nombre || "").trim();
+    S.cinta.innerHTML = "<b>" + ej.tipo + "</b>" +
+      (nombre ? "<span class='nombre' title='" + escapar(nombre) + "'>" + escapar(nombre) + "</span>" : "") +
+      "<span>" + escapar(ej.detalle) + "</span>" +
+      (ej.como ? "<span class='como'>" + escapar(ej.como) + "</span>" : "");
+  }
+
   function renderTodo() {
     actualizarBotonAlumno();
+    actualizarCinta();
     renderLienzo();
     renderPropiedades();
     renderInferior();
@@ -29541,7 +29597,74 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58];
+  /* La franja que identifica un ejercicio. */
+  function crit60() {
+    var nombre = "Un laboratorio o un desafío abierto se identifica con una franja de color bajo la barra, en cualquier modo; una red libre no la muestra";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    try {
+      var prob = [];
+      function franja() {
+        var f = document.querySelector(".simcinta");
+        return f && f.offsetHeight > 0 ? f : null;
+      }
+      function abrir(escenario) {
+        var t = clonar(ejemploPorId("dos-cables").topologia);
+        if (escenario) { t.escenario = escenario; } else { delete t.escenario; }
+        UI.cargarTopologia(t);
+      }
+      var objetivo = { texto: "PC-1 llega a PC-2", tipo: "ping", origen: "pc1", destino: "192.168.1.20" };
+      UI.setModo("topologia");
+      abrir(null);
+      if (franja()) { prob.push("una red sin ejercicio muestra la franja"); }
+      abrir({ modo: "docente" });
+      if (franja()) { prob.push("un escenario vacío muestra la franja"); }
+      abrir({ objetivos: [objetivo] });
+      var f = franja();
+      if (!f || !/Laboratorio/.test(f.textContent) || !/1 objetivo por cumplir/.test(f.textContent)) { prob.push("el laboratorio no dice que lo es ni cuántos objetivos tiene"); }
+      var lineaLab = f ? getComputedStyle(f).borderTopColor : "";
+      if (f && parseFloat(getComputedStyle(f).borderTopWidth) < 3) { prob.push("falta la línea de color"); }
+      ["subredes", "desafio", "docente", "topologia"].forEach(function (m) {
+        UI.setModo(m);
+        if (!franja()) { prob.push("la franja desaparece en el modo " + m); }
+      });
+      abrir({ ejercicio: true, objetivos: [] });
+      if (!franja() || !/hay algo roto/.test(franja().textContent)) { prob.push("un laboratorio sólo de fallas no se identifica"); }
+      abrir({ modo: "desafio", bloqueBase: "192.168.0.0/16", requerimientos: [{ sector: "Ventas", hosts: 10, dispositivos: ["pc1"] }] });
+      f = franja();
+      if (!f || !/Desafío VLSM/.test(f.textContent) || !/1 sector para direccionar/.test(f.textContent)) { prob.push("el desafío VLSM no se identifica"); }
+      else if (getComputedStyle(f).borderTopColor === lineaLab) { prob.push("el desafío y el laboratorio usan el mismo color"); }
+      // Una lista de sectores vacía no es un desafío: la franja nombra el botón que está en pantalla.
+      abrir({ requerimientos: [], objetivos: [objetivo] });
+      f = franja();
+      var botonVerificar = Array.prototype.some.call(document.querySelectorAll(".siminf button"), function (b) { return b.textContent === "Verificar"; });
+      if (!f || !/«Verificar»/.test(f.textContent) || !botonVerificar) { prob.push("con la lista de sectores vacía, la franja y el botón no dicen «Verificar»"); }
+      var largo = clonar(ejemploPorId("dos-cables").topologia);
+      largo.nombre = new Array(80).join("Laboratorio de nombre larguísimo ");
+      largo.escenario = { objetivos: [objetivo] };
+      UI.cargarTopologia(largo);
+      f = franja();
+      if (!f || f.offsetHeight > 70) { prob.push("un nombre largo agranda la franja"); }
+      var bPres = Array.prototype.filter.call(document.querySelectorAll(".simbarra button"), function (b) { return /^Presentación/.test(b.textContent); })[0];
+      bPres.click();
+      var como = document.querySelector(".simcinta .como");
+      if (!franja()) { prob.push("la franja no se ve en Presentación"); }
+      if (como && como.offsetHeight > 0) { prob.push("en Presentación manda a una pestaña que no está a la vista"); }
+      bPres.click();
+      abrir(null);
+      if (franja()) { prob.push("al abrir una red libre la franja queda"); }
+      if (prob.length === 0) { return fila(60, nombre, true, "El laboratorio y el desafío muestran su franja, cada uno con su color, y desaparece al abrir una red libre."); }
+      return fila(60, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(60, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (document.querySelector(".simraiz.presentacion")) { bPres.click(); } } catch (e0) { /* se sigue igual */ }
+      try { UI.cargarTopologia(antes); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58, crit60];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
