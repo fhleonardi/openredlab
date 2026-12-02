@@ -3,7 +3,7 @@
 Scripts de verificación. Se corren desde la raíz del repo con Node (versión 22 o más nueva, por `fetch` y `WebSocket`). Las pruebas por CDP necesitan Google Chrome; si no está en la ruta habitual, indicarlo con la variable `CHROME_PATH`.
 
 - `node herramientas/esquema.js --verificar`: comprueba que `schema/openredlab.schema.json` y la tabla de puertos de `docs/guia-ia.md` estén al día, que los ejemplos, los escenarios y el ejemplo de la guía cumplan el esquema (y se importen), y que el esquema rechace errores típicos. Sin `--verificar`, los regenera; después hay que correr `python herramientas/ensamblar.py`, que rehace la página de la guía.
-- `node herramientas/pruebas/correr.js`: autopruebas de las capas 1 a 3, en Node y sin UI (63 + 436 + 343 = 842 con la 1.27.0). También sirve de módulo: `require('./correr.js')` devuelve `{Red, Motor, Escenarios}`.
+- `node herramientas/pruebas/correr.js`: autopruebas de las capas 1 a 3, en Node y sin UI (63 + 462 + 347 = 872 con la 1.28.0). También sirve de módulo: `require('./correr.js')` devuelve `{Red, Motor, Escenarios}`.
 - `node herramientas/pruebas/revisar.js [filtro]`: resume cada escenario de `escenarios/` (y de `escenarios-docente/`, si existe): validación, matriz de pings, objetivos, desafío, DHCP e ida y vuelta de exportar e importar. Sirve para detectar cambios de comportamiento comparando la salida con una línea base.
 - `node herramientas/pruebas/diferencial.js [ref]`: compara el motor de una referencia de git (por defecto `main`) con el del disco: ping y Conectar TCP 80 desde cada equipo a cada IP de cada escenario. Lista cada caso que cambió.
 - `node herramientas/pruebas/dos-sitios.js`: dos sitios unidos por internet (SRE-1031). La última línea, con el sitio B desconectado, tiene que dar Conectar en `false` con D34: el cruce por internet no llega al servidor.
@@ -24,4 +24,4 @@ La línea base depende de qué escenarios hay en disco: si falta `escenarios-doc
 
 ## Autotest en el navegador
 
-Abrir `index.html` y ejecutar `Autotest.correr({tecnico:true})` en la consola. Da 900/900: 842 pruebas internas de las capas 1 a 3 más 58 criterios (con la 1.27.0).
+Abrir `index.html` y ejecutar `Autotest.correr({tecnico:true})` en la consola. Da 931/931: 872 pruebas internas de las capas 1 a 3 más 59 criterios (con la 1.28.0).

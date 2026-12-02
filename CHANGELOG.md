@@ -10,6 +10,12 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.28.0 — 2026-12-02
+
+- **Bucles de capa 2** (SRE-1770). Dos cables entre los mismos switches, o un anillo de switches, ya no pasan como una red cualquiera: los cables llevan un halo ámbar y el rótulo *bucle*, al conectar el que cierra el anillo aparece un aviso, y la pestaña **Estado** de cada equipo explica que en un equipo real, sin STP, sería una tormenta de broadcast. Con VLAN, el bucle se calcula por VLAN.
+- **Redundancia, no agregación.** El simulador usa un solo cable y deja los otros de respaldo: si el que usa se corta, entra otro. No suma velocidades ni simula STP ni EtherChannel/LACP.
+- **Para clase.** Ejemplo nuevo *Dos cables entre switches (bucle)*, con su enunciado, y el criterio 59 del Autotest. En modo Docente el aviso se oculta, como los demás avisos de configuración.
+
 ## 1.27.0 — 2026-12-02
 
 - **VLAN** (SRE-1740). En la pestaña **Interfaces** de un switch, cada puerto es de *acceso* (una VLAN) o *troncal* (varias, con la etiqueta 802.1Q y una VLAN nativa), y se pueden nombrar las VLAN de la red. Dos equipos en VLAN distintas no se ven aunque tengan IP de la misma red; en un router, una **subinterfaz** por VLAN (`g0/0.10`) enruta entre ellas por un solo cable, como en un *router-on-a-stick*, con NAT, DHCP y reglas de filtrado.

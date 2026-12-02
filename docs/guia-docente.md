@@ -25,12 +25,12 @@ Esta guía explica cómo usar OpenRedLab en clase, qué mostrar en cada unidad d
 
 **Para proyectar.** La tecla **F** (o *Presentación*) oculta la paleta y las propiedades, agranda los rótulos y deja la franja de abajo en una línea. El simulador arranca en tema oscuro; si el proyector se ve mejor con fondo claro, está el botón **Tema claro**; el navegador recuerda la elección. Al abrir un ejemplo o un archivo, la red aparece entera en pantalla.
 
-**Los ejemplos.** En **Ejemplos…** hay dieciocho redes listas:
+**Los ejemplos.** En **Ejemplos…** hay diecinueve redes listas:
 
 | Para | Ejemplos |
 |---|---|
 | Direccionamiento y subnetting | *Básica*, *Dos subredes*, *Complejo turístico*, *Complejo roto (docente)* (con fallas y objetivos), *Desafío VLSM (complejo)*, *Router de 8 puertos* y *MikroTik de fábrica* |
-| Conmutación y VLAN (unidad 7) | *Oficina con VLAN* y *VLAN mal configuradas (docente)* (con fallas y objetivos) |
+| Conmutación y VLAN (unidad 7) | *Oficina con VLAN*, *VLAN mal configuradas (docente)* (con fallas y objetivos) y *Dos cables entre switches (bucle)* |
 | Topologías y dispositivos | *Topología en estrella*, *Bus (medio compartido con un hub)*, *Malla entre tres routers* y *Dos LAN unidas por una WAN* |
 | Internet, NAT y servicios | *Oficina con DNS propio*, *Dos ISP: peering y tránsito*, *Dos sitios por internet* y *Servidor publicado con redirección de puertos* |
 | Redes de acceso (unidad 7) | *Barrio con GPON* |
@@ -111,6 +111,14 @@ El bridge tiene simplificaciones: es uno solo por router, sin STP.
 4. Con *Dominios* en broadcast, comprobar que hay un dominio por VLAN y que el troncal pertenece a todos; con *Redes IP*, que cada red dice su VLAN.
 
 Cada puerto de acceso se pinta con el color de su VLAN, el troncal lleva una fila de puntitos (una por VLAN que lleva) y su cable se dibuja con doble línea. La Captura muestra `[VLAN n]` y la línea 802.1Q, y su filtro acepta `vlan` y `vlan==10`. Simplificaciones: sin VTP, DTP ni STP por VLAN, sin QinQ y sin switch de capa 3; los nombres de VLAN valen para toda la red y un hub repite la etiqueta.
+
+**Dos cables entre switches (bucle de capa 2).** El ejemplo *Dos cables entre switches (bucle)* muestra el error de «reforzar» un enlace con un cable más. El simulador marca los dos cables y avisa en el Estado de cada switch que, en un equipo real sin STP, un broadcast daría vueltas sin parar (una tormenta de broadcast). Lo mismo pasa con un anillo de tres o más switches. Para trabajarlo:
+
+1. Antes de abrir el aviso, preguntar qué hace un switch con un broadcast y seguirlo por los dos cables: por qué la trama no se muere nunca (Ethernet no tiene TTL).
+2. Hacer un ping, ver por qué cable va, cortarlo con *Cortar cable* y repetir: entra el otro. Es redundancia.
+3. Discutir qué habría que agregar para que fuera seguro (STP, que bloquea un puerto) o para que sumara velocidad (agregación de enlaces, EtherChannel/LACP). El simulador no modela ninguno de los dos.
+
+Con VLAN el bucle se calcula por VLAN: dos troncales que no comparten ninguna VLAN no lo forman. Simplificaciones: no hay tormenta ni inestabilidad de la tabla MAC, la red sigue funcionando por un solo cable; en modo Docente este aviso se oculta como los demás avisos de configuración.
 
 **Colisiones (CSMA/CD).** La herramienta **Transmitir a la vez** hace que dos equipos envíen en el mismo instante y muestra colisión, jam, espera y reintento sobre el lienzo, con una tabla de los valores sorteados. Sirve para la clase de medio compartido: (1) en *Bus (medio compartido con un hub)* pedir que **predigan** entre qué valores sortea cada estación después de la primera y la segunda colisión, antes de mirar la tabla; (2) juntar los resultados de varias pruebas del curso y comparar con la teoría (la primera espera coincide la mitad de las veces); (3) cambiar el hub por un switch (o abrir *Topología en estrella*) y discutir por qué desaparecen las colisiones. Cada prueba sortea esperas nuevas, y al recargar la página la secuencia vuelve a empezar, así que dos compus recién abiertas ven lo mismo si hacen lo mismo. Simplificaciones: las dos estaciones arrancan exactamente a la vez, la de menor espera transmite primero y no hay otro tráfico.
 

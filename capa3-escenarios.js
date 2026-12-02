@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.27.0";
+  var VERSION_APP = "1.28.0";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -2898,6 +2898,28 @@ var Escenarios = (function () {
     };
   }
 
+  // Dos switches unidos por dos cables: un bucle de capa 2 (sin STP). El simulador usa un cable y deja el otro de respaldo.
+  function topologiaDosCables() {
+    return {
+      version: 1,
+      nombre: "Dos cables entre dos switches",
+      dispositivos: [
+        armarPc("pc1", "PC-1", 120, 200, "192.168.1.10", 24, null),
+        armarSwitch("sw1", "SW1", 340, 200),
+        armarSwitch("sw2", "SW2", 620, 200),
+        armarPc("pc2", "PC-2", 840, 200, "192.168.1.20", 24, null)
+      ],
+      enlaces: [
+        armarEnlace("a1", "pc1", "eth0", "sw1", "fa0/1", "ethernet"),
+        // Un cable por las bocas de arriba y otro por las de abajo, para que no queden uno encima del otro.
+        armarEnlace("c1", "sw1", "fa0/5", "sw2", "fa0/1", "ethernet"),
+        armarEnlace("c2", "sw1", "fa0/7", "sw2", "fa0/7", "ethernet"),
+        armarEnlace("a2", "pc2", "eth0", "sw2", "fa0/5", "ethernet")
+      ],
+      escenario: null
+    };
+  }
+
   function topologiaDosSubredes() {
     return {
       version: 1,
@@ -3606,6 +3628,12 @@ var Escenarios = (function () {
       topologia: topologiaOficinaVlanRota()
     },
     {
+      id: "dos-cables",
+      nombre: "Dos cables entre switches (bucle)",
+      descripcion: "Dos switches unidos por dos cables: en un equipo real sin STP sería un bucle de capa 2. El simulador usa un cable y deja el otro de respaldo.",
+      topologia: topologiaDosCables()
+    },
+    {
       id: "oficina-dns",
       nombre: "Oficina con DNS propio",
       descripcion: "Un servidor DNS con la zona oficina.local, que también resuelve los nombres de internet consultando la jerarquía.",
@@ -3729,6 +3757,14 @@ var Escenarios = (function () {
       "3. Pasá el puerto fa0/1 de SW-Piso 1 (PC-Admin-2) a la VLAN 20 y repetí el primer ping. Antes de leer el diagnóstico, explicá por qué no llega si las direcciones son de la misma red.",
       "4. Volvé el puerto a la VLAN 10 y sacá la VLAN 20 de las VLAN permitidas del troncal de SW-Piso 1. ¿Qué equipos de Ventas dejan de verse entre sí, y cuáles no?",
       "Cómo comprobarlo: al reponer las VLAN (Deshacer), PC-Admin-1 llega a PC-Admin-2, a PC-Ventas-1 y a 8.8.8.8."
+    ],
+    "dos-cables": [
+      "Situación: dos switches unidos por dos cables (c1 y c2), con una PC en cada uno. Es lo que pasa cuando alguien «refuerza» un enlace con un cable más.",
+      "Qué hacer:",
+      "1. Mirá los dos cables: el simulador los marca como bucle de capa 2. Leé el aviso en la pestaña Estado de SW1 y explicá qué pasaría en un switch real sin STP cuando PC-1 manda un broadcast.",
+      "2. Hacé un ping de PC-1 a 192.168.1.20 y mirá en el recorrido por qué cable va. Probá con Cortar cable sobre ése: ¿sigue llegando el ping? ¿Por cuál cable?",
+      "3. Cortá los dos cables y explicá el diagnóstico. ¿Se sumaron las velocidades de los dos cables mientras funcionaban? ¿Por qué no es lo mismo que una agregación de enlaces (EtherChannel/LACP)?",
+      "Cómo comprobarlo: con un solo cable en servicio ya no hay aviso de bucle y el ping a 192.168.1.20 llega."
     ],
     "vlan-roto": [
       "Situación: en la oficina con VLAN, PC-Admin-1 tiene que llegar a PC-Admin-2 (el otro piso) y PC-Ventas-2 tiene que salir a internet.",
@@ -4624,6 +4660,28 @@ var Escenarios = (function () {
       comparar("ejemplo oficina-vlan, paso 4: sin la 20 en el troncal de SW-Piso 1, PC-Ventas-2 queda aislada (D39) y los demás siguen",
         [pingOficina(sinVeinte, "pc-ventas2", "192.168.20.100"), pingOficina(sinVeinte, "pc-ventas2", "8.8.8.8"),
           pingOficina(sinVeinte, "pc-ventas1", "8.8.8.8"), pingOficina(sinVeinte, "pc-admin1", "192.168.10.12")], ["D39", "D39", "ok", "ok"]);
+      // El ejemplo «Dos cables entre switches»: hace lo que dice su enunciado.
+      function dosCables(caidos) {
+        var t = clonar(ejemploPorId("dos-cables").topologia);
+        (caidos || []).forEach(function (id) { t.enlaces.filter(function (e) { return e.id === id; })[0].estado = "down"; });
+        return t;
+      }
+      function pingCables(t) {
+        var r = Motor.ping(Motor.crearEstado(t), "pc1", "192.168.1.20");
+        return r.exito ? r.tramas[0].enlaces.join(",") : r.diagnostico.codigo;
+      }
+      function avisaBucle(t) {
+        return ["sw1", "sw2"].map(function (id) { return Motor.advertenciasDe(Motor.crearEstado(t), id).filter(function (a) { return a.codigo === "BUCLE"; }).length; });
+      }
+      var dc = dosCables();
+      comparar("ejemplo dos-cables: valida, se exporta e importa y su enunciado trae situación, qué hacer y cómo comprobarlo",
+        [validarTopologia(dc).ok, importar(exportar(dc)).ok, /^Situación:/.test(dc.enunciado), /Qué hacer:/.test(dc.enunciado), /Cómo comprobarlo:/.test(dc.enunciado), /agregación/.test(dc.enunciado)],
+        [true, true, true, true, true, true]);
+      comparar("ejemplo dos-cables: los dos switches avisan el bucle; el ping va por c1, por c2 si c1 se corta, y con los dos cortados no llega (D20)",
+        [avisaBucle(dc), pingCables(dc), pingCables(dosCables(["c1"])), pingCables(dosCables(["c1", "c2"]))],
+        [[1, 1], "a1,c1,a2", "a1,c2,a2", "D20"]);
+      comparar("ejemplo dos-cables: con un solo cable en servicio ya no hay aviso de bucle", [avisaBucle(dosCables(["c1"])), avisaBucle(dosCables(["c2"]))], [[0, 0], [0, 0]]);
+
       // El laboratorio «VLAN mal configuradas».
       var lab = clonar(ejemploPorId("vlan-roto").topologia);
       var informeLab = compararLaboratorio(lab);

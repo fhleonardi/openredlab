@@ -1409,7 +1409,7 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_DIDACTICOS = [crit02, crit17, crit03, crit04, crit05, crit06, crit20, crit18, crit19, crit21, crit22, crit23, crit29, crit31, crit35, crit37, crit41, crit44, crit07, crit08, crit12, crit57];
+  var CRITERIOS_DIDACTICOS = [crit02, crit17, crit03, crit04, crit05, crit06, crit20, crit18, crit19, crit21, crit22, crit23, crit29, crit31, crit35, crit37, crit41, crit44, crit07, crit08, crit12, crit57, crit59];
   // La pestaña Laboratorio: sólo en modo Docente, con sus cuatro secciones
   // y sin scroll de página. correr() restaura la red del usuario.
   function crit24() {
@@ -4180,6 +4180,59 @@ var Autotest = (function () {
       try { history.replaceState(null, "", direccion); } catch (e1) { /* se sigue igual */ }
       try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e2) { /* se sigue igual */ }
       try { UI.setModo(previo); } catch (e3) { /* se sigue igual */ }
+    }
+  }
+
+  /* Bucle de capa 2 (SRE-1770). */
+  function crit59() {
+    var nombre = "Dos cables entre los mismos switches se avisan como un bucle de capa 2, y el segundo cable queda de respaldo: entra cuando el primero se corta";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    try {
+      var prob = [];
+      UI.setModo("topologia");
+      UI.cargarTopologia(clonar(ejemploPorId("dos-cables").topologia));
+      function cables(patron) {
+        return Array.prototype.filter.call(document.querySelectorAll(".enlace"), function (g) { return patron.test(g.getAttribute("aria-label") || ""); });
+      }
+      function rotulos() {
+        return Array.prototype.filter.call(document.querySelectorAll(".enlace text"), function (t) { return /· bucle/.test(t.textContent); });
+      }
+      function avisos() {
+        UI.seleccionar("sw1");
+        document.querySelector("#sim-tab-prop-estado").click();
+        return Array.prototype.map.call(document.querySelectorAll(".simprop .advertencia"), function (a) { return a.textContent; }).join(" ");
+      }
+      // La red como la ve la simulación: el diseño con las fallas en vivo aplicadas.
+      function ping() {
+        var t = UI.topologiaActual(), cortados = UI.fallasEnVivo().enlaces;
+        t.enlaces.forEach(function (e) { if (cortados.indexOf(e.id) >= 0) { e.estado = "down"; } });
+        var r = Motor.ping(Motor.crearEstado(t), "pc1", "192.168.1.20");
+        return r.exito ? r.tramas[0].enlaces.join(",") : r.diagnostico.codigo;
+      }
+      var r = rotulos();
+      if (r.length !== 2) { prob.push("tendrían que marcarse los dos cables entre los switches (hay " + r.length + ")"); }
+      else if (r[0].getAttribute("y") === r[1].getAttribute("y")) { prob.push("los rótulos de los dos cables se pisan"); }
+      if (cables(/bucle de capa 2/).length !== 2) { prob.push("el nombre accesible de los dos cables no dice el bucle"); }
+      var texto = avisos();
+      if (!/Bucle de capa 2/.test(texto) || !/tormenta de broadcast/.test(texto) || !/sin STP/.test(texto) || !/respaldo/.test(texto) || !/no hay agregación/.test(texto)) {
+        prob.push("el Estado de SW1 no explica el bucle, la tormenta, el respaldo y que no hay agregación");
+      }
+      if (ping() !== "a1,c1,a2") { prob.push("el ping no va por el primer cable (" + ping() + ")"); }
+      UI.alternarFalla("enlace", "c1");
+      if (ping() !== "a1,c2,a2") { prob.push("con el primer cable cortado no entra el segundo (" + ping() + ")"); }
+      if (rotulos().length !== 0 || /Bucle de capa 2/.test(avisos())) { prob.push("con un solo cable en servicio sigue avisando el bucle"); }
+      UI.alternarFalla("enlace", "c1");
+      if (rotulos().length !== 2) { prob.push("al restaurar el cable no vuelve el aviso"); }
+      UI.setModo("docente");
+      if (/tormenta de broadcast/.test(avisos())) { prob.push("en modo Docente los avisos de configuración tienen que ocultarse"); }
+      if (prob.length === 0) { return fila(59, nombre, true, "Los dos cables quedan marcados y SW1 avisa la tormenta que habría sin STP; el ping va por el primero, pasa al segundo cuando ése se corta, y entonces el aviso desaparece."); }
+      return fila(59, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(59, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
     }
   }
 
