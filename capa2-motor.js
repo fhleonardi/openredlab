@@ -581,6 +581,67 @@ var Motor = (function () {
           "(el «tiempo de vida» del paquete) y, cuando llega a 0, el paquete se descarta.";
       },
       sugerencia: "Revisá la ruta hacia ese destino en la tabla de cada router del recorrido: al menos uno manda el paquete hacia atrás."
+    },
+    D38: {
+      titulo: "Están en la misma red, pero en VLAN distintas",
+      explicacion: function (ctx) {
+        ctx = ctx || {};
+        return valor(ctx.origen, "Tu equipo") + " (VLAN " + valor(ctx.vlanOrigen, "?") + ") y " + valor(ctx.destinoNombre, "el destino") +
+          " (VLAN " + valor(ctx.vlanDestino, "?") + ") tienen direcciones de la misma red (" + valor(ctx.red, "?") + "), pero cada VLAN es un " +
+          "dominio de broadcast distinto: el ARP de " + valor(ctx.origen, "tu equipo") + " no llega a " + valor(ctx.destinoNombre, "el destino") +
+          ", porque un switch no pasa tramas de una VLAN a otra." +
+          (ctx.origenTroncal ? " " + ctx.origenTroncal + " es un puerto troncal: lo que va sin etiqueta queda en su VLAN nativa." : "") +
+          (ctx.destinoTroncal ? " " + ctx.destinoTroncal + " es un puerto troncal: lo que va sin etiqueta queda en su VLAN nativa." : "");
+      },
+      sugerencia: "Poné los dos puertos en la misma VLAN. Para comunicar VLAN distintas hace falta un router, y cada VLAN usa su propia red."
+    },
+    D39: {
+      titulo: "Esa VLAN no pasa por el troncal",
+      explicacion: function (ctx) {
+        ctx = ctx || {};
+        return "Las tramas de la VLAN " + valor(ctx.vlan, "?") + " llegan a " + valor(ctx.equipo, "un switch") + " por " + valor(ctx.cable, "un cable") +
+          " y las descarta el puerto " + valor(ctx.puerto, "ese puerto") + ": " +
+          (ctx.acceso
+            ? "es un puerto de acceso, que sólo recibe tramas sin etiqueta, y esas llegan con la etiqueta 802.1Q de la VLAN " + valor(ctx.vlan, "?") + "."
+            : "es un puerto troncal que no permite la VLAN " + valor(ctx.vlan, "?") + " (permite " + valor(ctx.permitidas, "otras") + ").");
+      },
+      sugerencia: function (ctx) {
+        ctx = ctx || {};
+        return ctx.acceso
+          ? "Poné el puerto " + valor(ctx.puerto, "ese puerto") + " de " + valor(ctx.equipo, "ese switch") + " en modo troncal."
+          : "Agregá la VLAN " + valor(ctx.vlan, "?") + " a las VLAN permitidas del puerto " + valor(ctx.puerto, "ese puerto") + " de " + valor(ctx.equipo, "ese switch") + ".";
+      }
+    },
+    D40: {
+      titulo: "Los extremos del cable no coinciden en la VLAN sin etiqueta",
+      explicacion: function (ctx) {
+        ctx = ctx || {};
+        return valor(ctx.cable, "El cable") + " une " + valor(ctx.puertoA, "un puerto") + " (" + valor(ctx.descA, "?") + ") con " +
+          valor(ctx.puertoB, "otro") + " (" + valor(ctx.descB, "?") + "). Lo que viaja sin etiqueta por ese cable queda en la VLAN " +
+          valor(ctx.vlanA, "?") + " de un lado y en la " + valor(ctx.vlanB, "?") + " del otro, y no llega a la VLAN que le corresponde." +
+          (ctx.nativas ? " Con las VLAN nativas distintas, la ida puede llegar y la vuelta perderse." : "");
+      },
+      sugerencia: "Usá la misma VLAN nativa en los dos extremos de un troncal (o la misma VLAN de acceso si el cable no es troncal)."
+    },
+    D41: {
+      titulo: "La puerta de enlace no está en la VLAN del equipo",
+      explicacion: function (ctx) {
+        ctx = ctx || {};
+        return ctx.sinSubinterfaz
+          ? valor(ctx.equipo, "Tu equipo") + " está en la VLAN " + valor(ctx.vlan, "?") + ", y " + valor(ctx.router, "el router") + " recibe esa VLAN por " +
+            valor(ctx.puerto, "su puerto") + " pero no tiene una subinterfaz para ella (" + valor(ctx.puerto, "puerto") + "." + valor(ctx.vlan, "?") +
+            "): descarta las tramas y nadie responde por la puerta de enlace."
+          : valor(ctx.equipo, "Tu equipo") + " está en la VLAN " + valor(ctx.vlanEquipo, "?") + ", pero su puerta de enlace " + valor(ctx.gateway, "?") +
+            " está en " + valor(ctx.router, "un router") + " (" + valor(ctx.interfaz, "?") + "), en la VLAN " + valor(ctx.vlanGateway, "?") +
+            ". Cada VLAN es un dominio de broadcast distinto: el ARP no llega, y un switch no pasa tramas de una VLAN a otra.";
+      },
+      sugerencia: function (ctx) {
+        ctx = ctx || {};
+        return ctx.sinSubinterfaz
+          ? "Creá la subinterfaz " + valor(ctx.puerto, "puerto") + "." + valor(ctx.vlan, "?") + " en " + valor(ctx.router, "el router") +
+            " con una IP de la red de esa VLAN: esa IP es la puerta de enlace."
+          : "Poné al equipo en la VLAN " + valor(ctx.vlanGateway, "?") + ", o usá como puerta de enlace la del router de su propia VLAN.";
+      }
     }
   };
 
@@ -752,7 +813,8 @@ var Motor = (function () {
   function modoEnlaceDe(estado, enlace, idDispositivo, idInterfaz) {
     var dev = buscarDispositivo(estado, idDispositivo);
     // Desde el bridge, el enlace sale por uno de sus miembros: el lado propio es el del router.
-    var mioEsA = enlace.a.dispositivo === idDispositivo && (enlace.a.interfaz === idInterfaz || idInterfaz === ID_BRIDGE);
+    var mioEsA = enlace.a.dispositivo === idDispositivo &&
+      (enlace.a.interfaz === puertoFisico(estado, idDispositivo, idInterfaz) || idInterfaz === ID_BRIDGE);
     var propio = mioEsA ? enlace.a : enlace.b;
     var otro = mioEsA ? enlace.b : enlace.a;
     var devOtro = buscarDispositivo(estado, otro.dispositivo);
@@ -935,6 +997,142 @@ var Motor = (function () {
     return null;
   }
 
+  /* ---------------- Por qué una VLAN corta el paso ----------------
+   * Como con la red óptica, se recorre el camino que habría sin VLAN (estado.sinVlan) y se lo
+   * compara con el que respeta las VLAN: lo que el recorrido descartó o cruzó en ese camino es la
+   * causa. Orden: nativas que no coinciden (D40), VLAN que un puerto no deja pasar (D39) o un
+   * router sin subinterfaz (D41) y, si el camino es limpio, VLAN distintas (D38 o, hacia la puerta
+   * de enlace, D41). Devuelve { codigo, ctx, detalle } o null si la causa no es una VLAN. */
+  function hayVlan(estado) {
+    return Object.keys(estado.porDispositivo).some(function (id) {
+      return estado.porDispositivo[id].interfaces.some(function (f) { return !!f.vlan || esSubinterfaz(f); });
+    });
+  }
+
+  // Qué es lo que va sin etiqueta por un puerto: { vlan, texto }.
+  function sinEtiquetaDe(dispositivo, iface) {
+    if (!entiendeVlan(dispositivo) || !iface) { return { vlan: VLAN_DE_FABRICA, texto: "sin VLAN" }; }
+    var cfg = vlanDePuerto(iface);
+    return cfg.modo === "acceso"
+      ? { vlan: cfg.id, texto: "acceso en la VLAN " + cfg.id }
+      : { vlan: cfg.nativa, texto: "troncal, VLAN nativa " + cfg.nativa };
+  }
+
+  // La VLAN en que caen las tramas sin etiqueta de un puerto: la del primer switch que las recibe.
+  function vlanDelPuerto(estado, idDispositivo, idInterfaz) {
+    var dev = buscarDispositivo(estado, idDispositivo);
+    var f = buscarInterfaz(dev, idInterfaz);
+    if (esSubinterfaz(f)) { return f.vlan; }
+    var llegadas = recorrerSegmentoConVlan(estado, idDispositivo, idInterfaz).llegadas;
+    for (var i = 0; i < llegadas.length; i++) {
+      if (llegadas[i].vlan !== null) { return llegadas[i].vlan; }
+    }
+    return null;
+  }
+
+  // El puerto troncal de un switch al que está enchufado el puerto, para avisar que sin etiqueta queda en la nativa.
+  function troncalVecino(estado, idDispositivo, idInterfaz) {
+    var v = vecinoDe(estado, idDispositivo, puertoFisico(estado, idDispositivo, idInterfaz));
+    if (!v || !entiendeVlan(v.dispositivo) || !v.interfaz || vlanDePuerto(v.interfaz).modo !== "troncal") { return null; }
+    return nombreDe(estado, v.dispositivo.id) + " " + v.interfaz.id;
+  }
+
+  function problemaVlanHacia(estado, idA, ifA, ip, comoGateway) {
+    if (!hayVlan(estado)) { return null; }
+    var devA = buscarDispositivo(estado, idA);
+    var nombreA = nombreDe(estado, idA);
+    var enlaces = estado.topologia.enlaces || [];
+    function enlaceDe(id) { return enlaces.filter(function (e) { return e.id === id; })[0]; }
+    var adelante = recorrerSegmentoConVlan(estado, idA, ifA);
+    var fisicoA;
+    var antes = estado.sinVlan;
+    estado.sinVlan = true;
+    try { fisicoA = recorrerSegmentoConVlan(estado, idA, ifA).visitados; } finally { estado.sinVlan = antes; }
+    var duenos = configuradosConIp(estado, ip).filter(function (d) { return !(d.dispositivo.id === idA && d.interfaz.id === ifA); });
+    var mejor = null;
+    for (var i = 0; i < duenos.length && !mejor; i++) {
+      var dueno = duenos[i];
+      var claveFisica = clavePuerto(dueno.dispositivo.id, puertoFisico(estado, dueno.dispositivo.id, dueno.interfaz.id));
+      if (!fisicoA[claveFisica]) { continue; }
+      // Los cables del camino físico entre los dos.
+      var enCamino = {};
+      for (var c = claveFisica; c; c = fisicoA[c].desde) { if (fisicoA[c].enlace) { enCamino[fisicoA[c].enlace] = true; } }
+      var devD = dueno.dispositivo;
+      var vuelta = recorrerSegmentoConVlan(estado, devD.id, dueno.interfaz.id);
+      function relevantes(lista) {
+        return lista.filter(function (x) {
+          return enCamino[x.enlace] && (x.motivo === "no-permitida" || x.motivo === "etiquetada-en-acceso" || x.motivo === "sin-subinterfaz");
+        })[0];
+      }
+      // Primero lo que se descarta en la ida (un troncal que no la permite, un puerto de acceso que recibe
+      // etiquetas, un router sin subinterfaz); después las nativas que no coinciden; por último, lo de la vuelta.
+      var tiraIda = relevantes(adelante.descartes);
+      if (tiraIda) { mejor = problemaDeDescarte(estado, tiraIda, nombreA, comoGateway); continue; }
+      var cruces = adelante.cruces.concat(vuelta.cruces).filter(function (x) { return enCamino[x.enlace]; });
+      if (cruces.length) {
+        var e = enlaceDe(cruces[0].enlace);
+        var pa = buscarInterfaz(buscarDispositivo(estado, e.a.dispositivo), e.a.interfaz), pb = buscarInterfaz(buscarDispositivo(estado, e.b.dispositivo), e.b.interfaz);
+        var da = sinEtiquetaDe(buscarDispositivo(estado, e.a.dispositivo), pa), db = sinEtiquetaDe(buscarDispositivo(estado, e.b.dispositivo), pb);
+        var ctx40 = {
+          cable: mayuscula(cableEntre(estado, e)), puertoA: nombreDe(estado, e.a.dispositivo) + " " + e.a.interfaz, descA: da.texto,
+          puertoB: nombreDe(estado, e.b.dispositivo) + " " + e.b.interfaz, descB: db.texto, vlanA: da.vlan, vlanB: db.vlan,
+          nativas: /troncal/.test(da.texto) && /troncal/.test(db.texto)
+        };
+        mejor = { codigo: "D40", ctx: ctx40, detalle: ctx40.cable + " une dos puertos con VLAN sin etiqueta distintas (" + da.vlan + " y " + db.vlan + ")." };
+        continue;
+      }
+      var tira = relevantes(vuelta.descartes);
+      if (tira) { mejor = problemaDeDescarte(estado, tira, nombreA, comoGateway); continue; }
+      // Camino limpio: cada uno está en su VLAN.
+      var vlanA = vlanDelPuerto(estado, idA, ifA);
+      var vlanD = vlanDelPuerto(estado, devD.id, dueno.interfaz.id);
+      if (comoGateway) {
+        mejor = {
+          codigo: "D41",
+          ctx: { equipo: nombreA, vlanEquipo: vlanA, gateway: ip, router: nombreDe(estado, devD.id), interfaz: dueno.interfaz.id, vlanGateway: vlanD },
+          detalle: nombreDe(estado, devD.id) + " tiene " + ip + " en " + dueno.interfaz.id + ", que es de la VLAN " + vlanD + "; " + nombreA + " está en la " + vlanA + "."
+        };
+      } else {
+        var redA = Red.direccionDeRed(ip, devA && buscarInterfaz(devA, ifA) ? buscarInterfaz(devA, ifA).prefijo : 24);
+        mejor = {
+          codigo: "D38",
+          ctx: {
+            origen: nombreA, destinoNombre: nombreDe(estado, devD.id), vlanOrigen: vlanA, vlanDestino: vlanD,
+            red: redA + "/" + (buscarInterfaz(devA, ifA) || {}).prefijo,
+            origenTroncal: troncalVecino(estado, idA, ifA), destinoTroncal: troncalVecino(estado, devD.id, dueno.interfaz.id)
+          },
+          detalle: nombreA + " está en la VLAN " + vlanA + " y " + nombreDe(estado, devD.id) + " en la " + vlanD + "."
+        };
+      }
+    }
+    // Hacia la puerta de enlace, el router puede no tener ni la IP: recibe la VLAN y no tiene subinterfaz.
+    if (!mejor && comoGateway) {
+      var sinSub = adelante.descartes.filter(function (x) { return x.motivo === "sin-subinterfaz"; })[0];
+      if (sinSub) { mejor = problemaDeDescarte(estado, sinSub, nombreA, true); }
+    }
+    return mejor;
+  }
+
+  // El problema que explica un descarte del recorrido: D41 (router sin subinterfaz) o D39 (puerto que no la deja pasar).
+  function problemaDeDescarte(estado, descarte, nombreA, comoGateway) {
+    var partes = partesDeClave(estado, descarte.clave);
+    var e = (estado.topologia.enlaces || []).filter(function (x) { return x.id === descarte.enlace; })[0];
+    var nombreEquipo = nombreDe(estado, partes.id);
+    if (descarte.motivo === "sin-subinterfaz") {
+      return {
+        codigo: "D41",
+        ctx: { sinSubinterfaz: true, equipo: nombreA, vlan: descarte.vlan, router: nombreEquipo, puerto: partes.puerto },
+        detalle: nombreEquipo + " recibe la VLAN " + descarte.vlan + " por " + partes.puerto + " y no tiene la subinterfaz " + partes.puerto + "." + descarte.vlan + "."
+      };
+    }
+    var cfg = partes.interfaz ? vlanDePuerto(partes.interfaz) : { permitidas: null };
+    var ctx39 = {
+      vlan: descarte.vlan, equipo: nombreEquipo, puerto: partes.puerto, cable: e ? cableEntre(estado, e) : "el cable",
+      permitidas: cfg.permitidas ? (cfg.permitidas.join(", ") || "ninguna") : "todas", acceso: descarte.motivo === "etiquetada-en-acceso"
+    };
+    return { codigo: "D39", ctx: ctx39, detalle: nombreEquipo + " " + partes.puerto + " no deja pasar la VLAN " + descarte.vlan + "." };
+  }
+
   // Las ONT que hoy reciben la bajada de un puerto PON de la OLT.
   function ontsDe(estado, idOlt, ifPon) {
     var onts = [], vistos = {}, cola = [{ dispositivo: idOlt, interfaz: ifPon }];
@@ -1044,6 +1242,130 @@ var Motor = (function () {
       if (todos[i].id === ids[0]) { return todos[i]; }
     }
     return null;
+  }
+
+  /* ---------------- VLAN (802.1Q) ----------------
+   * Un puerto de switch es de acceso (una VLAN, sin etiqueta) o troncal (varias VLAN: la nativa viaja
+   * sin etiqueta y las demás con la suya). Sin "vlan", el puerto es de acceso en la VLAN 1, así que una
+   * red sin VLAN se comporta como siempre. Un router entrega la trama etiquetada a su subinterfaz de
+   * esa VLAN ("eth0.10"). Las PC, los servidores y los AP no entienden etiquetas, y el hub repite la
+   * trama tal cual. Toda la semántica sale de salidaVlan y entradaVlan: las usan el recorrido del
+   * segmento, los dominios y los diagnósticos, para que no puedan discrepar. */
+  var VLAN_DE_FABRICA = 1;
+
+  // Los switches que entienden VLAN: los de capa 2, salvo el hub (repite) y la OLT (red óptica).
+  function entiendeVlan(dispositivo) {
+    return !!dispositivo && dispositivo.tipo === "switch-l2" && !esHub(dispositivo) && !esOlt(dispositivo);
+  }
+
+  function idVlanValido(x) {
+    return typeof x === "number" && Math.floor(x) === x && x >= 1 && x <= 4094 ? x : null;
+  }
+
+  // La configuración efectiva de un puerto de switch: { modo: "acceso", id } o
+  // { modo: "troncal", permitidas (null = todas), nativa }.
+  function vlanDePuerto(iface) {
+    var v = iface && iface.vlan;
+    if (v && v.modo === "troncal") {
+      return {
+        modo: "troncal",
+        permitidas: Array.isArray(v.permitidas) ? v.permitidas.filter(idVlanValido) : null,
+        nativa: idVlanValido(v.nativa) || VLAN_DE_FABRICA
+      };
+    }
+    return { modo: "acceso", id: (v && v.modo === "acceso" && idVlanValido(v.id)) || VLAN_DE_FABRICA };
+  }
+
+  function troncalPermite(cfg, vlan) {
+    return cfg.permitidas === null || cfg.permitidas.indexOf(vlan) >= 0;
+  }
+
+  function esSubinterfaz(iface) {
+    return !!iface && iface.medio === "vlan";
+  }
+
+  // El puerto físico de una interfaz: el padre, si es una subinterfaz; si no, ella misma.
+  function puertoFisico(estado, idDispositivo, idInterfaz) {
+    var f = buscarInterfaz(buscarDispositivo(estado, idDispositivo), idInterfaz);
+    return esSubinterfaz(f) ? f.padre : idInterfaz;
+  }
+
+  // La punta del enlace que no es la del puerto dado. Una subinterfaz usa el cable de su puerto.
+  function puntaOpuesta(estado, enlace, idDispositivo, idInterfaz) {
+    var fisico = puertoFisico(estado, idDispositivo, idInterfaz);
+    return enlace.a.dispositivo === idDispositivo && enlace.a.interfaz === fisico ? enlace.b : enlace.a;
+  }
+
+  // Las subinterfaces que declara un puerto del router en el archivo, convertidas en interfaces del
+  // estado: "eth0.10", con la MAC del puerto (como en Cisco) y habilitada si el puerto lo está. No se
+  // crean en un puerto del bridge ni en uno inalámbrico (el validador avisa).
+  function subinterfacesDeclaradas(dispositivo) {
+    var nuevas = [];
+    if (!dispositivo || dispositivo.tipo !== "router") { return nuevas; }
+    dispositivo.interfaces.forEach(function (f) {
+      if (!Array.isArray(f.subinterfaces) || f.enBridge || f.medio === "wireless" || esSubinterfaz(f) || esInterfazBridge(f)) { return; }
+      f.subinterfaces.forEach(function (s) {
+        var vlan = s && idVlanValido(s.vlan);
+        if (!vlan || subinterfazDe({ interfaces: nuevas }, f.id, vlan)) { return; }
+        var sub = {
+          id: f.id + "." + vlan, nombre: f.id + "." + vlan, medio: "vlan", padre: f.id, vlan: vlan,
+          modo: "estatico", ip: s.ip || null, prefijo: s.prefijo, nat: !!s.nat, mac: f.mac
+        };
+        // Es el mismo puerto: si se deshabilita (o se simula habilitarlo), la subinterfaz lo sigue.
+        Object.defineProperty(sub, "habilitada", {
+          enumerable: true, configurable: true,
+          get: function () { return f.habilitada !== false; },
+          set: function (valor) { f.habilitada = valor; }
+        });
+        nuevas.push(sub);
+      });
+    });
+    return nuevas;
+  }
+
+  function subinterfazDe(dispositivo, idPadre, vlan) {
+    var lista = (dispositivo && dispositivo.interfaces) || [];
+    for (var i = 0; i < lista.length; i++) {
+      if (esSubinterfaz(lista[i]) && lista[i].padre === idPadre && lista[i].vlan === vlan) { return lista[i]; }
+    }
+    return null;
+  }
+
+  // Qué pone en el cable el puerto iface de un equipo para una trama de la VLAN v: { etiqueta } (null es
+  // sin etiqueta), o null si por ese puerto no sale. En un hub, v es la etiqueta misma; en un equipo que
+  // no entiende VLAN, v es null.
+  function salidaVlan(dispositivo, iface, v) {
+    if (entiendeVlan(dispositivo)) {
+      var cfg = vlanDePuerto(iface);
+      if (cfg.modo === "acceso") { return v === cfg.id ? { etiqueta: null } : null; }
+      if (!troncalPermite(cfg, v)) { return null; }
+      return { etiqueta: v === cfg.nativa ? null : v };
+    }
+    if (esSubinterfaz(iface)) { return { etiqueta: iface.vlan }; }
+    if (esHub(dispositivo)) { return { etiqueta: v === undefined ? null : v }; }
+    return { etiqueta: null };
+  }
+
+  // Qué hace un equipo con lo que le entra por el puerto iface con esa etiqueta (null es sin etiqueta):
+  // { vlan, interfaz } si la toma (interfaz: el puerto o la subinterfaz que la recibe), o
+  // { descarte: motivo, vlan } si la tira.
+  function entradaVlan(dispositivo, iface, etiqueta) {
+    var t = etiqueta === undefined ? null : etiqueta;
+    if (entiendeVlan(dispositivo)) {
+      var cfg = vlanDePuerto(iface);
+      if (cfg.modo === "acceso") {
+        return t === null ? { vlan: cfg.id, interfaz: iface.id } : { descarte: "etiquetada-en-acceso", vlan: t };
+      }
+      var vlan = t === null ? cfg.nativa : t;
+      return troncalPermite(cfg, vlan) ? { vlan: vlan, interfaz: iface.id } : { descarte: "no-permitida", vlan: vlan };
+    }
+    if (esHub(dispositivo)) { return { vlan: t, interfaz: iface.id }; }
+    if (t === null) { return { vlan: null, interfaz: iface.id }; }
+    if (dispositivo && dispositivo.tipo === "router") {
+      var sub = subinterfazDe(dispositivo, iface.id, t);
+      return sub ? { vlan: t, interfaz: sub.id } : { descarte: "sin-subinterfaz", vlan: t };
+    }
+    return { descarte: "etiqueta-a-equipo", vlan: t };
   }
 
   // La nube "internet" representa todas las direcciones públicas: es dueña
@@ -1220,9 +1542,7 @@ var Motor = (function () {
       return null;
     }
     var enlace = enlaces[0];
-    var otroExtremo = enlace.a.dispositivo === idDispositivo && enlace.a.interfaz === idInterfaz
-      ? enlace.b
-      : enlace.a;
+    var otroExtremo = puntaOpuesta(estado, enlace, idDispositivo, idInterfaz);
     return {
       dispositivo: buscarDispositivo(estado, otroExtremo.dispositivo),
       interfaz: buscarInterfaz(buscarDispositivo(estado, otroExtremo.dispositivo), otroExtremo.interfaz),
@@ -1245,26 +1565,25 @@ var Motor = (function () {
   /* La OLT devuelve hacia abajo lo que le subió: la trama vuelve a salir por el mismo cable y el
    * splitter la copia a sus otras salidas. Los puertos del splitter por los que ya pasó de subida se
    * anotan de nuevo con «~», para poder reconstruir el camino completo. */
-  function bajarPorSplitter(estado, visitados, cola, idSplitter, desde, idEnlace) {
+  function bajarPorSplitter(estado, visitados, cola, anotar, idSplitter, desde, idEnlace) {
     var entrada = clavePuerto(idSplitter, "~in");
     if (visitados[entrada]) { return; }
-    visitados[entrada] = { desde: desde, enlace: idEnlace };
+    visitados[entrada] = { desde: desde, enlace: idEnlace, vlan: null, etiqueta: null };
     buscarDispositivo(estado, idSplitter).interfaces.forEach(function (puerto) {
       if (puerto.id === "in") { return; }
       var clave = clavePuerto(idSplitter, puerto.id);
       if (visitados[clave]) { clave = clavePuerto(idSplitter, "~" + puerto.id); }
-      visitados[clave] = { desde: entrada, enlace: null };
+      visitados[clave] = { desde: entrada, enlace: null, vlan: null, etiqueta: null };
       enlacesDe(estado, idSplitter, puerto.id).forEach(function (e) {
         if (!tramaPasa(estado, e)) { return; }
         var otro = e.a.dispositivo === idSplitter && e.a.interfaz === puerto.id ? e.b : e.a;
         if (esSplitter(buscarDispositivo(estado, otro.dispositivo))) {
-          bajarPorSplitter(estado, visitados, cola, otro.dispositivo, clave, e.id);
+          bajarPorSplitter(estado, visitados, cola, anotar, otro.dispositivo, clave, e.id);
           return;
         }
         var destino = clavePuerto(otro.dispositivo, otro.interfaz);
-        if (visitados[destino]) { return; }
-        visitados[destino] = { desde: clave, enlace: e.id };
-        cola.push(destino);
+        if (!anotar(destino, null, { desde: clave, enlace: e.id, vlan: null, etiqueta: null })) { return; }
+        cola.push({ clave: destino, vlan: null });
       });
     });
   }
@@ -1274,46 +1593,103 @@ var Motor = (function () {
   // conmutador, de un puerto suyo a otro). Sirve para dibujar la difusión y
   // para reconstruir el camino de una trama dentro del segmento.
   function recorrerSegmento(estado, idDispositivo, idInterfaz) {
-    var visitados = {};
+    return recorrerSegmentoConVlan(estado, idDispositivo, idInterfaz).visitados;
+  }
+
+  function claveConVlan(clave, vlan) {
+    return clave + "@" + (vlan === null || vlan === undefined ? "-" : vlan);
+  }
+
+  /* El recorrido respeta las VLAN: un switch inunda sólo los puertos de la VLAN de la trama, cada
+   * cable la lleva con o sin etiqueta (salidaVlan) y el equipo de enfrente la toma o la tira
+   * (entradaVlan). Por dentro, un puerto se visita una vez por VLAN («equipo:puerto@vlan»): un
+   * troncal se cruza una vez por cada una. Afuera, en «visitados», cada puerto queda con su primera
+   * visita: { desde, enlace, vlan, etiqueta } (etiqueta: la que llevó el cable por el que llegó).
+   * Además devuelve los descartes ({ clave, enlace, motivo, vlan }), los cruces de un cable sin
+   * etiqueta cuyas puntas están en VLAN distintas ({ enlace, de, a }: nativas que no coinciden) y las
+   * llegadas ({ clave, vlan }: cada entrada por un cable, en cada VLAN, donde aprenden los switches).
+   * Con estado.sinVlan, todo viaja sin etiqueta y los switches inundan todos sus puertos: es el
+   * camino físico, para explicar por qué una VLAN corta el paso. */
+  function recorrerSegmentoConVlan(estado, idDispositivo, idInterfaz) {
+    var sinVlan = !!estado.sinVlan;
+    function sale(dev, iface, v) {
+      if (sinVlan || !iface) { return { etiqueta: null }; }
+      return salidaVlan(dev, iface, v);
+    }
+    function entra(dev, iface, idInterfazLlegada, etiqueta) {
+      if (sinVlan || !iface) { return { vlan: null, interfaz: idInterfazLlegada }; }
+      return entradaVlan(dev, iface, etiqueta);
+    }
+    var visitados = {}, vistos = {}, descartes = [], cruces = [], llegadas = [];
+    function anotar(clave, vlan, info) {
+      var k = claveConVlan(clave, vlan);
+      if (vistos[k]) { return false; }
+      vistos[k] = true;
+      if (!visitados[clave]) { visitados[clave] = info; }
+      // Cada entrada por un cable, en cada VLAN: ahí aprenden los switches.
+      if (info.enlace) { llegadas.push({ clave: clave, vlan: vlan }); }
+      return true;
+    }
+    function agregarUnico(lista, item, claves) {
+      var ya = lista.some(function (x) { return claves.every(function (c) { return x[c] === item[c]; }); });
+      if (!ya) { lista.push(item); }
+    }
     var inicio = clavePuerto(idDispositivo, idInterfaz);
-    visitados[inicio] = { desde: null, enlace: null };
-    var cola = [inicio];
+    var devInicio = buscarDispositivo(estado, idDispositivo);
+    var ifInicio = buscarInterfaz(devInicio, idInterfaz);
+    // Desde un puerto de switch, la trama es de la VLAN de ese puerto.
+    var vlanInicio = !sinVlan && ifInicio && entiendeVlan(devInicio) ? entradaVlan(devInicio, ifInicio, null).vlan : null;
+    anotar(inicio, vlanInicio, { desde: null, enlace: null, vlan: vlanInicio, etiqueta: null });
+    var cola = [{ clave: inicio, vlan: vlanInicio }];
     while (cola.length > 0) {
-      var actual = cola.shift();
+      var item = cola.shift();
+      var actual = item.clave, v = item.vlan;
       var partes = actual.split(":");
       var devId = partes[0];
       var ifId = partes.slice(1).join(":");
-      // El bridge de un router conmuta entre sus puertos, como un switch interno.
-      var grupo = grupoBridgeDe(buscarDispositivo(estado, devId), ifId);
+      var dev = buscarDispositivo(estado, devId);
+      // El bridge de un router conmuta entre sus puertos, como un switch interno. Sólo sin etiqueta.
+      var grupo = v === null ? grupoBridgeDe(dev, ifId) : [];
       for (var gi = 0; gi < grupo.length; gi++) {
         var claveGrupo = clavePuerto(devId, grupo[gi].id);
-        if (!visitados[claveGrupo]) {
-          visitados[claveGrupo] = { desde: actual, enlace: null };
-          cola.push(claveGrupo);
+        if (anotar(claveGrupo, null, { desde: actual, enlace: null, vlan: null, etiqueta: null })) {
+          cola.push({ clave: claveGrupo, vlan: null });
         }
       }
+      var salida = sale(dev, buscarInterfaz(dev, ifId), v);
+      if (!salida) { continue; }
       var enlaces = enlacesDe(estado, devId, ifId);
       for (var li = 0; li < enlaces.length; li++) {
         var enlace = enlaces[li];
-        if (!tramaPasa(estado, enlace)) {
+        // Nunca vuelve por el cable por el que llegó (los demás cables del puerto, sí: los clientes de un AP).
+        if (enlace.id === item.porEnlace || !tramaPasa(estado, enlace)) {
           continue;
         }
-        var otro = enlace.a.dispositivo === devId && enlace.a.interfaz === ifId ? enlace.b : enlace.a;
-        var claveOtra = clavePuerto(otro.dispositivo, otro.interfaz);
-        if (visitados[claveOtra]) {
-          continue;
-        }
-        visitados[claveOtra] = { desde: actual, enlace: enlace.id };
+        var otro = puntaOpuesta(estado, enlace, devId, ifId);
         var devVecino = buscarDispositivo(estado, otro.dispositivo);
+        var llega = entra(devVecino, buscarInterfaz(devVecino, otro.interfaz), otro.interfaz, salida.etiqueta);
+        if (llega.descarte) {
+          agregarUnico(descartes, { clave: clavePuerto(otro.dispositivo, otro.interfaz), enlace: enlace.id, motivo: llega.descarte, vlan: llega.vlan },
+            ["clave", "motivo", "vlan"]);
+          continue;
+        }
+        var vlanVecino = llega.vlan;
+        var claveOtra = clavePuerto(otro.dispositivo, llega.interfaz);
+        if (!sinVlan && salida.etiqueta === null && entiendeVlan(dev) && entiendeVlan(devVecino) && v !== vlanVecino) {
+          agregarUnico(cruces, { enlace: enlace.id, de: v, a: vlanVecino }, ["enlace", "de", "a"]);
+        }
+        if (!anotar(claveOtra, vlanVecino, { desde: actual, enlace: enlace.id, vlan: vlanVecino, etiqueta: salida.etiqueta })) {
+          continue;
+        }
         // Si el vecino es un conmutador encendido, el broadcast inunda todos
-        // sus puertos: se agregan los equipos del otro lado de cada puerto.
+        // sus puertos de esa VLAN: se agregan los equipos del otro lado de cada puerto.
         if (esConmutador(devVecino) && devVecino.encendido) {
           for (var i = 0; i < devVecino.interfaces.length; i++) {
             var puerto = devVecino.interfaces[i];
+            if (!sinVlan && entiendeVlan(devVecino) && !salidaVlan(devVecino, puerto, vlanVecino)) { continue; }
             var clavePuertoSw = clavePuerto(devVecino.id, puerto.id);
-            if (!visitados[clavePuertoSw]) {
-              visitados[clavePuertoSw] = { desde: claveOtra, enlace: null };
-              cola.push(clavePuertoSw);
+            if (anotar(clavePuertoSw, vlanVecino, { desde: claveOtra, enlace: null, vlan: vlanVecino, etiqueta: null })) {
+              cola.push({ clave: clavePuertoSw, vlan: vlanVecino });
             }
           }
         }
@@ -1323,22 +1699,21 @@ var Motor = (function () {
           devVecino.interfaces.forEach(function (p) {
             if (p.id === otro.interfaz || (otro.interfaz === "in") === (p.id === "in")) { return; }
             var claveDivisor = clavePuerto(devVecino.id, p.id);
-            if (!visitados[claveDivisor]) {
-              visitados[claveDivisor] = { desde: claveOtra, enlace: null };
-              cola.push(claveDivisor);
+            if (anotar(claveDivisor, vlanVecino, { desde: claveOtra, enlace: null, vlan: vlanVecino, etiqueta: null })) {
+              cola.push({ clave: claveDivisor, vlan: vlanVecino });
             }
           });
         }
-        if (esOlt(devVecino) && ifId === "in" && esSplitter(buscarDispositivo(estado, devId))) {
-          bajarPorSplitter(estado, visitados, cola, devId, claveOtra, enlace.id);
+        if (esOlt(devVecino) && ifId === "in" && esSplitter(dev)) {
+          bajarPorSplitter(estado, visitados, cola, anotar, devId, claveOtra, enlace.id);
         }
         // El puerto de entrada se recorre siempre: si es la radio de un punto
         // de acceso, sostiene un enlace por cliente y la trama puede volver a
         // salir por ella.
-        cola.push(claveOtra);
+        cola.push({ clave: claveOtra, vlan: vlanVecino, porEnlace: enlace.id });
       }
     }
-    return visitados;
+    return { visitados: visitados, descartes: descartes, cruces: cruces, llegadas: llegadas };
   }
 
   // Ids de los enlaces que recorre una difusión salida de ese puerto.
@@ -1484,7 +1859,8 @@ var Motor = (function () {
     return vivos;
   }
 
-  function aprenderMac(estado, idSwitch, mac, puerto, registrar) {
+  // La tabla MAC es por VLAN: la misma MAC en dos VLAN son dos entradas (el router de un troncal).
+  function aprenderMac(estado, idSwitch, mac, puerto, vlan, registrar) {
     if (!registrar) {
       return;
     }
@@ -1493,13 +1869,13 @@ var Motor = (function () {
     }
     var tabla = estado.mac[idSwitch];
     for (var i = 0; i < tabla.length; i++) {
-      if (tabla[i].mac === mac) {
+      if (tabla[i].mac === mac && tabla[i].vlan === vlan) {
         tabla[i].puerto = puerto;
         tabla[i].vence = estado.ahora + VIDA_MAC_MS;
         return;
       }
     }
-    tabla.push({ mac: mac, puerto: puerto, vence: estado.ahora + VIDA_MAC_MS });
+    tabla.push({ mac: mac, puerto: puerto, vlan: vlan, vence: estado.ahora + VIDA_MAC_MS });
   }
 
   function agregarArp(estado, idDispositivo, ip, mac, registrar) {
@@ -1540,17 +1916,18 @@ var Motor = (function () {
   // aprende la MAC de origen en el puerto de entrada, sea de cable o del aire.
   function aprenderEnConmutadores(estado, idOrigen, ifOrigen, macOrigen, registrar) {
     var tocados = [];
-    var visitados = recorrerSegmento(estado, idOrigen, ifOrigen);
+    var recorrido = recorrerSegmentoConVlan(estado, idOrigen, ifOrigen);
+    var visitados = recorrido.visitados;
     var claves = Object.keys(visitados);
-    // La MAC se aprende en el puerto por el que la trama entra desde afuera: el único al que se llega
-    // por un cable. Un bridge, además, sólo en sus puertos miembro.
-    claves.forEach(function (clave) {
-      var partes = clave.split(":");
+    // La MAC se aprende en el puerto por el que la trama entra desde afuera (el único al que se llega
+    // por un cable), en la VLAN en que entra. Un bridge, además, sólo en sus puertos miembro.
+    recorrido.llegadas.forEach(function (llegada) {
+      var partes = llegada.clave.split(":");
       var dev = buscarDispositivo(estado, partes[0]);
       var iface = buscarInterfaz(dev, partes.slice(1).join(":"));
-      if (!dev || dev.id === idOrigen || !iface || !visitados[clave].enlace) { return; }
+      if (!dev || dev.id === idOrigen || !iface) { return; }
       if ((esConmutador(dev) && !esHub(dev)) || (iface.enBridge && tieneBridge(dev))) {
-        aprenderMac(estado, dev.id, macOrigen, iface.id, registrar);
+        aprenderMac(estado, dev.id, macOrigen, iface.id, llegada.vlan === null ? VLAN_DE_FABRICA : llegada.vlan, registrar);
       }
     });
     for (var i = 0; i < claves.length; i++) {
@@ -1609,22 +1986,171 @@ var Motor = (function () {
       });
     });
     var colision = grupos();
-    enlaces.forEach(function (e) { padre[e.id] = e.id; });
+    return { colision: colision, broadcast: dominiosBroadcast(estado, enlaces, devs) };
+  }
+
+  // Todas las VLAN que aparecen en la red: las de acceso, las nativas, las permitidas y las de las
+  // subinterfaces, más la 1. Un troncal sin lista lleva todas estas.
+  function vlanesEnUso(devs) {
+    var usadas = [VLAN_DE_FABRICA];
+    function sumar(v) { if (idVlanValido(v) && usadas.indexOf(v) < 0) { usadas.push(v); } }
     devs.forEach(function (dev) {
-      if (esConmutador(dev) || esSplitter(dev)) {
+      dev.interfaces.forEach(function (f) {
+        if (esSubinterfaz(f)) { sumar(f.vlan); return; }
+        if (!entiendeVlan(dev)) { return; }
+        var cfg = vlanDePuerto(f);
+        if (cfg.modo === "acceso") { sumar(cfg.id); return; }
+        sumar(cfg.nativa);
+        (cfg.permitidas || []).forEach(sumar);
+      });
+    });
+    return usadas.sort(function (a, b) { return a - b; });
+  }
+
+  /* Dominios de broadcast con VLAN: unión de conjuntos sobre pares (enlace, etiqueta). Un troncal
+   * lleva un par por VLAN, así que puede quedar en varios dominios. Un switch une los pares de cada
+   * VLAN; un hub, los de cada etiqueta; un AP, una OLT o un splitter, los sin etiqueta; un router o
+   * un equipo final, los de cada interfaz (y una subinterfaz, los de su etiqueta). Sin VLAN, todo es
+   * sin etiqueta y da lo mismo que antes. Cada dominio dice su VLAN (la más frecuente), todas las que
+   * une (más de una si las nativas no coinciden) y sus interfaces de capa 3. Un dominio sólo con
+   * tramos etiquetados de una VLAN que nadie usa en ese segmento no cuenta. */
+  function dominiosBroadcast(estado, enlaces, devs) {
+    var enUso = vlanesEnUso(devs);
+    var porId = {};
+    enlaces.forEach(function (e) { porId[e.id] = e; });
+    function nodo(idEnlace, etiqueta) { return idEnlace + "|" + (etiqueta === null ? "-" : etiqueta); }
+    var padre = {}, existe = {};
+    function raiz(x) { while (padre[x] !== x) { padre[x] = padre[padre[x]]; x = padre[x]; } return x; }
+    function marcar(n) { if (!padre[n]) { padre[n] = n; } existe[n] = true; }
+    function unirNodos(lista) {
+      lista.forEach(function (n) { if (!padre[n]) { padre[n] = n; } });
+      for (var i = 1; i < lista.length; i++) { padre[raiz(lista[i])] = raiz(lista[0]); }
+    }
+    function idsDe(dev, f) { return enlacesDe(estado, dev.id, f.id).map(function (e) { return e.id; }); }
+    // Las etiquetas que un puerto pone en sus cables.
+    function emite(dev, f) {
+      if (entiendeVlan(dev)) {
+        var tags = [];
+        enUso.forEach(function (v) {
+          var s = salidaVlan(dev, f, v);
+          if (s && tags.indexOf(s.etiqueta) < 0) { tags.push(s.etiqueta); }
+        });
+        return tags;
+      }
+      if (dev.tipo === "router") {
+        return [null].concat(dev.interfaces.filter(function (x) { return esSubinterfaz(x) && x.padre === f.id; })
+          .map(function (x) { return x.vlan; }));
+      }
+      return [null];
+    }
+    // Lo que entra a un hub sale igual por todos sus puertos: lleva las etiquetas de sus vecinos.
+    function etiquetasDeHub(dev) {
+      var tags = [null];
+      dev.interfaces.forEach(function (f) {
+        enlacesDe(estado, dev.id, f.id).forEach(function (e) {
+          var otro = puntaOpuesta(estado, e, dev.id, f.id);
+          var devOtro = buscarDispositivo(estado, otro.dispositivo);
+          if (!devOtro || esHub(devOtro)) { return; }
+          emite(devOtro, buscarInterfaz(devOtro, otro.interfaz) || {}).forEach(function (t) { if (tags.indexOf(t) < 0) { tags.push(t); } });
+        });
+      });
+      return tags;
+    }
+    devs.forEach(function (dev) {
+      if (esHub(dev)) {
+        etiquetasDeHub(dev).forEach(function (t) {
+          var todos = [];
+          dev.interfaces.forEach(function (f) { idsDe(dev, f).forEach(function (id) { todos.push(nodo(id, t)); }); });
+          todos.forEach(marcar);
+          unirNodos(todos);
+        });
+      } else if (entiendeVlan(dev)) {
+        dev.interfaces.forEach(function (f) { emite(dev, f).forEach(function (t) { idsDe(dev, f).forEach(function (id) { marcar(nodo(id, t)); }); }); });
+        // Cada VLAN une lo que el switch manda en ella y lo que recibe y toma como suyo (con nativas
+        // distintas, lo que llega etiquetado puede no ser lo que sale).
+        var porVlan = {};
+        enUso.forEach(function (v) {
+          porVlan[v] = [];
+          dev.interfaces.forEach(function (f) {
+            var s = salidaVlan(dev, f, v);
+            if (s) { idsDe(dev, f).forEach(function (id) { porVlan[v].push(nodo(id, s.etiqueta)); }); }
+          });
+        });
+        dev.interfaces.forEach(function (f) {
+          [null].concat(enUso).forEach(function (t) {
+            var e = entradaVlan(dev, f, t);
+            if (!e.descarte && porVlan[e.vlan]) { idsDe(dev, f).forEach(function (id) { porVlan[e.vlan].push(nodo(id, t)); }); }
+          });
+        });
+        enUso.forEach(function (v) { unirNodos(porVlan[v]); });
+      } else if (esConmutador(dev) || esSplitter(dev)) {
         var todos = [];
-        dev.interfaces.forEach(function (f) { todos = todos.concat(idsDe(dev, f)); });
-        unir(todos);
+        dev.interfaces.forEach(function (f) { idsDe(dev, f).forEach(function (id) { todos.push(nodo(id, null)); }); });
+        todos.forEach(marcar);
+        unirNodos(todos);
       } else {
-        dev.interfaces.forEach(function (f) { unir(idsDe(dev, f)); });
+        dev.interfaces.forEach(function (f) {
+          if (esSubinterfaz(f) || esInterfazBridge(f)) { return; }
+          emite(dev, f).forEach(function (t) {
+            var propios = idsDe(dev, f).map(function (id) { return nodo(id, t); });
+            propios.forEach(marcar);
+            unirNodos(propios);
+          });
+        });
         if (tieneBridge(dev) && dev.encendido) {
           var delBridge = [];
-          miembrosBridge(dev).forEach(function (f) { if (f.habilitada) { delBridge = delBridge.concat(idsDe(dev, f)); } });
-          unir(delBridge);
+          miembrosBridge(dev).forEach(function (f) { if (f.habilitada) { idsDe(dev, f).forEach(function (id) { delBridge.push(nodo(id, null)); }); } });
+          unirNodos(delBridge);
         }
       }
     });
-    return { colision: colision, broadcast: grupos() };
+    // Los grupos, en el orden de su primer enlace (y, en cada enlace, sin etiqueta primero).
+    var porRaiz = {}, orden = [];
+    enlaces.forEach(function (e) {
+      [null].concat(enUso).forEach(function (t) {
+        var n = nodo(e.id, t);
+        if (!existe[n]) { return; }
+        // Un cable lleva una VLAN sólo si sus dos extremos la aceptan: un troncal que no la permite, un
+        // equipo que no entiende etiquetas o un router sin su subinterfaz la tiran.
+        var acepta = [e.a, e.b].every(function (ext) {
+          var devExt = buscarDispositivo(estado, ext.dispositivo);
+          var ifExt = buscarInterfaz(devExt, ext.interfaz);
+          return !devExt || !ifExt || !entradaVlan(devExt, ifExt, t).descarte;
+        });
+        if (!acepta) { return; }
+        var r = raiz(n);
+        var g = porRaiz[r];
+        if (!g) { g = porRaiz[r] = { enlaces: [], dispositivos: [], cuenta: {}, puertos: [], ancla: false }; orden.push(r); }
+        if (g.enlaces.indexOf(e.id) < 0) { g.enlaces.push(e.id); }
+        [e.a, e.b].forEach(function (ext) {
+          var dev = buscarDispositivo(estado, ext.dispositivo);
+          var f = buscarInterfaz(dev, ext.interfaz);
+          if (!dev || !f) {
+            if (g.dispositivos.indexOf(ext.dispositivo) < 0) { g.dispositivos.push(ext.dispositivo); }
+            return;
+          }
+          var llega = entradaVlan(dev, f, t);
+          if (llega.descarte) { return; }
+          if (g.dispositivos.indexOf(dev.id) < 0) { g.dispositivos.push(dev.id); }
+          var vlan = entiendeVlan(dev) ? llega.vlan : (t === null ? null : t);
+          if (vlan !== null) { g.cuenta[vlan] = (g.cuenta[vlan] || 0) + 1; }
+          if (t === null || (dev.tipo === "router" && llega.interfaz !== f.id)) { g.ancla = true; }
+          if (!esConmutador(dev) && !esSplitter(dev)) {
+            var clave = clavePuerto(dev.id, llega.interfaz);
+            if (g.puertos.indexOf(clave) < 0) { g.puertos.push(clave); }
+            if (f.enBridge && tieneBridge(dev) && g.puertos.indexOf(clavePuerto(dev.id, ID_BRIDGE)) < 0) {
+              g.puertos.push(clavePuerto(dev.id, ID_BRIDGE));
+            }
+          }
+        });
+      });
+    });
+    return orden.map(function (r) { return porRaiz[r]; }).filter(function (g) { return g.ancla; }).map(function (g) {
+      var vlanes = Object.keys(g.cuenta).map(Number).sort(function (a, b) { return a - b; });
+      if (!vlanes.length) { vlanes = [VLAN_DE_FABRICA]; }
+      var vlan = vlanes.slice().sort(function (a, b) { return (g.cuenta[b] || 0) - (g.cuenta[a] || 0) || a - b; })[0];
+      return { enlaces: g.enlaces, dispositivos: g.dispositivos, vlan: vlan, vlanes: vlanes, puertos: g.puertos };
+    });
   }
 
   /* ---------------- Transmitir a la vez: CSMA/CD ----------------
@@ -1674,7 +2200,7 @@ var Motor = (function () {
     }
     // El cable puede estar bien y ser la otra punta la que no atiende: se la nombra.
     var vecino = buscarDispositivo(estado, idOtro);
-    var extremo = enlace.a.dispositivo === dev.id && enlace.a.interfaz === conEnlace.id ? enlace.b : enlace.a;
+    var extremo = puntaOpuesta(estado, enlace, dev.id, conEnlace.id);
     var puertoVecino = buscarInterfaz(vecino, extremo.interfaz);
     function delVecino(problema, sugerencia) {
       return {
@@ -1964,6 +2490,9 @@ var Motor = (function () {
     for (var i = 0; i < copia.dispositivos.length; i++) {
       var dev = copia.dispositivos[i];
       estado.porDispositivo[dev.id] = dev;
+      // Las subinterfaces se arman siempre desde lo declarado en el puerto, también si la topología
+      // viene de un estado anterior.
+      dev.interfaces = dev.interfaces.filter(function (f) { return !esSubinterfaz(f); });
       for (var j = 0; j < dev.interfaces.length; j++) {
         if (!dev.interfaces[j].mac) {
           dev.interfaces[j].mac = macDeterministica(dev.id, j);
@@ -1984,6 +2513,10 @@ var Motor = (function () {
         });
         estado.mac[dev.id] = [];
       }
+      // Las subinterfaces (router-on-a-stick) son interfaces ruteadas más, como el bridge.
+      subinterfacesDeclaradas(dev).forEach(function (s) {
+        if (!buscarInterfaz(dev, s.id)) { dev.interfaces.push(s); }
+      });
     }
     for (var k = 0; k < (copia.enlaces || []).length; k++) {
       var enlace = copia.enlaces[k];
@@ -1998,16 +2531,24 @@ var Motor = (function () {
       estado.enlacePorPuerto[claveA].push(enlace);
       estado.enlacePorPuerto[claveB].push(enlace);
     }
+    // Una subinterfaz sale por el cable de su puerto.
+    copia.dispositivos.forEach(function (d) {
+      d.interfaces.forEach(function (f) {
+        if (!esSubinterfaz(f)) { return; }
+        var delPadre = estado.enlacePorPuerto[clavePuerto(d.id, f.padre)];
+        if (delPadre) { estado.enlacePorPuerto[clavePuerto(d.id, f.id)] = delPadre; }
+      });
+    });
     reconstruirConcesiones(estado);
     return estado;
   }
 
-  // La topología del estado, sin lo que agrega crearEstado (la interfaz virtual del bridge): es la que
-  // vuelve al diseño, por ejemplo después de que un equipo recibe su IP por DHCP.
+  // La topología del estado, sin lo que agrega crearEstado (la interfaz virtual del bridge y las
+  // subinterfaces): es la que vuelve al diseño, por ejemplo después de que un equipo recibe su IP por DHCP.
   function topologiaDe(estado) {
     var copia = clonar(estado.topologia);
     (copia.dispositivos || []).forEach(function (d) {
-      if (tieneBridge(d)) { d.interfaces = d.interfaces.filter(function (f) { return !esInterfazBridge(f); }); }
+      d.interfaces = d.interfaces.filter(function (f) { return !esInterfazBridge(f) && !esSubinterfaz(f); });
     });
     return copia;
   }
@@ -2164,9 +2705,10 @@ var Motor = (function () {
     var clave = clavePuerto(idB, ifB);
     var atraviesa = [];
     var enlaces = [];
+    var cables = [];
     var primerEnlace = null;
     if (!visitados[clave]) {
-      return { atraviesa: atraviesa, medio: null, enlaces: enlaces };
+      return { atraviesa: atraviesa, medio: null, enlaces: enlaces, cables: cables };
     }
     while (clave) {
       var paso = visitados[clave];
@@ -2177,6 +2719,8 @@ var Motor = (function () {
       if (paso.enlace) {
         primerEnlace = paso.enlace;
         enlaces.unshift(paso.enlace);
+        // Cada cable con la etiqueta que lleva (null: sin etiqueta) y los puertos que une.
+        cables.unshift({ enlace: paso.enlace, etiqueta: paso.etiqueta === undefined ? null : paso.etiqueta, desde: paso.desde, hasta: clave });
       }
       clave = paso.desde;
     }
@@ -2190,7 +2734,53 @@ var Motor = (function () {
         break;
       }
     }
-    return { atraviesa: atraviesa, medio: enlace ? enlace.tipo : null, enlaces: enlaces };
+    return { atraviesa: atraviesa, medio: enlace ? enlace.tipo : null, enlaces: enlaces, cables: cables };
+  }
+
+  // Los cables de un tramo por los que la trama viaja etiquetada: { vlan, etiquetadaEn } o null.
+  function etiquetaDeTramo(tramo) {
+    var puestos = (tramo.cables || []).filter(function (c) { return c.etiqueta !== null; });
+    if (!puestos.length) { return null; }
+    return { vlan: puestos[0].etiqueta, etiquetadaEn: puestos.map(function (c) { return c.enlace; }) };
+  }
+
+  function partesDeClave(estado, clave) {
+    var partes = String(clave).split(":");
+    var dev = buscarDispositivo(estado, partes[0]);
+    return { dispositivo: dev, id: partes[0], puerto: partes.slice(1).join(":"), interfaz: buscarInterfaz(dev, partes.slice(1).join(":")) };
+  }
+
+  // Dónde se agrega y dónde se quita la etiqueta 802.1Q en un tramo; "" si no viaja etiquetada.
+  function textoEtiquetas(estado, tramo) {
+    var cables = tramo.cables || [];
+    var frases = [];
+    cables.forEach(function (c, i) {
+      var antes = cables[i - 1];
+      var sale = partesDeClave(estado, c.desde);
+      var nombreSale = nombreDe(estado, sale.id);
+      if (c.etiqueta !== null && (!antes || antes.etiqueta === null)) {
+        frases.push(esSubinterfaz(sale.interfaz)
+          ? nombreSale + " la manda por su subinterfaz " + sale.puerto + " con la etiqueta 802.1Q de la VLAN " + c.etiqueta + "."
+          : nombreSale + " agrega la etiqueta 802.1Q de la VLAN " + c.etiqueta + " al salir por " + sale.puerto + ".");
+      }
+      if (c.etiqueta === null && antes && antes.etiqueta !== null) {
+        var cfg = entiendeVlan(sale.dispositivo) && sale.interfaz ? vlanDePuerto(sale.interfaz) : null;
+        frases.push(nombreSale + " quita la etiqueta y entrega la trama por " + sale.puerto +
+          (cfg && cfg.modo === "acceso" ? ", de acceso en la VLAN " + cfg.id : "") + ".");
+      }
+    });
+    var ultimo = cables[cables.length - 1];
+    if (ultimo && ultimo.etiqueta !== null) {
+      var llega = partesDeClave(estado, ultimo.hasta);
+      if (esSubinterfaz(llega.interfaz)) {
+        frases.push(nombreDe(estado, llega.id) + " la recibe en su subinterfaz " + llega.puerto + " (VLAN " + llega.interfaz.vlan + ").");
+      }
+    }
+    return frases.join(" ");
+  }
+
+  function textoEtiquetasEntre(estado, idA, ifA, idB, ifB) {
+    return textoEtiquetas(estado, tramoL2(estado, idA, ifA, idB, ifB));
   }
 
   // Las tramas de una respuesta llegan del ping de vuelta como si fueran de
@@ -2267,7 +2857,8 @@ var Motor = (function () {
     function anotarTrama(idDe, ifDe, idA, ifA, ttlTrama) {
       llegoPor[idA] = ifA.id;
       var tramo = tramoL2(estado, idDe, ifDe.id, idA, ifA.id);
-      tramas.push({
+      var etiqueta = etiquetaDeTramo(tramo);
+      var trama = {
         sentido: "ida",
         de: { dispositivo: idDe, interfaz: ifDe.id },
         a: { dispositivo: idA, interfaz: ifA.id },
@@ -2285,7 +2876,10 @@ var Motor = (function () {
         info: paquete.protocolo === "icmp" ? "Echo (ping) request" : paquete.puertoOrigen + " → " + paquete.puertoDestino,
         atraviesa: tramo.atraviesa,
         enlaces: tramo.enlaces
-      });
+      };
+      // Sólo si algún cable la lleva con etiqueta 802.1Q: sin VLAN, la trama es la de siempre.
+      if (etiqueta) { trama.vlan = etiqueta.vlan; trama.etiquetadaEn = etiqueta.etiquetadaEn; }
+      tramas.push(trama);
       pasosPon(estado, tramas[tramas.length - 1]).forEach(function (p) { agregarPaso(p.titulo, p.detalle, true, 2); });
     }
 
@@ -2726,6 +3320,15 @@ var Motor = (function () {
         ctxVuelta.destinoNombre = nombreDestino;
         return diagnosticoDe("D27", ctxVuelta);
       }
+      // Una VLAN que corta sólo la vuelta (nativas distintas): se informa ella, no «la respuesta no puede volver».
+      if (vuelta.diagnostico && /^D(38|39|40|41)$/.test(vuelta.diagnostico.codigo)) {
+        return {
+          codigo: vuelta.diagnostico.codigo,
+          titulo: vuelta.diagnostico.titulo,
+          explicacion: "La ida llega a " + nombreDestino + ", pero la respuesta no vuelve. " + vuelta.diagnostico.explicacion,
+          sugerencia: vuelta.diagnostico.sugerencia
+        };
+      }
       return diagnosticoDe("D12", {
         origen: nom(origen.id),
         destino: nombreDestino,
@@ -3023,6 +3626,13 @@ var Motor = (function () {
               respuestas: []
             };
           }
+          // Una VLAN que corta el paso (D38–D40) explica el ARP sin respuesta mejor que D20.
+          var vlanDestino = problemaVlanHacia(estado, actualId, actualIface.id, destinoIp, false);
+          if (vlanDestino) {
+            agregarPaso("Averiguar la dirección MAC del destino (ARP)",
+              nom(actualId) + " preguntó en su red quién tiene " + destinoIp + " y nadie respondió. " + vlanDestino.detalle, false, 2);
+            return { exito: false, pasos: pasos, saltos: saltos, diagnostico: diagnosticoDe(vlanDestino.codigo, vlanDestino.ctx), respuestas: [] };
+          }
           agregarPaso("Averiguar la dirección MAC del destino (ARP)",
             nom(actualId) + " preguntó en su red quién tiene " + destinoIp + ", y nadie respondió.", false, 2);
           return {
@@ -3080,7 +3690,9 @@ var Motor = (function () {
             ? "el punto de acceso le hace llegar la trama a " + nombreDestinoFinal + ": se guía por direcciones MAC, no por IP."
             : "el switch reenvía la trama por el puerto donde está " + nombreDestinoFinal + ": un switch se guía por direcciones MAC, no por IP.")
           : "el paquete llega directo a " + nombreDestinoFinal + " por el cable.");
-        agregarPaso("Entregar el paquete al destino", textoSwitch + textoTtl, true, 2);
+        var textoVlan = destPar.dispositivo.id !== actualId
+          ? textoEtiquetasEntre(estado, actualId, actualIface.id, destPar.dispositivo.id, destPar.interfaz.id) : "";
+        agregarPaso("Entregar el paquete al destino", textoSwitch + (textoVlan ? " " + textoVlan : "") + textoTtl, true, 2);
         var enlaceFinal = enlaceHacia(estado, buscarDispositivo(estado, actualId), actualIface, destPar.dispositivo.id, destPar.interfaz.id);
         if (enlaceFinal) {
           msTotal += (enlaceFinal.retardoMs || 0) + 1;
@@ -3258,6 +3870,12 @@ var Motor = (function () {
             return { exito: false, pasos: pasos, saltos: saltos, diagnostico: diagnosticoDe(opticoGw.codigo, opticoGw.ctx), respuestas: [] };
           }
           var gwApagado = duenoApagado(estado, actualId, actualIface.id, gw);
+          var vlanGw = gwApagado ? null : problemaVlanHacia(estado, actualId, actualIface.id, gw, true);
+          if (vlanGw) {
+            agregarPaso("Averiguar la dirección MAC de la puerta de enlace (ARP)",
+              nom(actualId) + " preguntó en su red quién tiene " + gw + ", y nadie respondió. " + vlanGw.detalle, false, 2);
+            return { exito: false, pasos: pasos, saltos: saltos, diagnostico: diagnosticoDe(vlanGw.codigo, vlanGw.ctx), respuestas: [] };
+          }
           agregarPaso("Averiguar la dirección MAC de la puerta de enlace (ARP)",
             nom(actualId) + " preguntó en su red quién tiene " + gw + ", y nadie respondió" +
             (gwApagado ? ": " + porqueNoResponde(gwApagado) : "."), false, 2);
@@ -3271,9 +3889,10 @@ var Motor = (function () {
         }
         agregarArp(estado, actualId, gw, respGw[0].interfaz.mac, registrar);
         aprenderDelArp(estado, actualId, actualIface, respGw[0], registrar);
+        var textoVlanGw = textoEtiquetasEntre(estado, actualId, actualIface.id, respGw[0].dispositivo.id, respGw[0].interfaz.id);
         agregarPaso("Averiguar la dirección MAC de la puerta de enlace (ARP)",
           nom(actualId) + " pregunta en su red quién tiene " + gw + ", y " + nom(respGw[0].dispositivo.id) +
-          " responde con su dirección MAC.", true, 2);
+          " responde con su dirección MAC." + (textoVlanGw ? " " + textoVlanGw : ""), true, 2);
         anotarTrama(actualId, actualIface, respGw[0].dispositivo.id, respGw[0].interfaz, ttl);
         var enlaceUsado = enlaceHacia(estado, buscarDispositivo(estado, actualId), actualIface, respGw[0].dispositivo.id, respGw[0].interfaz.id);
         if (enlaceUsado) {
@@ -3320,6 +3939,10 @@ var Motor = (function () {
           ? "No hay una ruta específica: " + nom(router.id) + " usa la ruta por defecto, por " + (ruta.siguienteSalto || "su interfaz") + "."
           : nom(router.id) + " elige la ruta hacia " + ruta.destino + "/" + ruta.prefijo + " por " + (ruta.siguienteSalto || "su interfaz") +
             ": es la más específica que coincide con el destino (prefijo más largo).");
+      var entroPor = buscarInterfaz(router, llegoPor[router.id]);
+      if (esSubinterfaz(entroPor)) {
+        textoRuta = "El paquete entró por la subinterfaz " + entroPor.id + " (VLAN " + entroPor.vlan + "). " + textoRuta;
+      }
       agregarPaso("Buscar ruta en " + nom(router.id), textoRuta, true, 3);
       var filtroRuta = revisarFiltro(router);
       if (filtroRuta) { return filtroRuta; }
@@ -3526,10 +4149,13 @@ var Motor = (function () {
       if (siguienteDispositivo.id !== router.id) {
         saltos.push({ dispositivo: siguienteDispositivo.id, interfaz: siguienteInterfaz.id });
       }
+      var textoVlanSalida = esSubinterfaz(egreso) ? " (subinterfaz de la VLAN " + egreso.vlan + ")" : "";
+      var textoVlanTramo = siguienteDispositivo.id !== router.id
+        ? textoEtiquetasEntre(estado, router.id, egreso.id, siguienteDispositivo.id, siguienteInterfaz.id) : "";
       agregarPaso("Reenviar el paquete",
-        nom(router.id) + " lo envía por " + egreso.id +
+        nom(router.id) + " lo envía por " + egreso.id + textoVlanSalida +
         (siguienteDispositivo.id !== router.id ? " hacia " + nom(siguienteDispositivo.id) : " a la red del destino") +
-        ". El TTL baja de " + ttl + " a " + (ttl - 1) + ": cada router descuenta uno.", true, 3);
+        ". El TTL baja de " + ttl + " a " + (ttl - 1) + ": cada router descuenta uno." + (textoVlanTramo ? " " + textoVlanTramo : ""), true, 3);
       ttl -= 1;
       reenvioPropio = siguienteDispositivo.id === router.id;
       if (!reenvioPropio) {
@@ -4157,6 +4783,14 @@ var Motor = (function () {
       var delBridge = conCable.filter(function (f) { return d.bridge && f.enBridge; });
       ruteados.forEach(function (f) {
         if (!f.habilitada) { pasoHabilitar(f); return; }
+        // Router-on-a-stick: la IP va en cada subinterfaz; la del puerto es la de la VLAN nativa, y es opcional.
+        var subs = (Array.isArray(f.subinterfaces) ? f.subinterfaces : []).filter(function (s) { return s && typeof s === "object"; });
+        subs.forEach(function (s) {
+          paso("if-" + f.id + "." + s.vlan, "IP y máscara en " + f.id + "." + s.vlan, !!s.ip && !autoconfigurada(s.ip),
+            autoconfigurada(s.ip) ? SIN_DHCP : "Es la dirección del router en la VLAN " + s.vlan + ": la que sus equipos usan de puerta de enlace.",
+            { pestana: "ifs", interfaz: f.id, campo: "subinterfaces" });
+        });
+        if (subs.length && !f.ip) { return; }
         paso("if-" + f.id, "IP y máscara en " + f.id, !!f.ip && !autoconfigurada(f.ip), autoconfigurada(f.ip) ? SIN_DHCP
           : "Es la dirección del router en esa red: la que sus equipos usan de puerta de enlace.",
           { pestana: "config", interfaz: f.id, campo: "ip" });
@@ -4179,6 +4813,9 @@ var Motor = (function () {
         // La puerta de enlace del router, si está en una de sus redes, hace de ruta por defecto.
         var redes = puertos.filter(function (f) { return f.habilitada && !(d.bridge && f.enBridge); });
         if (d.bridge) { redes = redes.concat([d.bridge]); }
+        puertos.forEach(function (f) {
+          if (f.habilitada && Array.isArray(f.subinterfaces)) { redes = redes.concat(f.subinterfaces.filter(function (s) { return s && typeof s === "object"; })); }
+        });
         var porGateway = !!d.gateway && Red.esIpValida(d.gateway) && redes.some(function (f) { return enRed(f, d.gateway); });
         paso("ruta", "Ruta por defecto hacia internet", porGateway || rutas.some(function (r) { return Number(r.prefijo) === 0 && r.siguienteSalto; }),
           "Lo que no es de sus redes tiene que salir hacia la nube: sin esa ruta, el router lo descarta. Lleva el siguiente salto.",
@@ -4700,7 +5337,7 @@ var Motor = (function () {
       dev.interfaces.forEach(function (f) {
         if (!privada || f.nat || !f.habilitada) { return; }
         var haciaNube = enlacesDe(estado, dev.id, f.id).some(function (e) {
-          var otro = e.a.dispositivo === dev.id && e.a.interfaz === f.id ? e.b : e.a;
+          var otro = puntaOpuesta(estado, e, dev.id, f.id);
           return esInternet(buscarDispositivo(estado, otro.dispositivo));
         });
         if (haciaNube) {
@@ -4708,7 +5345,77 @@ var Motor = (function () {
         }
       });
     }
-    return avisos;
+    return avisos.concat(avisosVlan(estado, dev));
+  }
+
+  function tieneSubinterfaces(dispositivo, idPuerto) {
+    return !!dispositivo && (dispositivo.interfaces || []).some(function (x) { return esSubinterfaz(x) && x.padre === idPuerto; });
+  }
+
+  // ¿El equipo del otro lado entiende las etiquetas 802.1Q que le llegan por ese puerto?
+  function entiendeEtiquetas(dispositivo, iface) {
+    return entiendeVlan(dispositivo) || esHub(dispositivo) ||
+      (!!dispositivo && dispositivo.tipo === "router" && !!iface && tieneSubinterfaces(dispositivo, iface.id));
+  }
+
+  /* Avisos de VLAN: configuraciones que no impiden simular, pero que casi seguro no son lo que se quería.
+   * No llevan un código D del catálogo: un aviso nunca es la causa de un ping que falla (y el catálogo
+   * es el que se ofrece como «causa esperada» en los objetivos). Van con el código «VLAN». */
+  function avisosVlan(estado, dev) {
+    var lista = [];
+    if (!hayVlan(estado)) { return lista; }
+    var yo = nombreDe(estado, dev.id);
+    function nuevo(titulo, explicacion, sugerencia) {
+      for (var i = 0; i < lista.length; i++) { if (lista[i].explicacion === explicacion) { return; } }
+      lista.push({ codigo: "VLAN", titulo: titulo, explicacion: explicacion, sugerencia: sugerencia });
+    }
+    dev.interfaces.forEach(function (f) {
+      if (esSubinterfaz(f) || esInterfazBridge(f)) { return; }
+      var v = vecinoDe(estado, dev.id, f.id);
+      if (entiendeVlan(dev)) {
+        var cfg = vlanDePuerto(f);
+        if (cfg.modo === "troncal") {
+          if (cfg.permitidas !== null && cfg.permitidas.indexOf(cfg.nativa) < 0) {
+            nuevo("La VLAN nativa no está entre las permitidas",
+              "El puerto " + f.id + " de " + yo + " usa la VLAN nativa " + cfg.nativa + ", pero no la permite (permite " + (cfg.permitidas.join(", ") || "ninguna") +
+                "): lo que va sin etiqueta por ese puerto no pasa.",
+              "Agregá la VLAN " + cfg.nativa + " a las VLAN permitidas de " + f.id + ", o elegí como nativa una de las permitidas.");
+          }
+          if (v && v.interfaz && !entiendeEtiquetas(v.dispositivo, v.interfaz)) {
+            var otro = nombreDe(estado, v.dispositivo.id);
+            nuevo("Un troncal hacia un equipo que no entiende etiquetas",
+              "El puerto " + f.id + " de " + yo + " es troncal y lo usa " + otro + ", que no entiende las etiquetas 802.1Q: sólo recibe lo que va sin etiqueta, " +
+                "la VLAN nativa (" + cfg.nativa + "), y descarta el resto.",
+              v.dispositivo.tipo === "router"
+                ? "Creá las subinterfaces de cada VLAN en " + otro + " (puerto " + v.interfaz.id + "), o poné " + f.id + " en modo acceso."
+                : "Poné " + f.id + " en modo acceso, en la VLAN de " + otro + ".");
+          }
+        } else if (v && v.interfaz && v.dispositivo.tipo === "router" && tieneSubinterfaces(v.dispositivo, v.interfaz.id)) {
+          var router = nombreDe(estado, v.dispositivo.id);
+          nuevo("Un puerto de acceso hacia un router con subinterfaces",
+            "El puerto " + f.id + " de " + yo + " es de acceso, pero " + router + " tiene subinterfaces en " + v.interfaz.id +
+              ": las etiquetas 802.1Q nunca le van a llegar, así que esas subinterfaces no sirven.",
+            "Poné " + f.id + " de " + yo + " en modo troncal, con las VLAN de las subinterfaces de " + router + ".");
+        }
+      } else if (v && v.interfaz && entiendeVlan(v.dispositivo)) {
+        var cfgVecino = vlanDePuerto(v.interfaz);
+        var switchVecino = nombreDe(estado, v.dispositivo.id);
+        if (cfgVecino.modo === "acceso" && dev.tipo === "router" && tieneSubinterfaces(dev, f.id)) {
+          nuevo("Un puerto de acceso hacia un router con subinterfaces",
+            "El puerto " + v.interfaz.id + " de " + switchVecino + " es de acceso, pero " + yo + " tiene subinterfaces en " + f.id +
+              ": las etiquetas 802.1Q nunca le van a llegar, así que esas subinterfaces no sirven.",
+            "Poné " + v.interfaz.id + " de " + switchVecino + " en modo troncal, con las VLAN de las subinterfaces de " + yo + ".");
+        } else if (cfgVecino.modo === "troncal" && !entiendeEtiquetas(dev, f)) {
+          nuevo("Conectado a un puerto troncal",
+            yo + " está conectado a " + v.interfaz.id + " de " + switchVecino + ", un puerto troncal, y no entiende las etiquetas 802.1Q: sólo recibe lo que va " +
+              "sin etiqueta, la VLAN nativa (" + cfgVecino.nativa + "), y descarta el resto.",
+            dev.tipo === "router"
+              ? "Creá las subinterfaces de cada VLAN en " + yo + " (puerto " + f.id + "), o poné " + v.interfaz.id + " en modo acceso."
+              : "Poné " + v.interfaz.id + " de " + switchVecino + " en modo acceso, en la VLAN de " + yo + ".");
+        }
+      }
+    });
+    return lista;
   }
 
   /* ---------------- DHCP ---------------- */
@@ -5101,7 +5808,7 @@ var Motor = (function () {
     var copia = [];
     for (var i = 0; i < tabla.length; i++) {
       if (tabla[i].vence >= estado.ahora) {
-        copia.push({ mac: tabla[i].mac, puerto: tabla[i].puerto, vence: tabla[i].vence });
+        copia.push({ mac: tabla[i].mac, puerto: tabla[i].puerto, vlan: tabla[i].vlan || VLAN_DE_FABRICA, vence: tabla[i].vence });
       }
     }
     return copia;
@@ -5358,6 +6065,410 @@ var Motor = (function () {
     })), "pc1", "8.8.8.8").diagnostico.explicacion), false);
   }
 
+  // VLAN: la tabla de entrada y salida de cada clase de puerto (SRE-1740).
+  function pruebasVlan(comparar) {
+    function puertoSw(vlan) { var p = fabSwitch("sw1").interfaces[0]; if (vlan) { p.vlan = vlan; } return p; }
+    var sw = fabSwitch("sw1");
+    var e = function (dev, p, t) { return entradaVlan(dev, p, t); };
+    var s = function (dev, p, v) { return salidaVlan(dev, p, v); };
+
+    var fabrica = puertoSw(null);
+    comparar("vlan: un puerto sin configurar es de acceso en la VLAN 1",
+      [e(sw, fabrica, null), s(sw, fabrica, 1), s(sw, fabrica, 10)], [{ vlan: 1, interfaz: "fa0/1" }, { etiqueta: null }, null]);
+
+    var acceso = puertoSw({ modo: "acceso", id: 10 });
+    comparar("vlan: acceso en la 10",
+      [e(sw, acceso, null), e(sw, acceso, 10), s(sw, acceso, 10), s(sw, acceso, 20)],
+      [{ vlan: 10, interfaz: "fa0/1" }, { descarte: "etiquetada-en-acceso", vlan: 10 }, { etiqueta: null }, null]);
+
+    var troncal = puertoSw({ modo: "troncal", permitidas: [10, 20, 99], nativa: 99 });
+    comparar("vlan: troncal con 10, 20 y nativa 99",
+      [e(sw, troncal, null), e(sw, troncal, 10), e(sw, troncal, 30), s(sw, troncal, 10), s(sw, troncal, 99), s(sw, troncal, 30)],
+      [{ vlan: 99, interfaz: "fa0/1" }, { vlan: 10, interfaz: "fa0/1" }, { descarte: "no-permitida", vlan: 30 },
+        { etiqueta: 10 }, { etiqueta: null }, null]);
+
+    var todas = puertoSw({ modo: "troncal" });
+    comparar("vlan: troncal sin lista lleva todas, nativa 1",
+      [e(sw, todas, null), e(sw, todas, 4094), s(sw, todas, 1), s(sw, todas, 5)],
+      [{ vlan: 1, interfaz: "fa0/1" }, { vlan: 4094, interfaz: "fa0/1" }, { etiqueta: null }, { etiqueta: 5 }]);
+
+    var nativaAfuera = puertoSw({ modo: "troncal", permitidas: [10, 20], nativa: 1 });
+    comparar("vlan: nativa fuera de las permitidas, lo que va sin etiqueta no pasa",
+      [e(sw, nativaAfuera, null), s(sw, nativaAfuera, 1)], [{ descarte: "no-permitida", vlan: 1 }, null]);
+
+    comparar("vlan: un id fuera de rango cuenta como la VLAN 1",
+      e(sw, puertoSw({ modo: "acceso", id: 5000 }), null), { vlan: 1, interfaz: "fa0/1" });
+
+    var r1 = fabRouter("r1", [{ id: "eth0", ip: "192.168.99.1", prefijo: 24 }], []);
+    r1.interfaces.push({ id: "eth0.10", nombre: "eth0.10", medio: "vlan", padre: "eth0", vlan: 10, habilitada: true,
+      modo: "estatico", ip: "192.168.10.1", prefijo: 24, mac: r1.interfaces[0].mac });
+    var eth0 = r1.interfaces[0], sub10 = r1.interfaces[1];
+    comparar("vlan: el router entrega lo etiquetado a su subinterfaz",
+      [e(r1, eth0, null), e(r1, eth0, 10), e(r1, eth0, 30), s(r1, sub10, 10), s(r1, eth0, null)],
+      [{ vlan: null, interfaz: "eth0" }, { vlan: 10, interfaz: "eth0.10" }, { descarte: "sin-subinterfaz", vlan: 30 },
+        { etiqueta: 10 }, { etiqueta: null }]);
+
+    var hub = fabSwitch("hub1"); hub.modelo = "hub";
+    comparar("vlan: el hub repite la etiqueta tal cual",
+      [e(hub, hub.interfaces[0], 10), s(hub, hub.interfaces[1], 10), e(hub, hub.interfaces[0], null)],
+      [{ vlan: 10, interfaz: "fa0/1" }, { etiqueta: 10 }, { vlan: null, interfaz: "fa0/1" }]);
+
+    var pc = fabPc("pc1", "192.168.10.11", 24, null), ap = fabAp("ap1", null);
+    var olt = fabSwitch("olt1"); olt.modelo = "olt";
+    comparar("vlan: PC, AP y OLT no entienden etiquetas",
+      [e(pc, pc.interfaces[0], null), e(pc, pc.interfaces[0], 10), e(ap, ap.interfaces[1], 10), e(olt, olt.interfaces[0], 10),
+        s(pc, pc.interfaces[0], null)],
+      [{ vlan: null, interfaz: "eth0" }, { descarte: "etiqueta-a-equipo", vlan: 10 }, { descarte: "etiqueta-a-equipo", vlan: 10 },
+        { descarte: "etiqueta-a-equipo", vlan: 10 }, { etiqueta: null }]);
+
+    // Subinterfaces: crearEstado las agrega como interfaces del router y topologiaDe las saca.
+    function conSubinterfaces(cambios) {
+      var r = fabRouter("r1", [{ id: "eth0", ip: "192.168.99.1", prefijo: 24 }, { id: "eth1", ip: "10.0.0.1", prefijo: 24 }], []);
+      r.interfaces[0].subinterfaces = [{ vlan: 10, ip: "192.168.10.1", prefijo: 24 }, { vlan: 20, ip: "192.168.20.1", prefijo: 24, nat: true }];
+      var t = fabTopo([r, fabSwitch("sw1")], [fabEnlace("l1", "r1", "eth0", "sw1", "fa0/8")]);
+      if (cambios) { cambios(t, r); }
+      return t;
+    }
+    var est = crearEstado(conSubinterfaces());
+    var r1e = buscarDispositivo(est, "r1");
+    var s10 = buscarInterfaz(r1e, "eth0.10"), s20 = buscarInterfaz(r1e, "eth0.20");
+    comparar("subinterfaces: interfaces ruteadas con la MAC del puerto",
+      [r1e.interfaces.map(function (f) { return f.id; }), s10.medio, s10.padre, s10.vlan, s10.ip, s10.mac === r1e.interfaces[0].mac, s10.nat, s20.nat],
+      [["eth0", "eth1", "eth0.10", "eth0.20"], "vlan", "eth0", 10, "192.168.10.1", true, false, true]);
+    comparar("subinterfaces: salen por el cable de su puerto y el vecino es el del puerto",
+      [enlacesDe(est, "r1", "eth0.10").map(function (x) { return x.id; }), vecinoDe(est, "r1", "eth0.20").dispositivo.id,
+        vecinoDe(est, "r1", "eth0.20").interfaz.id],
+      [["l1"], "sw1", "fa0/8"]);
+    var vuelta = topologiaDe(est);
+    comparar("subinterfaces: topologiaDe las saca y deja la declaración",
+      [vuelta.dispositivos[0].interfaces.map(function (f) { return f.id; }), vuelta.dispositivos[0].interfaces[0].subinterfaces.length],
+      [["eth0", "eth1"], 2]);
+    comparar("subinterfaces: crear el estado otra vez no las duplica",
+      buscarDispositivo(crearEstado(est.topologia), "r1").interfaces.length, 4);
+    var raras = crearEstado(conSubinterfaces(function (t, r) {
+      r.interfaces[0].subinterfaces.push({ vlan: 10, ip: "192.168.11.1", prefijo: 24 }, { vlan: 5000 }, null);
+      r.interfaces[1].subinterfaces = [{ vlan: 30, ip: "192.168.30.1", prefijo: 24 }];
+      r.interfaces[1].enBridge = true; r.bridge = { ip: "10.0.0.1", prefijo: 24 };
+      r.interfaces[1].ip = null;
+    }));
+    comparar("subinterfaces: ni repetidas, ni fuera de rango, ni en un puerto del bridge",
+      buscarDispositivo(raras, "r1").interfaces.map(function (f) { return f.id; }), ["eth0", "eth1", "bridge", "eth0.10", "eth0.20"]);
+    var pcSub = fabPc("pc1", "192.168.10.11", 24, null);
+    pcSub.interfaces[0].subinterfaces = [{ vlan: 10, ip: "192.168.10.2", prefijo: 24 }];
+    comparar("subinterfaces: sólo en routers",
+      buscarDispositivo(crearEstado(fabTopo([pcSub], [])), "pc1").interfaces.length, 2);
+
+    pruebasSegmentoVlan(comparar);
+  }
+
+  /* Oficina con VLAN para las autopruebas: sw1 y sw2 unidos por un troncal (fa0/8, VLAN 10, 20 y 99
+   * nativa) y r1 en el troncal fa0/7 de sw1, con eth0 en la 99 (sin etiqueta) y eth0.10 y eth0.20.
+   * pc11 (VLAN 10) y pc13 (VLAN 20) en sw1; pc21 (10), pc24 (20) y pc99 (99) en sw2. pc12 está en la
+   * VLAN 20 de sw1 pero con una IP de la red de la VLAN 10. */
+  function oficinaVlan(cambios) {
+    function pc(id, ip, gw) { return fabPc(id, ip, 24, gw); }
+    var sw1 = fabSwitch("sw1"), sw2 = fabSwitch("sw2");
+    var troncal = function () { return { modo: "troncal", permitidas: [10, 20, 99], nativa: 99 }; };
+    sw1.interfaces[0].vlan = { modo: "acceso", id: 10 };
+    sw1.interfaces[1].vlan = { modo: "acceso", id: 20 };
+    sw1.interfaces[2].vlan = { modo: "acceso", id: 20 };
+    sw1.interfaces[6].vlan = troncal();
+    sw1.interfaces[7].vlan = troncal();
+    sw2.interfaces[0].vlan = { modo: "acceso", id: 10 };
+    sw2.interfaces[1].vlan = { modo: "acceso", id: 20 };
+    sw2.interfaces[2].vlan = { modo: "acceso", id: 99 };
+    sw2.interfaces[7].vlan = troncal();
+    var r1 = fabRouter("r1", [{ id: "eth0", ip: "192.168.99.1", prefijo: 24 }], []);
+    r1.interfaces[0].subinterfaces = [{ vlan: 10, ip: "192.168.10.1", prefijo: 24 }, { vlan: 20, ip: "192.168.20.1", prefijo: 24 }];
+    var t = fabTopo(
+      [pc("pc11", "192.168.10.11", "192.168.10.1"), pc("pc12", "192.168.10.12", "192.168.10.1"), pc("pc13", "192.168.20.13", "192.168.20.1"),
+        pc("pc21", "192.168.10.21", "192.168.10.1"), pc("pc24", "192.168.20.24", "192.168.20.1"), pc("pc99", "192.168.99.10", "192.168.99.1"),
+        sw1, sw2, r1],
+      [fabEnlace("l11", "pc11", "eth0", "sw1", "fa0/1"), fabEnlace("l13", "pc13", "eth0", "sw1", "fa0/2"),
+        fabEnlace("l12", "pc12", "eth0", "sw1", "fa0/3"), fabEnlace("lr", "r1", "eth0", "sw1", "fa0/7"),
+        fabEnlace("lt", "sw1", "fa0/8", "sw2", "fa0/8"), fabEnlace("l21", "pc21", "eth0", "sw2", "fa0/1"),
+        fabEnlace("l24", "pc24", "eth0", "sw2", "fa0/2"), fabEnlace("l99", "pc99", "eth0", "sw2", "fa0/3")]);
+    if (cambios) { cambios(t, buscarEn(t, "sw1"), buscarEn(t, "sw2"), buscarEn(t, "r1")); }
+    return t;
+  }
+
+  function buscarEn(topologia, id) {
+    return topologia.dispositivos.filter(function (d) { return d.id === id; })[0];
+  }
+
+  function pruebasSegmentoVlan(comparar) {
+    function equiposDe(est, id, puerto) {
+      return segmentoL2(est, id, puerto).filter(function (c) { return !/^sw/.test(c); }).sort();
+    }
+    var est = crearEstado(oficinaVlan());
+    comparar("segmento por VLAN: la 10 cruza el troncal y llega a la subinterfaz del router",
+      equiposDe(est, "pc11", "eth0"), ["pc11:eth0", "pc21:eth0", "r1:eth0.10"]);
+    comparar("segmento por VLAN: la nativa llega sin etiqueta al puerto físico del router",
+      equiposDe(est, "pc99", "eth0"), ["pc99:eth0", "r1:eth0"]);
+    comparar("segmento por VLAN: desde una subinterfaz, sólo su VLAN",
+      equiposDe(est, "r1", "eth0.20"), ["pc12:eth0", "pc13:eth0", "pc24:eth0", "r1:eth0.20"]);
+    var rec = recorrerSegmentoConVlan(est, "pc11", "eth0");
+    comparar("segmento por VLAN: en el troncal la trama lleva la etiqueta; en el acceso, no",
+      [caminoL2(est, "pc11", "eth0", "pc21", "eth0"), rec.visitados["sw2:fa0/8"].etiqueta, rec.visitados["sw2:fa0/8"].vlan,
+        rec.visitados["pc21:eth0"].etiqueta, rec.descartes, rec.cruces],
+      [["l11", "lt", "l21"], 10, 10, null, [], []]);
+    est.sinVlan = true;
+    comparar("segmento por VLAN: sin VLAN (camino físico) llega a todos",
+      equiposDe(est, "pc11", "eth0").length, 7);
+
+    var noPermitida = crearEstado(oficinaVlan(function (t, sw1, sw2) { sw2.interfaces[7].vlan.permitidas = [20, 99]; }));
+    var recNo = recorrerSegmentoConVlan(noPermitida, "pc11", "eth0");
+    comparar("segmento por VLAN: la 10 no permitida en sw2 se descarta en su troncal",
+      [equiposDe(noPermitida, "pc11", "eth0"), recNo.descartes], [["pc11:eth0", "r1:eth0.10"],
+        [{ clave: "sw2:fa0/8", enlace: "lt", motivo: "no-permitida", vlan: 10 }]]);
+
+    var nativas = crearEstado(oficinaVlan(function (t, sw1, sw2) { sw2.interfaces[7].vlan = { modo: "troncal", nativa: 1 }; }));
+    var recNat = recorrerSegmentoConVlan(nativas, "r1", "eth0");
+    comparar("segmento por VLAN: nativas distintas, la trama sin etiqueta cambia de VLAN en el cable",
+      [equiposDe(nativas, "r1", "eth0"), recNat.cruces], [["r1:eth0"], [{ enlace: "lt", de: 99, a: 1 }]]);
+
+    var aPc = crearEstado(oficinaVlan(function (t, sw1) { sw1.interfaces[0].vlan = { modo: "troncal", permitidas: [10, 20], nativa: 20 }; }));
+    comparar("segmento por VLAN: una PC en un troncal sólo recibe la nativa",
+      [equiposDe(aPc, "r1", "eth0.20").indexOf("pc11:eth0") >= 0,
+        recorrerSegmentoConVlan(aPc, "r1", "eth0.10").descartes.map(function (d) { return d.clave + " " + d.motivo; })],
+      [true, ["pc11:eth0 etiqueta-a-equipo"]]);
+
+    var ofi = crearEstado(oficinaVlan());
+    var misma = ping(ofi, "pc11", "192.168.10.21");
+    var otraVlan = ping(ofi, "pc11", "192.168.10.12");
+    var entre = ping(ofi, "pc11", "192.168.20.24");
+    comparar("ping por VLAN: misma VLAN por el troncal, en otra VLAN no, y entre VLAN por el router",
+      [misma.exito, otraVlan.exito, entre.exito], [true, false, true]);
+
+    // Tabla MAC por VLAN, después del ping entre VLAN.
+    var macR1 = buscarInterfaz(buscarDispositivo(ofi, "r1"), "eth0").mac;
+    var macPc11 = buscarInterfaz(buscarDispositivo(ofi, "pc11"), "eth0").mac;
+    function filas(idSw, mac) {
+      return tablaMac(ofi, idSw).filter(function (x) { return x.mac === mac; })
+        .map(function (x) { return x.puerto + " " + x.vlan; }).sort();
+    }
+    comparar("tabla MAC por VLAN: sw1 aprende al router por el troncal en la VLAN 10 y en la 20",
+      filas("sw1", macR1), ["fa0/7 10", "fa0/7 20"]);
+    comparar("tabla MAC por VLAN: sw2 ve a pc11 por su troncal, en la VLAN 10",
+      filas("sw2", macPc11), ["fa0/8 10"]);
+    var sinVlan = crearEstado(fabTopo([fabPc("pc1", "10.0.0.1", 24, null), fabPc("pc2", "10.0.0.2", 24, null), fabSwitch("sw1")],
+      [fabEnlace("l1", "pc1", "eth0", "sw1", "fa0/1"), fabEnlace("l2", "pc2", "eth0", "sw1", "fa0/2")]));
+    ping(sinVlan, "pc1", "10.0.0.2");
+    comparar("tabla MAC por VLAN: sin VLAN, todo queda en la 1",
+      tablaMac(sinVlan, "sw1").map(function (x) { return x.puerto + " " + x.vlan; }).sort(), ["fa0/1 1", "fa0/2 1"]);
+
+    // Tramas y pasos con la etiqueta 802.1Q.
+    function tramasDe(res) { return res.tramas.map(function (t) { return [t.sentido, t.de.interfaz, t.a.interfaz, t.ttl, t.vlan, t.etiquetadaEn]; }); }
+    function detalles(res) { return res.pasos.map(function (p) { return p.detalle; }).join(" | "); }
+    var porTroncal = ping(crearEstado(oficinaVlan()), "pc11", "192.168.10.21");
+    comparar("tramas con VLAN: dentro de la 10 sólo el troncal va etiquetado",
+      tramasDe(porTroncal), [["ida", "eth0", "eth0", 64, 10, ["lt"]], ["vuelta", "eth0", "eth0", 64, 10, ["lt"]]]);
+    comparar("pasos con VLAN: dice dónde se agrega y dónde se quita la etiqueta",
+      [/sw1 agrega la etiqueta 802\.1Q de la VLAN 10 al salir por fa0\/8/.test(detalles(porTroncal)),
+        /sw2 quita la etiqueta y entrega la trama por fa0\/1, de acceso en la VLAN 10/.test(detalles(porTroncal))], [true, true]);
+    var entreVlan = ping(crearEstado(oficinaVlan()), "pc11", "192.168.20.24");
+    comparar("tramas con VLAN: entre VLAN, ida y vuelta por el mismo cable con la 10 y la 20, TTL 63",
+      tramasDe(entreVlan),
+      [["ida", "eth0", "eth0.10", 64, 10, ["lr"]], ["ida", "eth0.20", "eth0", 63, 20, ["lr", "lt"]],
+        ["vuelta", "eth0", "eth0.20", 64, 20, ["lt", "lr"]], ["vuelta", "eth0.10", "eth0", 63, 10, ["lr"]]]);
+    comparar("pasos con VLAN: el router nombra la subinterfaz de entrada y la de salida",
+      [/entró por la subinterfaz eth0\.10 \(VLAN 10\)/.test(detalles(entreVlan)), /lo envía por eth0\.20 \(subinterfaz de la VLAN 20\)/.test(detalles(entreVlan)),
+        /r1 la manda por su subinterfaz eth0\.20 con la etiqueta 802\.1Q de la VLAN 20/.test(detalles(entreVlan))], [true, true, true]);
+    var nativa = ping(crearEstado(oficinaVlan()), "pc99", "192.168.99.1");
+    comparar("tramas con VLAN: la VLAN nativa viaja sin etiqueta y la trama no lleva los campos",
+      [nativa.exito, nativa.tramas.every(function (t) { return !("vlan" in t) && !("etiquetadaEn" in t); }), /802\.1Q/.test(detalles(nativa))],
+      [true, true, false]);
+    var conectado = conectar(crearEstado(oficinaVlan()), "pc11", "192.168.20.24", "tcp", 80);
+    comparar("tramas con VLAN: Conectar también lleva la etiqueta en cada tramo",
+      conectado.tramas.length > 0 && conectado.tramas.every(function (t) { return t.vlan === 10 || t.vlan === 20; }), true);
+
+    // Dominios de broadcast por VLAN.
+    function resumenDom(d) { return d.vlan + " " + d.enlaces.slice().sort().join(",") + " " + d.puertos.slice().sort().join(","); }
+    var dosVlan = fabTopo([fabPc("pc1", "10.0.0.1", 24, null), fabPc("pc2", "10.0.0.2", 24, null), fabPc("pc3", "10.0.0.3", 24, null), fabSwitch("sw1")],
+      [fabEnlace("l1", "pc1", "eth0", "sw1", "fa0/1"), fabEnlace("l2", "pc2", "eth0", "sw1", "fa0/2"), fabEnlace("l3", "pc3", "eth0", "sw1", "fa0/3")]);
+    var sinSeparar = dominios(crearEstado(dosVlan));
+    dosVlan.dispositivos[3].interfaces[0].vlan = { modo: "acceso", id: 10 };
+    dosVlan.dispositivos[3].interfaces[1].vlan = { modo: "acceso", id: 10 };
+    dosVlan.dispositivos[3].interfaces[2].vlan = { modo: "acceso", id: 20 };
+    var separados = dominios(crearEstado(dosVlan));
+    comparar("dominios por VLAN: un switch con dos VLAN son dos dominios de broadcast, y la colisión no cambia",
+      [sinSeparar.broadcast.map(resumenDom), separados.broadcast.map(resumenDom), separados.colision.length],
+      [["1 l1,l2,l3 pc1:eth0,pc2:eth0,pc3:eth0"], ["10 l1,l2 pc1:eth0,pc2:eth0", "20 l3 pc3:eth0"], 3]);
+    comparar("dominios por VLAN: la oficina tiene la 10, la 20 y la 99, con los troncales en las tres",
+      dominios(crearEstado(oficinaVlan())).broadcast.map(resumenDom),
+      ["10 l11,l21,lr,lt pc11:eth0,pc21:eth0,r1:eth0.10",
+        "20 l12,l13,l24,lr,lt pc12:eth0,pc13:eth0,pc24:eth0,r1:eth0.20",
+        "99 l99,lr,lt pc99:eth0,r1:eth0"]);
+    var mezcla = dominios(crearEstado(oficinaVlan(function (t, sw1, sw2) { sw2.interfaces[7].vlan = { modo: "troncal", nativa: 1 }; })))
+      .broadcast.filter(function (d) { return d.puertos.indexOf("r1:eth0") >= 0; })[0];
+    comparar("dominios por VLAN: con nativas distintas, el dominio une las dos VLAN",
+      [mezcla.vlanes, mezcla.puertos.slice().sort()], [[1, 99], ["pc99:eth0", "r1:eth0"]]);
+    var sinUso = dominios(crearEstado(oficinaVlan(function (t, sw1, sw2) {
+      sw1.interfaces[7].vlan.permitidas.push(30); sw2.interfaces[7].vlan.permitidas.push(30);
+    }))).broadcast.length;
+    comparar("dominios por VLAN: una VLAN permitida que nadie usa no suma un dominio", sinUso, 3);
+
+    // Cierre de la fase del motor: lo que piden las specs vlan y motor-ping de punta a punta.
+    comparar("router-on-a-stick: la respuesta llega con TTL 63",
+      [entreVlan.exito, entreVlan.respuestas[0].ttl], [true, 63]);
+    var idaVlan = entreVlan.tramas.filter(function (t) { return t.sentido === "ida"; });
+    comparar("router-on-a-stick: las dos tramas de ida usan el mismo cable, con las mismas IP y otras MAC",
+      [idaVlan.map(function (t) { return t.ipOrigen + ">" + t.ipDestino; }), idaVlan[0].macOrigen !== idaVlan[1].macOrigen,
+        idaVlan[0].macDestino !== idaVlan[1].macDestino, idaVlan[0].etiquetadaEn.indexOf("lr") >= 0 && idaVlan[1].etiquetadaEn.indexOf("lr") >= 0],
+      [["192.168.10.11>192.168.20.24", "192.168.10.11>192.168.20.24"], true, true, true]);
+    var sinVlanTramas = ping(crearEstado(fabTopo([fabPc("pc1", "10.0.0.1", 24, null), fabPc("pc2", "10.0.0.2", 24, null), fabSwitch("sw1")],
+      [fabEnlace("l1", "pc1", "eth0", "sw1", "fa0/1"), fabEnlace("l2", "pc2", "eth0", "sw1", "fa0/2")])), "pc1", "10.0.0.2");
+    comparar("sin VLAN: las tramas no llevan los campos de VLAN y los pasos no hablan de etiquetas",
+      [sinVlanTramas.exito, sinVlanTramas.tramas.every(function (t) { return !("vlan" in t) && !("etiquetadaEn" in t); }),
+        /802\.1Q|subinterfaz/.test(detalles(sinVlanTramas))], [true, true, false]);
+    var conHub = ping(crearEstado(oficinaVlan(function (t, sw1, sw2) {
+      var hub = fabSwitch("hub1"); hub.modelo = "hub";
+      t.dispositivos.push(hub);
+      t.enlaces = t.enlaces.filter(function (e) { return e.id !== "lt"; });
+      t.enlaces.push(fabEnlace("lh1", "sw1", "fa0/8", "hub1", "fa0/1"), fabEnlace("lh2", "hub1", "fa0/2", "sw2", "fa0/8"));
+    })), "pc11", "192.168.10.21");
+    comparar("hub entre dos troncales: repite la trama con su etiqueta y la VLAN 10 pasa",
+      [conHub.exito, conHub.tramas[0].vlan, conHub.tramas[0].etiquetadaEn], [true, 10, ["lh1", "lh2"]]);
+
+    // DHCP por VLAN: el servidor atiende sólo en la VLAN cuya subinterfaz tiene el rango.
+    function conDhcp(t, sw1, sw2, r1) {
+      r1.dhcp = { habilitado: true, desde: "192.168.20.100", hasta: "192.168.20.120", prefijo: 24, gateway: "192.168.20.1" };
+      t.dispositivos.forEach(function (d) {
+        if (d.id === "pc24" || d.id === "pc21") { d.interfaces[0].modo = "dhcp"; d.interfaces[0].ip = null; d.gateway = null; }
+      });
+    }
+    var estDhcp = crearEstado(oficinaVlan(conDhcp));
+    var enVentas = dhcpSolicitar(estDhcp, "pc24", "eth0"), enAdmin = dhcpSolicitar(estDhcp, "pc21", "eth0");
+    comparar("DHCP por VLAN: la VLAN 20 recibe una IP de su rango y la VLAN 10 no, porque su subinterfaz es de otra red",
+      [enVentas.exito, enVentas.ip, enVentas.gateway, enAdmin.exito, enAdmin.diagnostico.codigo, /eth0\.10/.test(enAdmin.diagnostico.explicacion)],
+      [true, "192.168.20.100", "192.168.20.1", false, "D16", true]);
+
+    // NAT hacia internet por una subinterfaz: el origen se traduce en el puerto WAN.
+    function conInternet(t, sw1, sw2, r1) {
+      r1.interfaces.push({ id: "eth1", nombre: "eth1", medio: "ethernet", habilitada: true, modo: "estatico", ip: "200.45.7.2", prefijo: 30, nat: true, mac: "02:00:00:00:04:09" });
+      r1.rutas = [{ destino: "0.0.0.0", prefijo: 0, siguienteSalto: "200.45.7.1" }];
+      t.dispositivos.push({ id: "nube", tipo: "internet", nombre: "Internet", x: 0, y: 0, encendido: true, gateway: null, dns: null, rutas: [], dhcp: null,
+        interfaces: [{ id: "eth0", nombre: "eth0", medio: "ethernet", habilitada: true, modo: "estatico", ip: "200.45.7.1", prefijo: 30, mac: "02:00:00:00:09:01" }] });
+      t.enlaces.push(fabEnlace("lw", "r1", "eth1", "nube", "eth0"));
+    }
+    var aInternet = ping(crearEstado(oficinaVlan(conInternet)), "pc24", "8.8.8.8");
+    var idaInternet = aInternet.tramas.filter(function (t) { return t.sentido === "ida"; });
+    comparar("NAT por subinterfaz: pc24 sale a internet con la IP pública y la trama de la LAN lleva su VLAN",
+      [aInternet.exito, idaInternet[0].ipOrigen, idaInternet[0].vlan, idaInternet[idaInternet.length - 1].ipOrigen, "vlan" in idaInternet[idaInternet.length - 1]],
+      [true, "192.168.20.24", 20, "200.45.7.2", false]);
+
+    // Un punto de acceso en un puerto de acceso: sus clientes Wi-Fi quedan en esa VLAN.
+    function conWifi(t, sw1) {
+      sw1.interfaces[3].vlan = { modo: "acceso", id: 20 };
+      var cliente = fabPc("c1", null, 24, "192.168.20.1", { x: 190, y: 200 });
+      cliente.interfaces[0].habilitada = false;
+      cliente.interfaces[1].habilitada = true; cliente.interfaces[1].modoRadio = "cliente"; cliente.interfaces[1].ip = "192.168.20.31";
+      t.dispositivos.push(fabAp("ap1", null, { x: 200, y: 200 }), cliente);
+      t.enlaces.push(fabEnlace("lap", "ap1", "eth0", "sw1", "fa0/4"), fabEnlace("lwifi", "c1", "wlan0", "ap1", "wlan0", { tipo: "wireless" }));
+    }
+    var wifi = crearEstado(oficinaVlan(conWifi));
+    comparar("AP en un puerto de acceso: el cliente Wi-Fi ve la VLAN 20, llega a la 10 por el router y no a pc12 (en la 20 con IP de la 10)",
+      [ping(wifi, "c1", "192.168.20.13").exito, ping(wifi, "c1", "192.168.20.24").exito, ping(wifi, "c1", "192.168.10.11").exito,
+        ping(wifi, "c1", "192.168.10.21").exito, ping(wifi, "c1", "192.168.10.12").exito],
+      [true, true, true, true, false]);
+
+    // Avisos de configuración de VLAN (no impiden simular).
+    function avisos(cambios, id) {
+      return advertenciasDe(crearEstado(oficinaVlan(cambios)), id).filter(function (a) { return a.codigo === "VLAN"; });
+    }
+    comparar("avisos de VLAN: la oficina sana no tiene ninguno",
+      ["pc11", "pc99", "sw1", "sw2", "r1"].map(function (id) { return avisos(null, id).length; }), [0, 0, 0, 0, 0]);
+    var pcEnTroncal = function (t, sw1) { sw1.interfaces[0].vlan = { modo: "troncal", permitidas: [10, 20, 99], nativa: 99 }; };
+    var avPc = avisos(pcEnTroncal, "pc11"), avSw = avisos(pcEnTroncal, "sw1");
+    comparar("avisos de VLAN: una PC en un troncal, desde la PC y desde el switch, con la VLAN nativa",
+      [avPc.length, /pc11 está conectado a fa0\/1 de sw1, un puerto troncal/.test(avPc[0].explicacion), /VLAN nativa \(99\)/.test(avPc[0].explicacion),
+        avSw.length, /El puerto fa0\/1 de sw1 es troncal y lo usa pc11/.test(avSw[0].explicacion)], [1, true, true, 1, true]);
+    var nativaAfuera = avisos(function (t, sw1, sw2) { sw2.interfaces[7].vlan.permitidas = [10, 20]; }, "sw2");
+    comparar("avisos de VLAN: la nativa que el troncal no permite",
+      [nativaAfuera.length, /usa la VLAN nativa 99, pero no la permite \(permite 10, 20\)/.test(nativaAfuera[0].explicacion)], [1, true]);
+    var accesoARouter = function (t, sw1) { sw1.interfaces[6].vlan = { modo: "acceso", id: 10 }; };
+    comparar("avisos de VLAN: un puerto de acceso hacia un router con subinterfaces, desde el switch y desde el router",
+      [avisos(accesoARouter, "sw1").map(function (a) { return a.titulo; }), avisos(accesoARouter, "r1").map(function (a) { return a.titulo; })],
+      [["Un puerto de acceso hacia un router con subinterfaces"], ["Un puerto de acceso hacia un router con subinterfaces"]]);
+    var routerSinSubs = avisos(function (t, sw1, sw2, r1) { r1.interfaces[0].subinterfaces = []; }, "sw1");
+    comparar("avisos de VLAN: un troncal hacia un router sin subinterfaces",
+      [routerSinSubs.length, /sw1 fa0\/7|El puerto fa0\/7 de sw1 es troncal y lo usa r1/.test(routerSinSubs[0].explicacion), /Creá las subinterfaces/.test(routerSinSubs[0].sugerencia)], [1, true, true]);
+    comparar("avisos de VLAN: en modo docente no hay avisos",
+      advertenciasDe(crearEstado(oficinaVlan(pcEnTroncal)), "pc11", { modoDocente: true }), []);
+    var simulado = ping(crearEstado(oficinaVlan(pcEnTroncal)), "pc11", "192.168.10.21");
+    comparar("avisos de VLAN: la configuración avisada igual se simula, y la PC en el troncal queda en la nativa",
+      [simulado.exito, simulado.diagnostico.codigo, /pc11 \(VLAN 99\)/.test(simulado.diagnostico.explicacion),
+        /sw1 fa0\/1 es un puerto troncal/.test(simulado.diagnostico.explicacion)], [false, "D38", true, true]);
+
+    // Diagnósticos de VLAN: D38–D41.
+    function diag(cambios, origen, destino) {
+      var r = ping(crearEstado(oficinaVlan(cambios)), origen, destino);
+      return [r.exito, r.diagnostico && r.diagnostico.codigo, r.diagnostico && r.diagnostico.explicacion];
+    }
+    var d38 = diag(null, "pc11", "192.168.10.12");
+    comparar("D38: misma red en otra VLAN, nombra las dos VLAN y que un switch no pasa de una a otra",
+      [d38[0], d38[1], /pc11 \(VLAN 10\) y pc12 \(VLAN 20\)/.test(d38[2]), /un switch no pasa tramas de una VLAN a otra/.test(d38[2])], [false, "D38", true, true]);
+    var d38t = diag(function (t, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [20], nativa: 20 }; }, "pc11", "192.168.10.12");
+    comparar("D38: si el destino está en un puerto troncal, lo dice", [d38t[1], /sw1 fa0\/3 es un puerto troncal/.test(d38t[2])], ["D38", true]);
+    var d39 = diag(function (t, sw1, sw2) { sw2.interfaces[7].vlan.permitidas = [20, 99]; }, "pc11", "192.168.10.21");
+    comparar("D39: la VLAN que el troncal no permite, con el equipo, el puerto y la VLAN",
+      [d39[1], /VLAN 10/.test(d39[2]), /sw2/.test(d39[2]), /puerto fa0\/8 es un puerto troncal que no permite la VLAN 10 \(permite 20, 99\)|el puerto fa0\/8: es un puerto troncal que no permite la VLAN 10 \(permite 20, 99\)/.test(d39[2])],
+      ["D39", true, true, true]);
+    var d39a = diag(function (t, sw1, sw2) { sw2.interfaces[7].vlan = { modo: "acceso", id: 10 }; }, "pc11", "192.168.10.21");
+    comparar("D39: un troncal contra un puerto de acceso, que sólo recibe lo que va sin etiqueta",
+      [d39a[1], /es un puerto de acceso/.test(d39a[2])], ["D39", true]);
+    var d40 = diag(function (t, sw1, sw2) { sw2.interfaces[7].vlan = { modo: "troncal", nativa: 1 }; }, "pc99", "192.168.99.1");
+    comparar("D40: nativas distintas, la ida llega y la vuelta no, y nombra el cable y las dos nativas",
+      [d40[0], d40[1], /La ida llega a r1, pero la respuesta no vuelve/.test(d40[2]), /sw1 fa0\/8 \(troncal, VLAN nativa 99\)/.test(d40[2]),
+        /sw2 fa0\/8 \(troncal, VLAN nativa 1\)/.test(d40[2])], [false, "D40", true, true, true]);
+    var d40a = diag(function (t, sw1, sw2) {
+      sw1.interfaces[7].vlan = { modo: "acceso", id: 10 }; sw2.interfaces[7].vlan = { modo: "acceso", id: 20 };
+    }, "pc11", "192.168.10.21");
+    comparar("D40: dos puertos de acceso en VLAN distintas unidos por un cable",
+      [d40a[1], /acceso en la VLAN 10/.test(d40a[2]), /acceso en la VLAN 20/.test(d40a[2])], ["D40", true, true]);
+    var d41s = diag(function (t, sw1, sw2, r1) { r1.interfaces[0].subinterfaces.pop(); }, "pc13", "8.8.8.8");
+    comparar("D41: el router recibe la VLAN pero no tiene su subinterfaz",
+      [d41s[1], /r1 recibe esa VLAN por eth0 pero no tiene una subinterfaz para ella \(eth0\.20\)/.test(d41s[2])], ["D41", true]);
+    var d41v = diag(function (t, sw1) { sw1.interfaces[1].vlan = { modo: "acceso", id: 10 }; }, "pc13", "8.8.8.8");
+    comparar("D41: el equipo está en otra VLAN que su puerta de enlace",
+      [d41v[1], /pc13 está en la VLAN 10, pero su puerta de enlace 192\.168\.20\.1 está en r1 \(eth0\.20\), en la VLAN 20/.test(d41v[2])], ["D41", true]);
+    comparar("D41: si el router está apagado, manda la causa de estado y no la VLAN",
+      diag(function (t, sw1, sw2, r1) { sw1.interfaces[1].vlan = { modo: "acceso", id: 10 }; r1.encendido = false; }, "pc13", "8.8.8.8")[1], "D10");
+    comparar("D38: un cable caído manda la causa física y no la VLAN",
+      diag(function (t) { t.enlaces.filter(function (e) { return e.id === "l12"; })[0].estado = "down"; }, "pc11", "192.168.10.12")[1], "D20");
+    var sanaVlan = ping(crearEstado(oficinaVlan()), "pc11", "192.168.20.24");
+    comparar("diagnósticos de VLAN: la oficina sana no tiene ninguno", [sanaVlan.exito, sanaVlan.diagnostico && sanaVlan.diagnostico.codigo], [true, undefined]);
+
+    // Un cable sólo cuenta en una VLAN si sus dos extremos la aceptan (code review).
+    var cortada = dominios(crearEstado(oficinaVlan(function (t, sw1, sw2) { sw2.interfaces[7].vlan.permitidas = [20, 99]; })))
+      .broadcast.map(resumenDom).filter(function (d) { return /^10 /.test(d); });
+    comparar("dominios por VLAN: si el troncal no permite la 10, la 10 queda partida en dos y el troncal no está",
+      cortada, ["10 l11,lr pc11:eth0,r1:eth0.10", "10 l21 pc21:eth0"]);
+    var hubEnTroncal = oficinaVlan(function (t, sw1) {
+      var hub = fabSwitch("hub1"); hub.modelo = "hub";
+      t.dispositivos.push(hub, fabPc("pcH", "192.168.99.20", 24, "192.168.99.1"));
+      t.enlaces = t.enlaces.filter(function (e) { return e.id !== "lt"; });
+      t.enlaces.push(fabEnlace("lh", "sw1", "fa0/8", "hub1", "fa0/1"), fabEnlace("lp", "hub1", "fa0/2", "pcH", "eth0"));
+    });
+    comparar("dominios por VLAN: una PC en un hub sobre el troncal sólo está en la VLAN nativa",
+      dominios(crearEstado(hubEnTroncal)).broadcast.filter(function (d) { return d.enlaces.indexOf("lp") >= 0; }).map(function (d) { return d.vlan + " " + d.enlaces.join(","); }),
+      ["99 lr,lh,lp"]);
+
+    // La guía del router con subinterfaces pide la IP de cada una, no la del puerto troncal.
+    var guia = guiaDeEquipo(oficinaVlan(function (t, sw1, sw2, r1) { r1.interfaces[0].ip = null; r1.interfaces[0].subinterfaces.push({ vlan: 99, ip: null, prefijo: 24 }); }), "r1")
+      .map(function (p) { return p.id + (p.hecho ? "+" : (p.opcional ? "?" : "-")); }).join(" ");
+    comparar("guía: un router con subinterfaces pide la IP de cada una, no la del puerto", guia, "cable+ if-eth0.10+ if-eth0.20+ if-eth0.99- ruta?");
+
+    // La subinterfaz es el mismo puerto: se deshabilita con él.
+    var enlazada = crearEstado(oficinaVlan());
+    var rEnl = buscarDispositivo(enlazada, "r1");
+    rEnl.interfaces[0].habilitada = false;
+    var seguia = [buscarInterfaz(rEnl, "eth0.10").habilitada, JSON.parse(JSON.stringify(buscarInterfaz(rEnl, "eth0.10"))).habilitada];
+    buscarInterfaz(rEnl, "eth0.20").habilitada = true;
+    comparar("subinterfaces: siguen el estado de su puerto, y habilitarlas habilita el puerto",
+      [seguia, rEnl.interfaces[0].habilitada, buscarInterfaz(rEnl, "eth0.10").habilitada], [[false, false], true, true]);
+  }
+
   function autopruebas() {
     var total = 0;
     var pasadas = 0;
@@ -5523,6 +6634,7 @@ var Motor = (function () {
     })();
 
     pruebasGuia(comparar);
+    pruebasVlan(comparar);
 
     // 13. D13: destino apagado.
     (function () {
