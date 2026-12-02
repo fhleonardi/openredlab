@@ -4111,6 +4111,27 @@ var Autotest = (function () {
       UI.cargarTopologia(mezclada);
       var avisada = UI.redesIp().filter(function (r) { return r.red === "192.168.10.0"; })[0];
       if (!avisada || (avisada.aviso || "").indexOf("la misma red en dos VLAN") < 0) { prob.push("«Redes IP» no avisa la misma red en dos VLAN"); }
+      // El mismo router con la misma red en dos switches distintos es «dos segmentos», no «dos VLAN».
+      var dosSwitches = clonar(sana);
+      dosSwitches.enlaces = dosSwitches.enlaces.filter(function (e) { return e.id !== "l-wan"; });
+      dosSwitches.dispositivos = dosSwitches.dispositivos.filter(function (d) { return d.id !== "nube"; });
+      var rr = dispEn(dosSwitches, "r1");
+      rr.interfaces[1].ip = "192.168.99.7"; rr.interfaces[1].prefijo = 24; delete rr.interfaces[1].nat; rr.rutas = [];
+      var sw9 = clonar(dispEn(dosSwitches, "sw1"));
+      sw9.id = "sw9"; sw9.nombre = "SW-9"; sw9.x = 900; sw9.y = 100;
+      sw9.interfaces.forEach(function (f) { delete f.vlan; f.mac = null; });
+      sw9.interfaces[0].vlan = { modo: "acceso", id: 50 };
+      dosSwitches.dispositivos.push(sw9);
+      dosSwitches.enlaces.push({ id: "lx", a: { dispositivo: "r1", interfaz: "g0/1" }, b: { dispositivo: "sw9", interfaz: "fa0/1" }, tipo: "ethernet", estado: "up", velocidadMbps: 100, retardoMs: 1 });
+      UI.cargarTopologia(dosSwitches);
+      var enSegmentos = UI.redesIp().filter(function (r) { return r.red === "192.168.99.0"; })[0];
+      if (!enSegmentos || enSegmentos.aviso !== "la misma red en dos segmentos") { prob.push("la misma red en dos switches distintos no avisa «dos segmentos» (dice «" + (enSegmentos && enSegmentos.aviso) + "»)"); }
+      // La IP de gestión de un switch en su troncal es de la VLAN nativa: no inventa avisos.
+      var conGestion = clonar(sana);
+      var troncalSw = dispEn(conGestion, "sw1").interfaces[7];
+      troncalSw.ip = "192.168.99.2"; troncalSw.prefijo = 24;
+      UI.cargarTopologia(conGestion);
+      if (UI.redesIp().some(function (r) { return r.aviso; })) { prob.push("la IP de gestión de un switch en su troncal da avisos falsos"); }
       // La Captura: la etiqueta 802.1Q, [VLAN n] y los filtros.
       var inf = dentro(".siminf");
       if (inf && getComputedStyle(inf).display !== "none") {

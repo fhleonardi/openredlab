@@ -14558,7 +14558,9 @@ var UI = (function () {
     var virtuales = Escenarios.subinterfacesVirtuales ? Escenarios.subinterfacesVirtuales(disp) : [];
     for (i = 0; i < virtuales.length; i++) {
       if (virtuales[i].habilitada && virtuales[i].ip && Red.esIpValida(String(virtuales[i].ip))) {
-        return { id: virtuales[i].id, nombre: virtuales[i].id, medio: "vlan", habilitada: true, ip: virtuales[i].ip, prefijo: virtuales[i].prefijo, mac: null };
+        var padre = buscarIface(disp, virtuales[i].padre);
+        return { id: virtuales[i].id, nombre: virtuales[i].id, medio: "vlan", habilitada: true, ip: virtuales[i].ip, prefijo: virtuales[i].prefijo,
+          mac: padre ? padre.mac : null, padre: virtuales[i].padre };
       }
     }
     for (i = 0; i < disp.interfaces.length; i++) {
@@ -15287,6 +15289,7 @@ var UI = (function () {
     ".fichaequipo .boca.cortado .vecino{color:var(--sim-mal);font-weight:600;}",
     ".fichaequipo .franja{width:2.4em;height:4px;border-radius:2px;margin-bottom:2px;}",
     ".fichaequipo .boca.convlan .chapa{fill:var(--vlan);fill-opacity:.55;stroke:var(--vlan);}",
+    ".fichaequipo .boca .vlan{font-size:.85em;color:var(--sim-tenue);}",
     ".fichaequipo .puntosvlan{display:flex;align-items:center;justify-content:center;gap:3px;height:7px;margin-bottom:2px;}",
     ".fichaequipo .puntosvlan i{display:block;width:6px;height:6px;border-radius:50%;}",
     ".fichaequipo .puntosvlan b{font-size:9px;line-height:6px;color:var(--sim-tenue);}",
@@ -16467,7 +16470,15 @@ var UI = (function () {
           if (!c.ip || !Red.esIpValida(String(c.ip)) || !(prefijo >= 0 && prefijo <= 32 && Math.floor(prefijo) === prefijo)) { return; }
           var red = Red.direccionDeRed(String(c.ip), prefijo);
           if (!red) { return; }
-          var propios = deGestion ? ks : ks.filter(function (k) { var pu = doms[k].puertos; return !pu || pu.indexOf(d.id + ":" + c.idIf) >= 0; });
+          var propios;
+          if (esSwitchVlan(d)) {
+            // La IP de gestión de un switch con VLAN es de la VLAN del puerto: la de acceso, o la nativa de un troncal.
+            var cfgG = configVlanPuerto(f);
+            var propia = cfgG.modo === "troncal" ? cfgG.nativa : cfgG.id;
+            propios = ks.filter(function (k) { return (doms[k].vlanes || [doms[k].vlan]).indexOf(propia) >= 0; });
+            if (!propios.length) { propios = ks; }
+          } else if (deGestion) { propios = ks; }
+          else { propios = ks.filter(function (k) { var pu = doms[k].puertos; return !pu || pu.indexOf(d.id + ":" + c.idIf) >= 0; }); }
           var clave = red + "/" + prefijo;
           var r = porClave[clave] || (porClave[clave] = { clave: clave, red: red, prefijo: prefijo, miembros: [], dominios: [], vlanes: [], avisos: [], aviso: null, cuenta: {} });
           var idMiembro = d.id + "|" + c.idIf;
@@ -16529,8 +16540,18 @@ var UI = (function () {
       r.miembros.forEach(function (m) { porEquipo[m.dispositivo] = (porEquipo[m.dispositivo] || []).concat(m.dominios); });
       Object.keys(porEquipo).forEach(function (id) {
         var suyos = porEquipo[id];
-        var mismaVlan = suyos.every(function (k) { return (doms[k].vlan || 1) === (doms[suyos[0]].vlan || 1); });
-        if (mismaVlan && suyos.some(function (k) { return k !== suyos[0]; })) { marcar(r, AVISO_REPETIDA, suyos); }
+        var repetidos = [];
+        for (var a1 = 0; a1 < suyos.length; a1++) {
+          for (var b1 = a1 + 1; b1 < suyos.length; b1++) {
+            var ka1 = suyos[a1], kb1 = suyos[b1];
+            if (ka1 === kb1) { continue; }
+            // Dos VLAN de un mismo switch las avisa «la misma red en dos VLAN»; el resto, como siempre.
+            if ((doms[ka1].vlan || 1) !== (doms[kb1].vlan || 1) && comparteSwitch(ka1, kb1)) { continue; }
+            if (repetidos.indexOf(ka1) < 0) { repetidos.push(ka1); }
+            if (repetidos.indexOf(kb1) < 0) { repetidos.push(kb1); }
+          }
+        }
+        if (repetidos.length) { marcar(r, AVISO_REPETIDA, repetidos); }
       });
       var enVlanes = [];
       for (var a = 0; a < r.dominios.length; a++) {
@@ -16957,6 +16978,15 @@ var UI = (function () {
             var mx2 = (x1 + x2) / 2, my2 = (y1 + y2) / 2;
             dib.setAttribute("x2", mx2); dib.setAttribute("y2", my2);
             pintarSvg(dib, "stroke", ca || colorEnlace(e));
+            if (brillo) {
+              brillo.setAttribute("x2", mx2); brillo.setAttribute("y2", my2);
+              pintarSvg(brillo, "stroke", ca || colorEnlace(e));
+              var brillo2 = document.createElementNS(svgNS, "line");
+              brillo2.setAttribute("x1", mx2); brillo2.setAttribute("y1", my2); brillo2.setAttribute("x2", x2); brillo2.setAttribute("y2", y2);
+              brillo2.setAttribute("stroke-width", 11); brillo2.setAttribute("stroke-linecap", "round"); brillo2.setAttribute("opacity", "0.25");
+              pintarSvg(brillo2, "stroke", cb || colorEnlace(e));
+              g.appendChild(brillo2);
+            }
             dib2 = document.createElementNS(svgNS, "line");
             dib2.setAttribute("x1", mx2); dib2.setAttribute("y1", my2); dib2.setAttribute("x2", x2); dib2.setAttribute("y2", y2);
             dib2.setAttribute("stroke-width", dib.getAttribute("stroke-width"));
@@ -17532,7 +17562,7 @@ var UI = (function () {
     var idsV = cfgV && cfgV.modo === "troncal" ? vlanesDeTroncal(f) : [];
     var puntosV = "";
     if (idsV.length) {
-      puntosV = "<span class='puntosvlan'>" + (idsV.length <= 3 ? idsV : idsV.slice(0, 2)).map(function (v) {
+      puntosV = "<span class='puntosvlan' role='img' aria-label='" + escapar(textoVlanPuerto(d, f)) + "'>" + (idsV.length <= 3 ? idsV : idsV.slice(0, 2)).map(function (v) {
         return "<i style='background:" + colorVlan(v) + "'></i>";
       }).join("") + (idsV.length > 3 ? "<b>+</b>" : "") + "</span>";
     }
@@ -17543,8 +17573,9 @@ var UI = (function () {
       (sirve === false ? " nosirve" : "") + (origen ? " origen" : "") +
       (conLuz ? " conluz" : "") + (sinSenal ? " sinsenal" : "") + (sinEnergia ? " sinenergia" : "") +
       (punta ? " conred" : "") + (colorV ? " convlan" : "") + "'" + (estilo.length ? " style='" + estilo.join(";") + "'" : "") +
-      " data-puerto='" + escapar(f.id) + "'>" +
+      " data-puerto='" + escapar(f.id) + "'" + (textoVlanPuerto(d, f) ? " title='" + escapar(textoVlanPuerto(d, f)) + "'" : "") + ">" +
       "<span class='nombre mono'>" + escapar(f.id) + "</span><span class='conector'>" + dibujoBoca(d, f) + "</span>" + puntosV +
+      (colorV ? "<span class='vlan'>" + escapar(textoVlan(cfgV.id)) + "</span>" : "") +
       (punta ? "<span class='franja' style='background:" + punta.red.color + "'></span>" : "") +
       "<span class='vecino'>" + escapar(vecino) + "</span>" + aparte + "</div>";
   }
@@ -19337,9 +19368,11 @@ var UI = (function () {
       opB.value = "bridge"; opB.textContent = "bridge (sus puertos conmutan entre sí)";
       selIf.appendChild(opB);
     }
+    // Una subinterfaz no es una opción del selector: se edita su puerto.
+    var idPrincipal = principal ? (principal.padre || principal.id) : null;
     var interfazInicial = S.interfazEditada[d.id] || (conBridge && d.bridge.ip ? "bridge" : null) ||
-      (principal ? principal.id : (d.interfaces[0] && d.interfaces[0].id));
-    if (interfazInicial === "bridge" && !conBridge) { interfazInicial = principal ? principal.id : (d.interfaces[0] && d.interfaces[0].id); }
+      (idPrincipal || (d.interfaces[0] && d.interfaces[0].id));
+    if (interfazInicial === "bridge" && !conBridge) { interfazInicial = idPrincipal || (d.interfaces[0] && d.interfaces[0].id); }
     if (interfazInicial) { selIf.value = interfazInicial; }
     c.appendChild(etiqueta("Interfaz que se edita", selIf)); c.appendChild(selIf);
     var esBridge = conBridge && selIf.value === "bridge";
@@ -19680,9 +19713,11 @@ var UI = (function () {
       registrar("VLAN", (d.nombre || d.id) + ":" + f.id + (selModo.value === "troncal" ? " es troncal (lleva todas las VLAN, nativa 1)." : " vuelve a ser de acceso en la VLAN 1."));
     });
     fila.appendChild(selModo);
-    var motivo = el("span", "motivo");
-    motivo.id = idCampo("motivo"); motivo.hidden = true;
+    var motivos = [];
     function campo(valor, placeholder, aria, ancho, analizar, aplicar) {
+      var motivo = el("span", "motivo");
+      motivo.id = idCampo("motivo"); motivo.hidden = true;
+      motivos.push(motivo);
       var inp = document.createElement("input");
       inp.type = "text"; inp.value = valor; inp.placeholder = placeholder; inp.className = ancho;
       inp.setAttribute("autocomplete", "off"); inp.setAttribute("aria-label", aria + " " + f.id);
@@ -19707,7 +19742,7 @@ var UI = (function () {
       campo(String(id), "VLAN", "VLAN del puerto", "vlan", Escenarios.leerVlan,
         function (r) { if (r.valor === 1) { delete f.vlan; } else { f.vlan = { modo: "acceso", id: r.valor }; } });
     }
-    fila.appendChild(motivo);
+    motivos.forEach(function (m) { fila.appendChild(m); });
   }
 
   /* ---------------- Subinterfaces de un router (router-on-a-stick) ----------------
@@ -20339,7 +20374,7 @@ var UI = (function () {
     c.appendChild(el("p", "", "MAC: " + escapar(prim ? (prim.mac || "—") : "—") + "<br>Enlace: " +
       escapar((function () {
         if (!prim) { return "sin interfaz con IP"; }
-        var e = enlaceEnPuerto(d.id, prim.id);
+        var e = enlaceEnPuerto(d.id, prim.padre || prim.id);
         return e ? (nombreCable(e) + " (" + (enlaceEnFalla(e) ? "cortado en vivo" : e.estado) + ")") : "sin cable";
       })())));
     if (S.estado) {
@@ -28892,6 +28927,27 @@ var Autotest = (function () {
       UI.cargarTopologia(mezclada);
       var avisada = UI.redesIp().filter(function (r) { return r.red === "192.168.10.0"; })[0];
       if (!avisada || (avisada.aviso || "").indexOf("la misma red en dos VLAN") < 0) { prob.push("«Redes IP» no avisa la misma red en dos VLAN"); }
+      // El mismo router con la misma red en dos switches distintos es «dos segmentos», no «dos VLAN».
+      var dosSwitches = clonar(sana);
+      dosSwitches.enlaces = dosSwitches.enlaces.filter(function (e) { return e.id !== "l-wan"; });
+      dosSwitches.dispositivos = dosSwitches.dispositivos.filter(function (d) { return d.id !== "nube"; });
+      var rr = dispEn(dosSwitches, "r1");
+      rr.interfaces[1].ip = "192.168.99.7"; rr.interfaces[1].prefijo = 24; delete rr.interfaces[1].nat; rr.rutas = [];
+      var sw9 = clonar(dispEn(dosSwitches, "sw1"));
+      sw9.id = "sw9"; sw9.nombre = "SW-9"; sw9.x = 900; sw9.y = 100;
+      sw9.interfaces.forEach(function (f) { delete f.vlan; f.mac = null; });
+      sw9.interfaces[0].vlan = { modo: "acceso", id: 50 };
+      dosSwitches.dispositivos.push(sw9);
+      dosSwitches.enlaces.push({ id: "lx", a: { dispositivo: "r1", interfaz: "g0/1" }, b: { dispositivo: "sw9", interfaz: "fa0/1" }, tipo: "ethernet", estado: "up", velocidadMbps: 100, retardoMs: 1 });
+      UI.cargarTopologia(dosSwitches);
+      var enSegmentos = UI.redesIp().filter(function (r) { return r.red === "192.168.99.0"; })[0];
+      if (!enSegmentos || enSegmentos.aviso !== "la misma red en dos segmentos") { prob.push("la misma red en dos switches distintos no avisa «dos segmentos» (dice «" + (enSegmentos && enSegmentos.aviso) + "»)"); }
+      // La IP de gestión de un switch en su troncal es de la VLAN nativa: no inventa avisos.
+      var conGestion = clonar(sana);
+      var troncalSw = dispEn(conGestion, "sw1").interfaces[7];
+      troncalSw.ip = "192.168.99.2"; troncalSw.prefijo = 24;
+      UI.cargarTopologia(conGestion);
+      if (UI.redesIp().some(function (r) { return r.aviso; })) { prob.push("la IP de gestión de un switch en su troncal da avisos falsos"); }
       // La Captura: la etiqueta 802.1Q, [VLAN n] y los filtros.
       var inf = dentro(".siminf");
       if (inf && getComputedStyle(inf).display !== "none") {
