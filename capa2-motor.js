@@ -1083,6 +1083,8 @@ var Motor = (function () {
       // Camino limpio: cada uno está en su VLAN.
       var vlanA = vlanDelPuerto(estado, idA, ifA);
       var vlanD = vlanDelPuerto(estado, devD.id, dueno.interfaz.id);
+      // Sin las dos VLAN, o con la misma, el problema no es una VLAN: que lo explique el diagnóstico de siempre.
+      if (vlanA === null || vlanD === null || vlanA === vlanD) { continue; }
       if (comoGateway) {
         mejor = {
           codigo: "D41",
@@ -6342,6 +6344,14 @@ var Motor = (function () {
     }))).broadcast.length;
     comparar("dominios por VLAN: una VLAN permitida que nadie usa no suma un dominio", sinUso, 3);
 
+    // La difusión de un DISCOVER no sale de su VLAN: la animación sólo recorre esos cables.
+    var difusion = dhcpSolicitar(crearEstado(oficinaVlan(function (t, sw1, sw2, r1) {
+      r1.dhcp = { habilitado: true, desde: "192.168.20.100", hasta: "192.168.20.150", prefijo: 24, gateway: "192.168.20.1" };
+      var pc = t.dispositivos.filter(function (d) { return d.id === "pc24"; })[0]; pc.interfaces[0].modo = "dhcp"; pc.interfaces[0].ip = null;
+    })), "pc24", "eth0");
+    comparar("DHCP por VLAN: la difusión recorre los cables de la VLAN 20 (con los troncales) y ninguno de las demás",
+      [difusion.exito, difusion.mensajes[0].inundados.slice().sort()], [true, ["l12", "l13", "l24", "lr", "lt"]]);
+
     // Cierre de la fase del motor: lo que piden las specs vlan y motor-ping de punta a punta.
     comparar("router-on-a-stick: la respuesta llega con TTL 63",
       [entreVlan.exito, entreVlan.respuestas[0].ttl], [true, 63]);
@@ -6405,6 +6415,14 @@ var Motor = (function () {
       [ping(wifi, "c1", "192.168.20.13").exito, ping(wifi, "c1", "192.168.20.24").exito, ping(wifi, "c1", "192.168.10.11").exito,
         ping(wifi, "c1", "192.168.10.21").exito, ping(wifi, "c1", "192.168.10.12").exito],
       [true, true, true, true, false]);
+
+    // Code review: sin VLAN en ese tramo, el diagnóstico no habla de VLAN.
+    var directo = diag(function (t, sw1, sw2, r1) {
+      t.enlaces = t.enlaces.filter(function (e) { return e.id !== "l11" && e.id !== "lr"; });
+      t.enlaces.push(fabEnlace("ld", "pc11", "eth0", "r1", "eth0"));
+    }, "pc11", "8.8.8.8");
+    comparar("D41 y D38 no se inventan con una VLAN sin definir: un equipo cableado directo al puerto del router da el diagnóstico de siempre",
+      [directo[1] === "D41" || directo[1] === "D38", /VLAN \?/.test(directo[2] || "")], [false, false]);
 
     // Avisos de configuración de VLAN (no impiden simular).
     function avisos(cambios, id) {

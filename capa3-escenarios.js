@@ -353,6 +353,8 @@ var Escenarios = (function () {
         return actuales[p.id] || { id: p.id, nombre: p.id, medio: p.medio, habilitada: true, modo: "estatico", ip: null, prefijo: 24, mac: null };
       });
       if (modeloNuevo) { d.modelo = modeloNuevo; } else { delete d.modelo; }
+      // Un hub y una OLT no tienen VLAN: sus puertos las pierden (la interfaz no deja editarlas ahí).
+      if (modeloNuevo === "hub" || modeloNuevo === "olt") { d.interfaces.forEach(function (f) { delete f.vlan; }); }
       return { ok: true };
     }
     if (d.tipo !== "router") { return { ok: false, error: "Sólo los routers y los switches tienen modelo." }; }
@@ -392,7 +394,18 @@ var Escenarios = (function () {
 
   // Lo que nombra puertos de un equipo (el escenario y la entrada de sus reglas) sigue a los puertos
   // renombrados. Un cambio a null borra la entrada de la regla (vale para cualquier puerto).
-  function renombrarReferencias(topologia, idDispositivo, cambios) {
+  function renombrarReferencias(topologia, idDispositivo, cambiosPuertos) {
+    var dev = buscarDispositivo(topologia, idDispositivo);
+    // Una subinterfaz sigue a su puerto: si g0/0 pasa a ser ether1, g0/0.10 pasa a ser ether1.10.
+    var cambios = {};
+    Object.keys(cambiosPuertos).forEach(function (k) { cambios[k] = cambiosPuertos[k]; });
+    ((dev && dev.interfaces) || []).forEach(function (f) {
+      var viejo = Object.keys(cambiosPuertos).filter(function (k) { return cambiosPuertos[k] === f.id && k !== f.id; })[0];
+      if (viejo === undefined) { return; }
+      (Array.isArray(f.subinterfaces) ? f.subinterfaces : []).forEach(function (s) {
+        if (s && esVlanValida(s.vlan)) { cambios[viejo + "." + s.vlan] = f.id + "." + s.vlan; }
+      });
+    });
     var conNombre = {};
     Object.keys(cambios).forEach(function (k) { if (cambios[k]) { conNombre[k] = cambios[k]; } });
     renombrarEnEscenario(topologia.escenario, idDispositivo, conNombre);
@@ -694,6 +707,45 @@ var Escenarios = (function () {
         }
       });
     });
+  }
+
+  // Lo que se escribe en el campo de VLAN permitidas de un troncal: «10,20,30-35». Vacío o «todas» es sin lista (las
+  // lleva todas). Devuelve { lista } (ordenada y sin repetidas, o null si son todas) o { error }.
+  function leerVlanes(texto) {
+    var t = String(texto === undefined || texto === null ? "" : texto).trim().toLowerCase();
+    if (t === "" || t === "todas") { return { lista: null }; }
+    var ids = [];
+    var partes = t.split(/[,\s]+/).filter(function (x) { return x !== ""; });
+    var mal = { error: "Escribí VLAN de 1 a 4094 separadas por comas, por ejemplo 10,20,30-35 (o «todas»)." };
+    for (var i = 0; i < partes.length; i++) {
+      var m = /^(\d{1,4})(?:-(\d{1,4}))?$/.exec(partes[i]);
+      if (!m) { return mal; }
+      var desde = Number(m[1]), hasta = m[2] === undefined ? desde : Number(m[2]);
+      if (!esVlanValida(desde) || !esVlanValida(hasta) || hasta < desde) { return mal; }
+      for (var k = desde; k <= hasta; k++) { if (ids.indexOf(k) < 0) { ids.push(k); } }
+    }
+    return { lista: ids.sort(function (a, b) { return a - b; }) };
+  }
+
+  // La lista de VLAN como se escribe: [10,20,30,31,32] → «10,20,30-32».
+  function textoVlanes(lista) {
+    if (!Array.isArray(lista)) { return ""; }
+    var orden = lista.filter(esVlanValida).sort(function (a, b) { return a - b; });
+    var partes = [];
+    for (var i = 0; i < orden.length; i++) {
+      var j = i;
+      while (j + 1 < orden.length && orden[j + 1] === orden[j] + 1) { j += 1; }
+      partes.push(j - i >= 2 ? orden[i] + "-" + orden[j] : (j > i ? orden[i] + "," + orden[j] : String(orden[i])));
+      i = j;
+    }
+    return partes.join(",");
+  }
+
+  // Un número de VLAN escrito en un campo: { valor } o { error }.
+  function leerVlan(texto) {
+    var t = String(texto === undefined || texto === null ? "" : texto).trim();
+    var n = /^\d{1,4}$/.test(t) ? Number(t) : NaN;
+    return esVlanValida(n) ? { valor: n } : { error: "La VLAN va de 1 a 4094." };
   }
 
   // Los nombres de las VLAN valen para toda la red (no hay VTP): "vlanes": [{ id, nombre }].
@@ -3819,7 +3871,10 @@ var Escenarios = (function () {
       nuevoId[original.id] = d.id;
       d.x = Math.round((Number(original.x) || 0) + dx);
       d.y = Math.round((Number(original.y) || 0) + dy);
-      (d.interfaces || []).forEach(function (f) { f.ip = null; f.mac = null; });
+      (d.interfaces || []).forEach(function (f) {
+        f.ip = null; f.mac = null;
+        (Array.isArray(f.subinterfaces) ? f.subinterfaces : []).forEach(function (sub) { if (sub) { sub.ip = null; } });
+      });
       if (d.bridge) { d.bridge.ip = null; delete d.bridge.mac; }
       topologia.dispositivos.push(d);
       nuevos.push(d.id);
@@ -3836,7 +3891,8 @@ var Escenarios = (function () {
 
   // Cuántas líneas tiene el rótulo de un equipo: el nombre, una IP por puerto y la puerta de enlace.
   function lineasRotulo(d) {
-    var ips = (d.interfaces || []).filter(function (f) { return f.ip; }).length + (d.bridge && d.bridge.ip ? 1 : 0);
+    var ips = (d.interfaces || []).filter(function (f) { return f.ip; }).length + (d.bridge && d.bridge.ip ? 1 : 0) +
+      subinterfacesVirtuales(d).filter(function (f) { return f.ip; }).length;
     return 1 + Math.max(1, ips) + (d.gateway ? 1 : 0);
   }
 
@@ -4362,7 +4418,7 @@ var Escenarios = (function () {
         [["dispositivos.sw1.interfaces.fa0/1.vlan.modo"], ["dispositivos.sw1.interfaces.fa0/1.vlan"]]);
       comparar("vlan: sólo los puertos de un switch tienen VLAN, no los de una PC ni los de un hub",
         [errores(function (t, pc1) { pc1.interfaces[0].vlan = { modo: "acceso", id: 10 }; }),
-          errores(function (t, pc1, sw1) { cambiarModelo(t, "sw1", "hub"); })],
+          errores(function (t, pc1, sw1) { cambiarModelo(t, "sw1", "hub"); buscarDispositivo(t, "sw1").interfaces.slice(0, 3).forEach(function (f) { f.vlan = { modo: "acceso", id: 10 }; }); })],
         [["dispositivos.pc1.interfaces.eth0.vlan"], ["dispositivos.sw1.interfaces.fa0/1.vlan", "dispositivos.sw1.interfaces.fa0/2.vlan", "dispositivos.sw1.interfaces.fa0/3.vlan"]]);
       var msgPc = validarTopologia(vlanMini(function (t, pc1) { pc1.interfaces[0].vlan = { modo: "acceso", id: 10 }; })).errores[0].mensaje;
       comparar("vlan: el mensaje nombra el equipo y el puerto", [/eth0/.test(msgPc), /pc1/.test(msgPc)], [true, true]);
@@ -4408,6 +4464,67 @@ var Escenarios = (function () {
       comparar("subinterfaces: una subinterfaz aparece entre las opciones de «entra por» de una regla",
         opcionesCampo(conRegla, { dispositivo: "r1", regla: conRegla.dispositivos[3].reglas[0] }, { clave: "regla.entrada", clase: "interfaz" })
           .map(function (o) { return o.parche["regla.entrada"]; }).filter(function (v) { return /\./.test(v); }), ["g0/0.10", "g0/0.20"]);
+
+      // Lo que se escribe en los campos de VLAN del editor.
+      comparar("editor de VLAN: «10,20,30-35» se lee como lista, ordenada y sin repetidas",
+        [leerVlanes("10,20,30-35"), leerVlanes(" 20 , 10,10 "), leerVlanes("5-7 9")],
+        [{ lista: [10, 20, 30, 31, 32, 33, 34, 35] }, { lista: [10, 20] }, { lista: [5, 6, 7, 9] }]);
+      comparar("editor de VLAN: vacío y «todas» son sin lista, las que no se entienden dan el motivo",
+        [leerVlanes(""), leerVlanes("Todas"), leerVlanes("10,abc").error, leerVlanes("0").error, leerVlanes("4095").error, leerVlanes("30-20").error, leerVlanes("1-").error],
+        [{ lista: null }, { lista: null }, "Escribí VLAN de 1 a 4094 separadas por comas, por ejemplo 10,20,30-35 (o «todas»).",
+          "Escribí VLAN de 1 a 4094 separadas por comas, por ejemplo 10,20,30-35 (o «todas»).",
+          "Escribí VLAN de 1 a 4094 separadas por comas, por ejemplo 10,20,30-35 (o «todas»).",
+          "Escribí VLAN de 1 a 4094 separadas por comas, por ejemplo 10,20,30-35 (o «todas»).",
+          "Escribí VLAN de 1 a 4094 separadas por comas, por ejemplo 10,20,30-35 (o «todas»)."]);
+      comparar("editor de VLAN: la lista se escribe con rangos y vuelve a leerse igual",
+        [textoVlanes([10, 20, 30, 31, 32]), textoVlanes([1, 2]), textoVlanes([5]), textoVlanes([3, 1, 2, 7]), textoVlanes(null),
+          leerVlanes(textoVlanes([10, 20, 30, 31, 32, 99])).lista],
+        ["10,20,30-32", "1,2", "5", "1-3,7", "", [10, 20, 30, 31, 32, 99]]);
+      comparar("editor de VLAN: un número de VLAN va de 1 a 4094",
+        [leerVlan("10"), leerVlan(" 4094 "), leerVlan("0").error, leerVlan("4095").error, leerVlan("").error, leerVlan("1e2").error, leerVlan("-5").error],
+        [{ valor: 10 }, { valor: 4094 }, "La VLAN va de 1 a 4094.", "La VLAN va de 1 a 4094.", "La VLAN va de 1 a 4094.", "La VLAN va de 1 a 4094.", "La VLAN va de 1 a 4094."]);
+
+      // Copiar y pegar o duplicar un switch conserva sus VLAN.
+      var origenCopia = vlanMini();
+      var copiaSw = copiarEquipos(origenCopia, ["sw1"]);
+      var destinoCopia = clonar(origenCopia);
+      var idNuevo = pegarEquipos(destinoCopia, copiaSw, 40, 40)[0];
+      comparar("editor de VLAN: copiar y pegar un switch conserva el modo, la VLAN, las permitidas y la nativa de sus puertos",
+        [buscarDispositivo(destinoCopia, idNuevo).interfaces.slice(0, 3).map(function (f) { return f.vlan; }), validarTopologia(destinoCopia).ok],
+        [[{ modo: "acceso", id: 10 }, { modo: "acceso", id: 20 }, { modo: "troncal", permitidas: [10, 20], nativa: 1 }], true]);
+
+      // Copiar y pegar un router con subinterfaces: conservan la VLAN y la máscara, pero no la IP.
+      var copiaRouter = copiarEquipos(vlanMini(), ["r1"]);
+      var pegado = vlanMini();
+      var idRouter = pegarEquipos(pegado, copiaRouter, 40, 40)[0];
+      comparar("subinterfaces: al copiar y pegar un router conservan la VLAN y la máscara y quedan sin IP, y el original no cambia",
+        [buscarDispositivo(pegado, idRouter).interfaces[0].subinterfaces, buscarDispositivo(pegado, "r1").interfaces[0].subinterfaces.map(function (x) { return x.ip; })],
+        [[{ vlan: 10, ip: null, prefijo: 24 }, { vlan: 20, ip: null, prefijo: 24 }], ["192.168.10.1", "192.168.20.1"]]);
+      comparar("subinterfaces: el rótulo del router cuenta una línea por cada subinterfaz con IP",
+        [lineasRotulo(buscarDispositivo(vlanMini(), "r1")), lineasRotulo(buscarDispositivo(vlanMini(function (t, pc1, sw1, r1) { r1.interfaces[0].subinterfaces[0].ip = null; }), "r1"))],
+        [1 + 3, 1 + 2]);
+
+      comparar("vlanesEnUso: las de acceso (la 1 si hay puertos de fábrica), las nativas, las permitidas y las de las subinterfaces, sin repetir y ordenadas",
+        [Escenarios.vlanesEnUso(oficina()), Escenarios.vlanesEnUso(clonar(ejemploPorId("basica").topologia)),
+          Escenarios.vlanesEnUso(vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [30, 10], nativa: 5 }; }))],
+        [[1, 10, 20, 99], [1], [1, 5, 10, 20, 30]]);
+      // Code review: cambiar el modelo con VLAN.
+      var aHub = vlanMini(); cambiarModelo(aHub, "sw1", "hub");
+      var aOlt = vlanMini(); cambiarModelo(aOlt, "sw1", "olt");
+      comparar("cambiar un switch con VLAN a hub o a OLT quita las VLAN y la red sigue siendo válida",
+        [validarTopologia(aHub).ok, validarTopologia(aOlt).ok, buscarDispositivo(aHub, "sw1").interfaces.some(function (f) { return f.vlan; })],
+        [true, true, false]);
+      var aOtro = vlanMini(function (t, pc1, sw1, r1) { r1.reglas = [{ accion: "bloquear", origen: "0.0.0.0/0", destino: "0.0.0.0/0", entrada: "g0/0.20" }]; });
+      cambiarModelo(aOtro, "r1", "8-puertos");
+      var rOtro = buscarDispositivo(aOtro, "r1");
+      comparar("cambiar el modelo de un router con subinterfaces: la regla que entraba por g0/0.20 sigue a su subinterfaz",
+        [rOtro.interfaces[0].id, rOtro.reglas[0].entrada, validarTopologia(aOtro).ok], [rOtro.interfaces[0].id, rOtro.interfaces[0].id + ".20", true]);
+      comparar("la subinterfaz sigue al puerto renombrado en las referencias del escenario",
+        (function () {
+          var t = vlanMini(function (t2, pc1, sw1, r1) { t2.escenario = { modo: "desafio", bloqueBase: "192.168.0.0/16", requerimientos: [{ sector: "Ventas", hosts: 10, dispositivos: ["pc2", "r1:g0/0.20"] }] }; });
+          cambiarModelo(t, "r1", "8-puertos");
+          return t.escenario.requerimientos[0].dispositivos[1] === "r1:" + buscarDispositivo(t, "r1").interfaces[0].id + ".20";
+        })(), true);
 
       // Fallas de VLAN: puerto en otra VLAN, VLAN fuera del troncal y VLAN nativa distinta.
       function conFalla(falla, cambio) {
@@ -5378,6 +5495,11 @@ var Escenarios = (function () {
       TIPOS_REGISTRO: TIPOS_REGISTRO, TIPOS_FALLA: TIPOS_FALLA, TIPOS_OBJETIVO: TIPOS_OBJETIVO, CLAVES_PARCHE: CLAVES_PARCHE,
       LARGO_NOMBRE_VLAN: LARGO_NOMBRE_VLAN
     },
+    subinterfacesVirtuales: subinterfacesVirtuales,
+    vlanesEnUso: vlanesEnUsoDe,
+    leerVlanes: leerVlanes,
+    textoVlanes: textoVlanes,
+    leerVlan: leerVlan,
     copiarEquipos: copiarEquipos,
     pegarEquipos: pegarEquipos,
     ordenarTopologia: ordenarTopologia,
