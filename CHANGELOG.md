@@ -10,6 +10,13 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.30.0 — 2026-12-03
+
+- **La velocidad de un enlace la negocian sus puertos** (SRE-1776). Cada puerto Ethernet anuncia hasta dónde llega (1000 Mbps en una PC o un router, 100 en los `fa` de un switch, de un hub y de una cámara) y el cable anda a la menor de sus dos puntas. En **Interfaces**, un puerto de cobre tiene el selector **Velocidad** (*Automática*, *Hasta 100*, *Hasta 10*); elegir un tope no corta el enlace y se puede deshacer. El panel del cable dice a cuánto anda, qué punta lo limita y cuánto tarda en transmitirse una trama de 1500 bytes; los carteles del cable y del puerto muestran la velocidad. Un hub hace andar todo su dominio de colisión a la velocidad de su puerto más lento. Un cable de cobre o de fibra cortado, o con una punta apagada, dice *sin enlace*, y uno GPON, «2,5 Gbps de bajada y 1,25 de subida, compartidos». Es informativo: el ping, la conexión y las demás pruebas dan lo mismo.
+- **Ejemplo nuevo**: *Velocidad del enlace*, con un switch que limita, dos PC directas a 1000 y un hub frenado por una PC con tope de 10.
+- **Arreglo**. Un cable sin `velocidadMbps` en el archivo se veía como «undefined Mbps»; ahora siempre muestra una velocidad.
+- **Archivos**: el puerto puede llevar `velocidadMbps` (10, 100 o 1000; otro número rechaza el archivo) y el esquema y la guía para IA lo explican. La velocidad de un cable de cobre o de fibra ya no se lee del archivo: se calcula y se escribe al exportar. **Aviso:** si editaste a mano la velocidad de un cable de cobre o de fibra, ese valor se ignora; para limitarlo, poné el tope en el puerto. El formato sigue siendo el 1: un archivo anterior se abre igual, y uno nuevo se abre en la 1.29.3 sin perder el tope del puerto.
+
 ## 1.29.3 — 2026-12-02
 
 - **Arreglo** (SRE-1774). Dos cables entre los mismos equipos podían quedar uno encima del otro y verse como uno solo, por ejemplo entre dos switches a la misma altura unidos por bocas vecinas. Ahora el primero va recto y los que coinciden se curvan, así cada uno se ve y se elige por separado. Las asas, las franjas de «Dominios» y «Redes IP», el resalte de las tramas, la animación de DHCP y la imagen exportada siguen la curva. Los cables que ya se distinguían se dibujan igual que antes.

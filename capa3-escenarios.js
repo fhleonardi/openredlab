@@ -29,7 +29,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.29.3";
+  var VERSION_APP = "1.30.0";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -43,6 +43,9 @@ var Escenarios = (function () {
 
   // Medios y tipos de enlace reconocidos.
   var MEDIOS_VALIDOS = ["ethernet", "fibra", "wireless"];
+
+  // Lo que puede traer el `velocidadMbps` de un puerto: el tope que anuncia al negociar.
+  var VELOCIDADES_PUERTO = [10, 100, 1000];
 
   // Juego de interfaces esperado por tipo: ids y medios exactos.
   var INTERFACES_ESPERADAS = {
@@ -995,6 +998,10 @@ var Escenarios = (function () {
         if (f.medio !== undefined && MEDIOS_VALIDOS.indexOf(f.medio) < 0) {
           anotar(campoBase + ".medio", "El puerto " + f.id + " del equipo \"" + d.id + "\" es de un medio que no existe (" + JSON.stringify(f.medio) + "): puede ser ethernet, fibra o wireless.");
         }
+        if (f.velocidadMbps !== undefined && f.velocidadMbps !== null && VELOCIDADES_PUERTO.indexOf(f.velocidadMbps) < 0) {
+          anotar(campoBase + ".velocidadMbps", "El puerto " + f.id + " del equipo \"" + d.id + "\" tiene una velocidad que no existe (" +
+            JSON.stringify(f.velocidadMbps) + "): puede ser 10, 100 o 1000, o no estar.");
+        }
         // El modo de radio sólo existe en interfaces wireless.
         if (f.modoRadio !== undefined && f.modoRadio !== null && String(f.modoRadio).trim() !== "") {
           if (f.medio !== "wireless") {
@@ -1270,12 +1277,26 @@ var Escenarios = (function () {
     return { ok: errores.length === 0, errores: errores };
   }
 
+  // La velocidad de un cable de cobre o de fibra no se lee del archivo: se calcula con sus puertos, y se
+  // anota al escribirlo. Los inalámbricos y los de la red óptica conservan su valor.
+  function anotarVelocidades(topologia) {
+    if (!topologia || !Array.isArray(topologia.dispositivos) || !Array.isArray(topologia.enlaces)) { return; }
+    var calculadas;
+    // Un cable mal armado (sin puntas) lo informa la validación al importar; acá no tiene que impedir exportar.
+    try { calculadas = Motor.velocidades(topologia); } catch (err) { return; }
+    topologia.enlaces.forEach(function (e) {
+      var v = e && calculadas[e.id];
+      if (v && v.nominal !== null) { e.velocidadMbps = v.mbps !== null ? v.mbps : v.nominal; }
+    });
+  }
+
   // El archivo anota con qué versión de la app se hizo. Es informativo: la
   // validación no lo exige ni lo revisa.
   function conGenerador(topologia) {
     var copia = clonar(topologia);
     if (copia && typeof copia === "object" && !Array.isArray(copia)) {
       copia.generador = "OpenRedLab " + VERSION_APP;
+      anotarVelocidades(copia);
     }
     return copia;
   }
@@ -2905,6 +2926,39 @@ var Escenarios = (function () {
   }
 
   // Dos switches unidos por dos cables: un bucle de capa 2 (sin STP). El simulador usa un cable y deja el otro de respaldo.
+  // Velocidad del enlace (SRE-1776): limita el switch, dos PC directas llegan a 1000 y un hub anda a la del
+  // más lento.
+  function topologiaVelocidad() {
+    var hub = armarSwitch("h1", "HUB-1", 620, 250);
+    hub.modelo = "hub";
+    hub.interfaces = hub.interfaces.filter(function (f) { return f.medio === "ethernet"; });
+    var lenta = armarPc("pc6", "PC-6", 720, 430, "192.168.1.16", 24, null);
+    lenta.interfaces[0].velocidadMbps = 10;
+    return {
+      version: 1,
+      nombre: "Velocidad del enlace",
+      dispositivos: [
+        armarSwitch("sw1", "SW1", 300, 250),
+        armarPc("pc1", "PC-1", 140, 80, "192.168.1.11", 24, null),
+        armarPc("pc2", "PC-2", 420, 80, "192.168.1.12", 24, null),
+        hub,
+        armarPc("pc5", "PC-5", 520, 430, "192.168.1.15", 24, null),
+        lenta,
+        armarPc("pc3", "PC-3", 140, 430, "192.168.2.13", 24, null),
+        armarPc("pc4", "PC-4", 340, 430, "192.168.2.14", 24, null)
+      ],
+      enlaces: [
+        armarEnlace("l1", "pc1", "eth0", "sw1", "fa0/1", "ethernet"),
+        armarEnlace("l2", "pc2", "eth0", "sw1", "fa0/2", "ethernet"),
+        armarEnlace("l3", "h1", "fa0/8", "sw1", "fa0/8", "ethernet"),
+        armarEnlace("l4", "pc5", "eth0", "h1", "fa0/1", "ethernet"),
+        armarEnlace("l5", "pc6", "eth0", "h1", "fa0/2", "ethernet"),
+        armarEnlace("l6", "pc3", "eth0", "pc4", "eth0", "ethernet")
+      ],
+      escenario: null
+    };
+  }
+
   function topologiaDosCables() {
     return {
       version: 1,
@@ -3658,6 +3712,12 @@ var Escenarios = (function () {
       topologia: topologiaBus()
     },
     {
+      id: "velocidad-enlace",
+      nombre: "Velocidad del enlace",
+      descripcion: "Cómo negocian los puertos Ethernet: limita el switch, dos PC directas llegan a 1000 y un hub anda a la velocidad del más lento.",
+      topologia: topologiaVelocidad()
+    },
+    {
       id: "malla",
       nombre: "Malla entre tres routers",
       descripcion: "Tres routers unidos todos con todos, cada uno con su LAN: cada red llega a las otras por un enlace directo.",
@@ -3764,6 +3824,15 @@ var Escenarios = (function () {
       "4. Volvé el puerto a la VLAN 10 y sacá la VLAN 20 de las VLAN permitidas del troncal de SW-Piso 1. ¿Qué equipos de Ventas dejan de verse entre sí, y cuáles no?",
       "Cómo comprobarlo: al reponer las VLAN (Deshacer), PC-Admin-1 llega a PC-Admin-2, a PC-Ventas-1 y a 8.8.8.8."
     ],
+    "velocidad-enlace": [
+      "Situación: tres formas de conectar dos equipos: por un switch (PC-1 y PC-2), por un hub colgado de ese switch (PC-5 y PC-6) y directo con un cable (PC-3 y PC-4). La placa de PC-6 está configurada para anunciar sólo hasta 10 Mbps.",
+      "Qué hacer:",
+      "1. Elegí cada cable y anotá a qué velocidad anda. ¿Por qué el de PC-1 queda en 100 si su placa llega a 1000? ¿Y por qué el de PC-3 a PC-4 anda a 1000?",
+      "2. Mirá los cables del hub: ¿por qué el de PC-5 anda a 10 si su placa llega a 1000? Comparalo con el de PC-1, que cuelga del mismo switch.",
+      "3. En PC-6, poné la velocidad de eth0 en Automática. ¿Qué cambia en los otros cables del hub? ¿Y en los del switch?",
+      "4. Compará cuánto tarda en transmitirse una trama de 1500 bytes a 10, 100 y 1000 Mbps. El simulador no suma ese tiempo al ping: calculá cuánto sería para una trama de 84 bytes y decidí si se notaría.",
+      "Cómo comprobarlo: con eth0 de PC-6 en Automática, los cables del hub andan a 100; con Deshacer vuelven a 10."
+    ],
     "dos-cables": [
       "Situación: dos switches unidos por dos cables (c1 y c2), con una PC en cada uno. Es lo que pasa cuando alguien «refuerza» un enlace con un cable más.",
       "Qué hacer:",
@@ -3854,7 +3923,7 @@ var Escenarios = (function () {
       "Cómo comprobarlo: al reponerla (Deshacer), las dos conexiones a 200.51.3.2 se establecen."
     ]
   };
-  EJEMPLOS.forEach(function (ej) { ej.topologia.enunciado = ENUNCIADOS[ej.id].join("\n"); });
+  EJEMPLOS.forEach(function (ej) { ej.topologia.enunciado = ENUNCIADOS[ej.id].join("\n"); anotarVelocidades(ej.topologia); });
 
   function ejemploPorId(id) {
     for (var i = 0; i < EJEMPLOS.length; i++) {
@@ -5532,6 +5601,97 @@ var Escenarios = (function () {
         [true, undefined, basica.enlaces.length]);
     })();
 
+    // Velocidad por puerto (SRE-1776): el tope se guarda en el puerto y la del cable se calcula al escribir.
+    (function () {
+      function red() {
+        return { version: 1, nombre: "velocidad", escenario: null,
+          dispositivos: [armarPc("pc1", "PC-1", 100, 100, "192.168.1.1", 24, null), armarSwitch("sw1", "SW1", 300, 100),
+            armarRouter("r1", "R1", 100, 300, "10.0.0.1", 30, null, 24, null, 24, null, []),
+            armarRouter("r2", "R2", 400, 300, "10.0.0.2", 30, null, 24, null, 24, null, [])],
+          enlaces: [armarEnlace("a", "pc1", "eth0", "sw1", "fa0/1", "ethernet"), armarEnlace("g", "r1", "g0/0", "r2", "g0/0", "ethernet")] };
+      }
+      function puerto(t, d, f) { return buscarInterfaz(buscarDispositivo(t, d), f); }
+      function cable(t, id) { return t.enlaces.filter(function (e) { return e.id === id; })[0]; }
+      function conTope(valor, d, f) { var t = red(); puerto(t, d || "pc1", f || "eth0").velocidadMbps = valor; return t; }
+      var malo = importar(JSON.stringify(conTope(25)));
+      comparar("velocidad: un valor inventado en un puerto rechaza el archivo y lo nombra",
+        [malo.ok, malo.errores.length, /eth0/.test(malo.errores.length ? malo.errores[0].mensaje : ""), /pc1/.test(malo.errores.length ? malo.errores[0].mensaje : "")],
+        [false, 1, true, true]);
+      comparar("velocidad: tampoco vale un texto", importar(JSON.stringify(conTope("10"))).ok, false);
+      comparar("velocidad: 10, 100, 1000, null o nada se aceptan, aunque no cambien nada",
+        [conTope(10), conTope(100), conTope(1000), conTope(null), conTope(1000, "sw1", "fa0/1"), conTope(10, "sw1", "fib0"), red()]
+          .map(function (t) { return importar(JSON.stringify(t)).ok; }),
+        [true, true, true, true, true, true, true]);
+      var sinDato = red();
+      sinDato.enlaces.forEach(function (e) { delete e.velocidadMbps; });
+      var leido = importar(JSON.stringify(sinDato));
+      comparar("velocidad: un cable sin el dato se importa y se exporta con la calculada",
+        [leido.ok, leido.ok && JSON.parse(exportar(leido.topologia)).enlaces.map(function (e) { return e.velocidadMbps; })], [true, [100, 1000]]);
+      var viejo = red(), antes = JSON.stringify(viejo);
+      var escrito = JSON.parse(exportar(viejo));
+      comparar("velocidad: el 100 de un archivo anterior entre dos gigabit se exporta como 1000, sin tocar la red",
+        [cable(viejo, "g").velocidadMbps, cable(escrito, "g").velocidadMbps, JSON.stringify(viejo) === antes, escrito.version], [100, 1000, true, 1]);
+      var ida = importar(exportar(conTope(10)));
+      var rota = red();
+      rota.enlaces.push({ id: "sinpuntas", estado: "up", tipo: "ethernet" }, null);
+      comparar("velocidad: exportar un cable sin puntas no se cae y deja el resto como estaba",
+        (function () { try { return JSON.parse(exportar(rota)).enlaces.filter(function (e) { return e && e.id === "g"; })[0].velocidadMbps; } catch (e) { return "falla: " + e.message; } })(), 100);
+      comparar("velocidad: el tope sobrevive a exportar e importar",
+        [ida.ok, puerto(ida.topologia, "pc1", "eth0").velocidadMbps, cable(ida.topologia, "a").velocidadMbps], [true, 10, 10]);
+      comparar("velocidad: exportar para el alumno también la calcula",
+        cable(JSON.parse(exportarParaAlumno(conTope(10, "r1", "g0/0"))), "g").velocidadMbps, 10);
+      var caido = conTope(100, "r1", "g0/0");
+      cable(caido, "g").estado = "down";
+      cable(caido, "g").velocidadMbps = 7;
+      comparar("velocidad: un cable fuera de servicio se exporta con lo que darían sus puertos", cable(JSON.parse(exportar(caido)), "g").velocidadMbps, 100);
+      var conHub = clonar(ejemploPorId("bus-hub").topologia);
+      puerto(conHub, "pc1", "eth0").velocidadMbps = 10;
+      comparar("velocidad: en un hub se exporta la del más lento",
+        JSON.parse(exportar(conHub)).enlaces.map(function (e) { return e.velocidadMbps; }), [10, 10, 10, 10]);
+      function otros(t) {
+        t.enlaces.forEach(function (e) { e.velocidadMbps = 7; });
+        var s = JSON.parse(exportar(t));
+        return s.enlaces.filter(function (e) { return e.tipo === "wireless" || Motor.esCablePon(s, e); }).map(function (e) { return e.velocidadMbps; });
+      }
+      var pon = otros(clonar(ejemploPorId("gpon").topologia)), aire = otros(topologiaComplejo());
+      comparar("velocidad: al exportar, los cables GPON e inalámbricos conservan su valor",
+        [pon.length > 0, aire.length > 0, pon.concat(aire).every(function (v) { return v === 7; })], [true, true, true]);
+      // El tope es parte del puerto: lo siguen la copia, el cambio de modelo y el cambio de nombre.
+      var t = conTope(10);
+      puerto(t, "r1", "g0/0").velocidadMbps = 100;
+      puerto(t, "sw1", "fa0/1").velocidadMbps = 10;
+      var pegados = pegarEquipos(t, copiarEquipos(t, ["pc1", "r1"]), 60, 60);
+      comparar("velocidad: copiar y pegar conserva el tope",
+        [puerto(t, pegados[0], "eth0").velocidadMbps, puerto(t, pegados[1], "g0/0").velocidadMbps], [10, 100]);
+      comparar("velocidad: cambiar el modelo de un switch conserva el tope",
+        [cambiarModelo(t, "sw1", "24-puertos").ok, puerto(t, "sw1", "fa0/1").velocidadMbps], [true, 10]);
+      var renombre = cambiarModelo(t, "r1", "8-puertos");
+      comparar("velocidad: renombrar los puertos de un router conserva el tope",
+        [renombre.ok, puerto(t, "r1", "ether1").velocidadMbps], [true, 100]);
+      comparar("velocidad: los valores posibles de un puerto", VELOCIDADES_PUERTO, [10, 100, 1000]);
+      // Los ejemplos: sus cables ya traen la calculada, así la ida y vuelta no cambia nada.
+      comparar("velocidad: todos los ejemplos traen en sus cables la velocidad que se calcula",
+        EJEMPLOS.filter(function (ej) { return JSON.stringify(JSON.parse(exportar(ej.topologia)).enlaces) !== JSON.stringify(ej.topologia.enlaces); })
+          .map(function (ej) { return ej.id; }), []);
+      var ej = ejemploPorId("velocidad-enlace");
+      comparar("velocidad: está el ejemplo, con su nombre, y valida",
+        [ej && ej.nombre, ej && validarTopologia(ej.topologia).errores], ["Velocidad del enlace", []]);
+      if (!ej) { return; }
+      var v = Motor.velocidades(ej.topologia);
+      function entre(a, b) {
+        var e = ej.topologia.enlaces.filter(function (x) { return x.a.dispositivo === a && x.b.dispositivo === b; })[0];
+        return e ? [v[e.id].mbps, v[e.id].hub, v[e.id].limitan.map(function (l) { return l.dispositivo + ":" + l.interfaz; })] : null;
+      }
+      comparar("velocidad: en el ejemplo limita el switch", entre("pc1", "sw1"), [100, false, ["sw1:fa0/1"]]);
+      comparar("velocidad: en el ejemplo, dos PC directas a 1000", entre("pc3", "pc4"), [1000, false, []]);
+      comparar("velocidad: en el ejemplo, el hub anda a la del que tiene tope",
+        [entre("pc5", "h1"), entre("h1", "sw1")], [[10, true, ["pc6:eth0"]], [10, true, ["pc6:eth0"]]]);
+      var est = Motor.crearEstado(ej.topologia);
+      comparar("velocidad: en el ejemplo responden los pings",
+        [["pc1", "192.168.1.12"], ["pc1", "192.168.1.15"], ["pc2", "192.168.1.16"], ["pc5", "192.168.1.16"], ["pc3", "192.168.2.14"]]
+          .map(function (p) { return Motor.ping(est, p[0], p[1]).exito; }), [true, true, true, true, true]);
+    })();
+
     return { total: total, pasadas: pasadas, fallos: fallos };
   }
 
@@ -5571,7 +5731,7 @@ var Escenarios = (function () {
     verificarDiseno: verificarDiseno,
     // Las tablas del formato de archivo, para generar su esquema JSON (herramientas/esquema.js).
     FORMATO: {
-      TIPOS: TIPOS_VALIDOS, MEDIOS: MEDIOS_VALIDOS, INTERFACES: INTERFACES_ESPERADAS,
+      TIPOS: TIPOS_VALIDOS, MEDIOS: MEDIOS_VALIDOS, INTERFACES: INTERFACES_ESPERADAS, VELOCIDADES: VELOCIDADES_PUERTO,
       MODELOS_ROUTER: MODELOS_ROUTER, MODELOS_SWITCH: MODELOS_SWITCH, MODELOS_SPLITTER: MODELOS_SPLITTER,
       PUERTOS_ROUTER_MIN: PUERTOS_ROUTER_MIN, PUERTOS_ROUTER_MAX: PUERTOS_ROUTER_MAX,
       TIPOS_REGISTRO: TIPOS_REGISTRO, TIPOS_FALLA: TIPOS_FALLA, TIPOS_OBJETIVO: TIPOS_OBJETIVO, CLAVES_PARCHE: CLAVES_PARCHE,

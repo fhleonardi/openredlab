@@ -4533,7 +4533,138 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58, crit60, crit61];
+  function crit62() {
+    var nombre = "La velocidad de un enlace Ethernet sale de sus puertos: el tope se elige en Interfaces, el panel del cable dice quién la limita y cambia con el hub, con una falla en vivo y con Deshacer";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    try {
+      var prob = [];
+      function dentro(selector) { return document.querySelector(selector); }
+      function equipo(id) { return UI.topologiaActual().dispositivos.filter(function (d) { return d.id === id; })[0]; }
+      function puerto(id, p) { return ifaceEn(equipo(id), p); }
+      function interfaces(id) { UI.seleccionar(id); dentro("#sim-tab-prop-ifs").click(); }
+      function selector(p) { return dentro(".simprop select[aria-label='Velocidad del puerto " + p + "']"); }
+      function opciones(s) { return s ? Array.prototype.map.call(s.options, function (o) { return o.textContent; }) : null; }
+      function elegir(s, v) { if (s) { s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); } }
+      function panel() { return dentro(".simprop").textContent; }
+      function cable(id) { UI.seleccionar(null); UI.seleccionarEnlace(id); return panel(); }
+      function dice(donde, texto, partes) {
+        var faltan = partes.filter(function (p) { return texto.indexOf(p) < 0; });
+        if (faltan.length) { prob.push(donde + ": falta «" + faltan.join("», «") + "»"); }
+      }
+      function cartel(nodo) {
+        if (!nodo) { return ""; }
+        nodo.dispatchEvent(new FocusEvent("focus"));
+        var t = dentro(".simraiz .tooltip"), texto = t ? t.textContent : "";
+        nodo.dispatchEvent(new FocusEvent("blur"));
+        return texto;
+      }
+      function boca(id, p) { return dentro("svg.lienzo rect.puerto[aria-label^='" + id + ":" + p + ",']"); }
+      function trazoDe(e) {
+        var rotulo = (e.nombre && e.nombre.trim()) || e.id;
+        return Array.prototype.filter.call(document.querySelectorAll("svg.lienzo g.enlace"), function (g) {
+          var t = g.querySelector("text");
+          return t && t.textContent.indexOf(rotulo) === 0;
+        })[0];
+      }
+      function enlaceDe(id) { return UI.topologiaActual().enlaces.filter(function (e) { return e.id === id; })[0]; }
+      UI.setModo("topologia");
+      UI.seleccionar(null);
+      UI.cargarTopologia(clonar(ejemploPorId("velocidad-enlace").topologia));
+      // En Interfaces: un selector por puerto de cobre, texto fijo en la fibra y en el hub.
+      interfaces("pc3");
+      if (String(opciones(selector("eth0"))) !== "Automática (hasta 1000),Hasta 100,Hasta 10" || selector("eth0").value !== "") { prob.push("la PC no ofrece Automática (hasta 1000), Hasta 100 y Hasta 10"); }
+      interfaces("sw1");
+      if (String(opciones(selector("fa0/1"))) !== "Automática (hasta 100),Hasta 10") { prob.push("el puerto del switch no ofrece Automática (hasta 100) y Hasta 10"); }
+      if (selector("fib0") || panel().indexOf("Velocidad: 1000 Mbps") < 0) { prob.push("la fibra tiene que decir 1000 Mbps sin selector"); }
+      interfaces("h1");
+      if (document.querySelector(".simprop select[aria-label^='Velocidad del puerto']") || panel().indexOf("Velocidad: 100 Mbps") < 0) { prob.push("el hub tiene que decir 100 Mbps sin selector"); }
+      // El panel del cable: a cuánto anda, quién lo limita y cuánto tarda una trama.
+      dice("PC-1 al switch", cable("l1"), ["Velocidad: 100 Mbps", "La limita fa0/1 de SW1", "1500 bytes", "120 µs", "latencia"]);
+      dice("entre dos PC", cable("l6"), ["Velocidad: 1000 Mbps", "Las dos puntas llegan a 1000 Mbps", "12 µs"]);
+      dice("en el hub", cable("l4"), ["Velocidad: 10 Mbps", "Un hub repite bits", "eth0 de PC-6", "Hasta 10", "1,2 ms"]);
+      // Elegir un tope cambia el cable sin cortarlo, y Deshacer lo devuelve.
+      interfaces("pc3");
+      elegir(selector("eth0"), "10");
+      if (puerto("pc3", "eth0").velocidadMbps !== 10) { prob.push("elegir «Hasta 10» no queda en el puerto"); }
+      if (!selector("eth0") || selector("eth0").value !== "10") { prob.push("el selector no muestra el tope elegido"); }
+      if (cartel(boca("pc3", "eth0")).indexOf("hasta 10 Mbps") < 0) { prob.push("el cartel del puerto no muestra el tope"); }
+      dice("con tope", cable("l6"), ["Velocidad: 10 Mbps", "La limita eth0 de PC-3", "Hasta 10"]);
+      if (enlaceDe("l6").estado !== "up") { prob.push("elegir un tope cortó el cable"); }
+      dentro(".simtools [data-h=deshacer]").click();
+      if (puerto("pc3", "eth0").velocidadMbps !== undefined) { prob.push("Deshacer no devuelve el puerto a Automática"); }
+      dice("tras deshacer", cable("l6"), ["Velocidad: 1000 Mbps"]);
+      interfaces("pc6");
+      elegir(selector("eth0"), "");
+      if (puerto("pc6", "eth0").velocidadMbps !== undefined) { prob.push("Automática tiene que quitar el tope"); }
+      dice("hub sin el lento", cable("l4"), ["Velocidad: 100 Mbps", "Un hub repite bits", "100 Mbps del hub"]);
+      dentro(".simtools [data-h=deshacer]").click();
+      // Una falla en vivo cambia el panel abierto, sin volver a elegir el cable.
+      cable("l4");
+      UI.alternarFalla("enlace", "l5");
+      dice("con el cable lento cortado", panel(), ["Velocidad: 100 Mbps"]);
+      dice("el cable cortado", cable("l5"), ["Velocidad: sin enlace"]);
+      if (panel().indexOf("1500 bytes") >= 0) { prob.push("sin enlace no hay tiempo de transmisión"); }
+      if (cartel(trazoDe(enlaceDe("l5"))).indexOf("sin enlace") < 0) { prob.push("el cartel del cable cortado no dice sin enlace"); }
+      UI.alternarFalla("enlace", "l5");
+      cable("l4");
+      UI.alternarFalla("equipo", "pc6");
+      dice("con la PC lenta apagada", panel(), ["Velocidad: 100 Mbps"]);
+      UI.alternarFalla("equipo", "pc6");
+      dice("con todo repuesto", panel(), ["Velocidad: 10 Mbps"]);
+      cable("l6");
+      var estado = Array.prototype.filter.call(document.querySelectorAll(".simprop select"), function (s) { return String(Array.prototype.map.call(s.options, function (o) { return o.value; })) === "up,down"; })[0];
+      elegir(estado, "down");
+      dice("al dar de baja el cable", panel(), ["Velocidad: sin enlace"]);
+      dentro(".simtools [data-h=deshacer]").click();
+      if (cartel(trazoDe(enlaceDe("l1"))).indexOf("velocidad 100 Mbps") < 0) { prob.push("el cartel del cable no dice su velocidad"); }
+      if (cartel(boca("sw1", "fa0/1")).indexOf("hasta 100 Mbps") < 0) { prob.push("el cartel del puerto no dice su máximo"); }
+      // Un cable nuevo no guarda la velocidad: se calcula.
+      var red = clonar(ejemploPorId("velocidad-enlace").topologia);
+      red.enlaces = red.enlaces.filter(function (e) { return e.id !== "l6"; });
+      UI.seleccionar(null);
+      UI.cargarTopologia(red);
+      boca("pc3", "eth0").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      boca("pc4", "eth0").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      var nuevo = UI.topologiaActual().enlaces[UI.topologiaActual().enlaces.length - 1];
+      if (UI.topologiaActual().enlaces.length !== 6 || nuevo.velocidadMbps !== undefined) { prob.push("un cable de cobre nuevo guarda una velocidad"); }
+      else { dice("cable nuevo", cable(nuevo.id), ["Velocidad: 1000 Mbps"]); }
+      dentro("svg.lienzo").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      // Todos los ejemplos, y un archivo sin el dato: ningún cable dice «undefined».
+      var mudos = [], vistos = { gpon: 0, radio: 0 };
+      var redes = Escenarios.EJEMPLOS.map(function (x) { return [x.id, clonar(x.topologia)]; });
+      var vieja = clonar(ejemploPorId("velocidad-enlace").topologia);
+      vieja.enlaces.forEach(function (e) { delete e.velocidadMbps; });
+      redes.push(["sin el dato", vieja]);
+      redes.forEach(function (par) {
+        UI.seleccionar(null);
+        UI.cargarTopologia(par[1]);
+        UI.topologiaActual().enlaces.forEach(function (e) {
+          var texto = cable(e.id), globo = cartel(trazoDe(e));
+          if (/undefined|NaN|null Mbps/.test(texto + globo) || !/Velocidad: |GPON: /.test(texto)) { mudos.push(par[0] + "/" + e.id); }
+          if (e.estado === "up" && Motor.esCablePon(UI.topologiaActual(), e)) {
+            vistos.gpon += 1;
+            if (par[0] === "gpon") { dice("cable GPON " + e.id, texto, ["GPON: 2,5 Gbps de bajada y 1,25 de subida, compartidos"]); dice("cartel GPON " + e.id, globo, ["GPON: 2,5 Gbps de bajada y 1,25 de subida, compartidos"]); }
+          }
+          if (e.tipo === "wireless" && e.estado === "up") {
+            vistos.radio += 1;
+            if (texto.indexOf("Velocidad: " + (e.velocidadMbps || 54) + " Mbps") < 0) { mudos.push(par[0] + "/" + e.id + " (radio)"); }
+          }
+        });
+      });
+      if (mudos.length) { prob.push("cables sin velocidad legible: " + mudos.slice(0, 6).join(", ") + (mudos.length > 6 ? " y " + (mudos.length - 6) + " más" : "")); }
+      if (!vistos.gpon || !vistos.radio) { prob.push("los ejemplos no permitieron probar GPON y radio"); }
+      if (prob.length === 0) { return fila(62, nombre, true, "En el ejemplo, la PC elige hasta 1000, 100 o 10 y el switch hasta 100 o 10; el panel dice quién limita, el hub anda a la del más lento, las fallas y Deshacer se ven al momento y ningún cable de los ejemplos queda sin velocidad."); }
+      return fila(62, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(62, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58, crit60, crit61, crit62];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
