@@ -39,6 +39,7 @@
 | Zona | Para qué sirve |
 |---|---|
 | **Barra de arriba** | Los cuatro modos (Topología, Subredes, Desafío, Docente), **Ejemplos…**, **Nueva red**, **Importar** y **Exportar**, **Tema claro** (arranca en oscuro y recuerda lo que elijas), **Presentación** y **Acerca de** (el botón ⓘ o el logo). |
+| **Franja del ejercicio** | Bajo la barra, solo cuando hay un laboratorio o un desafío abierto: dice cuál es (ámbar el laboratorio, violeta el desafío VLSM), cuántos objetivos o sectores tiene y con qué botón se comprueba. |
 | **Columna izquierda** | Los dispositivos que podés agregar y la herramienta de cable. Arrastrá un ítem al lienzo, o hacé clic en él y después donde lo querés poner. |
 | **Lienzo (el centro)** | La red. Cada equipo muestra sus puertos como cuadraditos en el borde: los cables salen de ahí. Debajo de cada equipo ves su IP y su puerta de enlace (la línea «gw»); los routers muestran una IP por cada red que conectan. Arriba tiene **Deshacer** y **Rehacer**, el zoom (**−** y **+**), **Ajustar** (muestra toda la red), **Dominios** (también **Redes IP**), **Puertos** (el nombre de cada puerto), **Ordenar** (acomoda la red por niveles) y **Exportar imagen**. La rueda del mouse también hace zoom, y arrastrando el fondo se mueve la vista. |
 | **Panel derecho** | La configuración del equipo seleccionado, en pestañas (las de cada equipo están en la tabla de abajo). En routers y switches también elegís el **modelo**. |
@@ -48,10 +49,10 @@ Las pestañas del panel derecho dependen del equipo:
 
 | Equipo | Pestañas |
 |---|---|
-| **PC, cámara, IoT, switch, OLT, punto de acceso e Internet** | **Configuración** (IP y máscara; puerta de enlace y DNS en los que las usan), **Interfaces** (habilitar cada puerto, ver a qué equipo y puerto está conectado y, en las inalámbricas, elegir el modo de radio) y **Estado**. |
+| **PC, cámara, IoT, switch, OLT, punto de acceso e Internet** | **Configuración** (IP y máscara; puerta de enlace y DNS en los que las usan), **Interfaces** (habilitar cada puerto, ver a qué equipo y puerto está conectado, elegir su velocidad —tecnología, módulo o estándar Wi-Fi—, el modo de radio de las inalámbricas y, en un switch, las VLAN) y **Estado**. |
 | **Servidor** | Las mismas, más **Servicios** (los puertos en los que escucha) y **DNS** (su zona y sus registros). |
 | **Router, firewall y ONT** | Las mismas, más **Rutas**, **Filtrado** (las reglas), **NAT** (NAT de origen y redirecciones de puertos) y **DHCP**. |
-| **Splitter** | Sólo **Configuración**: no tiene direcciones. |
+| **Splitter** | Solo **Configuración**: no tiene direcciones. |
 
 **Atajos:** **Ctrl+Z** deshace y **Ctrl+Y** rehace, **Supr** borra lo seleccionado, **Esc** cancela y **F** pasa al modo presentación. La tecla **?** muestra todos.
 
@@ -77,7 +78,7 @@ Para empezar de cero, **Nueva red** deja el lienzo vacío. Antes pregunta, y **D
 
 ## Cuando el ping falla — que es lo importante
 
-El simulador no te dice sólo que falló. A la izquierda tenés el **recorrido paso a paso**: cada cosa que el sistema operativo verifica antes de mandar el paquete, y cuál de esos pasos se rompió, con la cuenta que dio mal. A la derecha aparece el **diagnóstico**: un título (al lado, un código chico como D09, que podés buscar en la tabla de abajo), una explicación, una sugerencia y el botón *Ir a configurar*, que te lleva al equipo. *Ver los pasos* muestra el detalle completo.
+El simulador no te dice solo que falló. A la izquierda tenés el **recorrido paso a paso**: cada cosa que el sistema operativo verifica antes de mandar el paquete, y cuál de esos pasos se rompió, con la cuenta que dio mal. A la derecha aparece el **diagnóstico**: un título (al lado, un código chico como D09, que podés buscar en la tabla de abajo), una explicación, una sugerencia y el botón *Ir a configurar*, que te lleva al equipo. *Ver los pasos* muestra el detalle completo.
 
 ![Un ping que falla: a la izquierda el recorrido se detiene en el paso 6; en el centro el diagnóstico D09, «La puerta de enlace está fuera de tu red», con su sugerencia; a la derecha la consola](img/diagnostico.png)
 
@@ -154,7 +155,7 @@ Los switches y puntos de acceso aparecen como «pasa por… sin cambiar la trama
 Cuando hacés un ping, una consulta DNS o una conexión, un punto recorre la topología siguiendo esas mismas tramas: **azul** es el pedido y **verde** es la respuesta que vuelve. Pasa por los switches y los routers del camino, igual que en la lista. Mientras se mueve lleva una etiqueta con el mensaje (por ejemplo *echo request* o *SYN*) y sobre el lienzo aparece la leyenda con los colores de esa operación, que también está debajo de los botones. Donde la prueba falla se abre un destello rojo.
 
 - **DNS:** ves el pedido a tu servidor DNS y, si el nombre es de internet, las consultas del servidor a la raíz, al servidor del TLD y al autoritativo, cada una con su respuesta.
-- **Conectar (TCP):** la **apertura** (SYN, SYN-ACK y ACK) va en **violeta**; después los datos (pedido azul, respuesta verde); y el **cierre** (FIN) va en **naranja**. UDP sólo tiene pedido y respuesta.
+- **Conectar (TCP):** la **apertura** (SYN, SYN-ACK y ACK) va en **violeta**; después los datos (pedido azul, respuesta verde); y el **cierre** (FIN) va en **naranja**. UDP solo tiene pedido y respuesta.
 - **Rechazo:** un RST (puerto cerrado) o una respuesta «no existe» de DNS salen en **rojo**, y la ✗ queda en el equipo que dijo que no.
 
 Debajo del recorrido tenés los controles:
@@ -220,7 +221,7 @@ Si cambiás la red del enlace entre un router y su vecino, cambiá también, en 
 | **R-Casa**, puerto g0/1 | 200.45.7.2 | 200.45.8.2 |
 | **R-Casa**, pestaña **Rutas**: siguiente salto de 0.0.0.0/0 | 200.45.7.1 | 200.45.8.1 |
 
-Si falta el último, el ping de **PC-Casa** a **8.8.8.8** da **D22**. Ese enlace es **/30**: en 200.45.8.0/30 sólo se pueden asignar la .1 y la .2.
+Si falta el último, el ping de **PC-Casa** a **8.8.8.8** da **D22**. Ese enlace es **/30**: en 200.45.8.0/30 solo se pueden asignar la .1 y la .2.
 
 ## Puertos y conexiones (TCP y UDP)
 
@@ -228,7 +229,7 @@ Un **servicio** es un programa que escucha en un **puerto** de un servidor (pest
 
 - el **socket**: tu IP y un puerto efímero (49152 o más) ↔ la IP y el puerto del servidor;
 - en **TCP**, el **handshake de tres pasos** (SYN → SYN-ACK → ACK), el pedido y la respuesta, y el cierre (FIN), con los números de secuencia (`seq`) y de confirmación (`ack`);
-- en **UDP**, sólo los datagramas: no hay conexión ni confirmación.
+- en **UDP**, solo los datagramas: no hay conexión ni confirmación.
 
 Si la red llega pero nadie atiende ese puerto, el resultado es **D31**: en TCP el servidor responde RST («acá no hay nadie»). Fijate en la diferencia con **D33**: ahí no contesta nadie y el SYN se reintenta hasta que se abandona.
 
@@ -249,7 +250,7 @@ Un servidor se agrega desde la paleta (**Servidor**); en su pestaña **DNS** se 
 
 ### Nombres reales de internet (a pedido)
 
-La simulación sólo conoce unos pocos nombres de internet (google.com, wikipedia.org, dns.google y one.one.one.one). Si querés probar con otros, por ejemplo `example.com`, prendé **«Resolver nombres reales (requiere internet)»** en la franja de Simulación, o apretá **«Consultar en el DNS real»** en el diagnóstico. Ese nombre se consulta de verdad a **Cloudflare** (por DNS sobre HTTPS) y el ping, la consulta DNS y Conectar usan la IP real; el recorrido te dice qué respuesta es real.
+La simulación solo conoce unos pocos nombres de internet (google.com, wikipedia.org, dns.google y one.one.one.one). Si querés probar con otros, por ejemplo `example.com`, prendé **«Resolver nombres reales (requiere internet)»** en la franja de Simulación, o apretá **«Consultar en el DNS real»** en el diagnóstico. Ese nombre se consulta de verdad a **Cloudflare** (por DNS sobre HTTPS) y el ping, la consulta DNS y Conectar usan la IP real; el recorrido te dice qué respuesta es real.
 
 Tené en cuenta:
 
@@ -262,11 +263,11 @@ Tené en cuenta:
 
 En la pestaña **Captura** elegís un cable (o todos), apretás **Iniciar captura** y después hacés pings, consultas DNS o conexiones en Simulación. Cada paquete que pase por ese cable aparece numerado, como en Wireshark: origen, destino, protocolo e información (por ejemplo `49612 → 80 [SYN] Seq=1000`). Al tocar uno, ves sus capas: la trama (MAC), el paquete IP (IP y TTL), el segmento TCP o el datagrama UDP (puertos, indicadores) y los datos de la aplicación.
 
-El **filtro** acepta palabras como `icmp`, `tcp`, `udp`, `dns` o `http`, y expresiones como `ip.addr==10.45.7.66`, `ip.src==…`, `ip.dst==…`, `tcp.port==80` o `vlan==10` (sola, `vlan` deja las tramas con etiqueta 802.1Q), separadas por espacios (se tienen que cumplir todas). Una trama etiquetada muestra `[VLAN 10]` en Info y la línea *802.1Q* entre la trama y el paquete IP; con un cable elegido, la etiqueta se ve sólo si ese cable la lleva. La captura guarda los últimos 500 paquetes y no muestra ARP ni DHCP.
+El **filtro** acepta palabras como `icmp`, `tcp`, `udp`, `dns` o `http`, y expresiones como `ip.addr==10.45.7.66`, `ip.src==…`, `ip.dst==…`, `tcp.port==80` o `vlan==10` (sola, `vlan` deja las tramas con etiqueta 802.1Q), separadas por espacios (se tienen que cumplir todas). Una trama etiquetada muestra `[VLAN 10]` en Info y la línea *802.1Q* entre la trama y el paquete IP; con un cable elegido, la etiqueta se ve solo si ese cable la lleva. La captura guarda los últimos 500 paquetes y no muestra ARP ni DHCP.
 
 ## Hub, switch y router: los dominios
 
-Un **hub** (en la Configuración del switch, modelo *Hub de 8 puertos*) repite cada trama por todos sus puertos: la reciben todos y sólo el destino la acepta. Un **switch** la manda sólo por el puerto del destino, gracias a su tabla MAC. Un **router** no deja pasar los broadcast de una red a otra.
+Un **hub** (en la Configuración del switch, modelo *Hub de 8 puertos*) repite cada trama por todos sus puertos: la reciben todos y solo el destino la acepta. Un **switch** la manda solo por el puerto del destino, gracias a su tabla MAC. Un **router** no deja pasar los broadcast de una red a otra.
 
 Abajo a la izquierda del lienzo está siempre la cuenta de dominios (un clic en un número los pinta; con **Dominios** se pliega). La cuenta es la de la red dibujada: un cable caído no la cambia. Apagar un router con bridge sí, porque sus puertos dejan de conmutar entre ellos. El selector **Dominios** de la barra del lienzo pinta y cuenta los **dominios de colisión** (los equipos que comparten el medio: todo lo que cuelga de un hub, o una celda inalámbrica; cada puerto de switch es uno) y los **dominios de broadcast** (hasta dónde llega un broadcast: los corta el router).
 
@@ -339,14 +340,14 @@ Abrí el ejemplo *Velocidad del enlace* y elegí cada cable: el panel dice a cu�
 - **Wi-Fi: estándar.** Un puerto inalámbrico tiene **Estándar Wi-Fi** (802.11b, g, n, ac o ax), y el cable anda al menor de los dos. Los valores son los teóricos de una antena 2×2 y, **dentro del alcance, la distancia no los cambia** (fuera de alcance, el panel lo avisa y no hay comunicación).
 - **Un hub repite bits.** No puede pasar de una velocidad a otra, así que todos los cables de un hub andan a la velocidad del puerto **más lento** de ese dominio de colisión (y nunca más de 100 Mbps). Un switch o un router cortan el efecto. Poné «Hasta 10 Mbps» en una PC del hub del ejemplo y mirá los otros cables; después volvela a *Automática*.
 - **Cortado o apagado.** Un cable cortado, o con una punta apagada o deshabilitada, dice *sin enlace*.
-- **Tiempo de transmisión.** El panel dice cuánto tarda en salir una trama de 1500 bytes: 1,2 ms a 10 Mbps, 120 µs a 100 Mbps, 12 µs a 1 Gbps, 4,8 µs a 2,5 Gbps y 1,2 µs a 10 Gbps. Es sólo el tiempo de poner los bits en el cable; no incluye la latencia ni la demora de los equipos.
+- **Tiempo de transmisión.** El panel dice cuánto tarda en salir una trama de 1500 bytes: 1,2 ms a 10 Mbps, 120 µs a 100 Mbps, 12 µs a 1 Gbps, 4,8 µs a 2,5 Gbps y 1,2 µs a 10 Gbps. Es solo el tiempo de poner los bits en el cable; no incluye la latencia ni la demora de los equipos.
 - **GPON** no negocia: la fibra óptica compartida dice *2,5 Gbps de bajada y 1,25 de subida, compartidos*.
 
 La velocidad se ve y se explica, pero **no cambia el resultado de un ping** ni de ninguna otra prueba del simulador.
 
 ## Wi-Fi: router inalámbrico y punto de acceso
 
-Cada interfaz inalámbrica tiene un modo de radio, que elegís en la pestaña Interfaces del panel derecho. En modo **ap** sostiene la red Wi-Fi (la celda) y admite varios clientes; en modo **cliente** se asocia a un ap; en modo **bridge** une dos puntos a distancia. Dos clientes no se conectan entre sí: siempre hace falta un ap.
+Cada interfaz inalámbrica tiene un modo de radio y un estándar (802.11b a ax, ver *Velocidad de un enlace*), que elegís en la pestaña Interfaces del panel derecho. En modo **ap** sostiene la red Wi-Fi (la celda) y admite varios clientes; en modo **cliente** se asocia a un ap; en modo **bridge** une dos puntos a distancia. Dos clientes no se conectan entre sí: siempre hace falta un ap.
 
 En el ejemplo *Complejo turístico* vas a ver los dos usos. **R1** es un router inalámbrico: su wlan0 en modo ap crea una subred nueva (10.45.7.0/26) para los huéspedes, y R1 enruta entre esa red y las demás. **AP-Admin** es un punto de acceso: cuelga del switch de Administración y extiende al aire una subred que ya existía (10.45.7.64/27). Un AP no enruta, igual que un switch.
 
@@ -362,7 +363,7 @@ Abrí el ejemplo *Barrio con GPON*. Hay tres equipos nuevos:
 
 Un solo hilo de fibra se comparte entre muchas casas, y por eso cada sentido funciona distinto:
 
-- **Bajada (de la OLT a las casas):** es **difusión**. Todas las ONT reciben la misma trama y sólo la destinataria la acepta; viaja cifrada.
+- **Bajada (de la OLT a las casas):** es **difusión**. Todas las ONT reciben la misma trama y solo la destinataria la acepta; viaja cifrada.
 - **Subida (de una casa a la OLT):** es **por turnos** (TDMA). La OLT le asigna a cada ONT cuándo transmitir, así no se pisan.
 
 Hacé un ping de PC-Casa1 a internet y buscá en el recorrido los dos pasos GPON. Después hacé uno a la IP `pon0` de otra casa: el splitter no une dos ONT, así que la trama sube hasta la OLT y vuelve a bajar.

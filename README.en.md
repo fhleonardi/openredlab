@@ -56,6 +56,8 @@ Packet Tracer and GNS3 are the better choice for practicing the Cisco CLI or dyn
 - **TCP and UDP:** connect to HTTP, HTTPS, SSH, FTP or SMTP and see the socket, the three-way handshake and the close; if nothing listens on the port, the diagnosis says the network is fine and the service is not.
 - **Wireshark-style capture:** a *Captura* tab lists what crosses a cable, with a per-layer detail view and display filters (`icmp`, `dns`, `tcp.port==80`, `ip.addr==…`).
 - **Link quality (QoS):** latency, jitter and loss per cable, with ping statistics like the real tool.
+- **Link speed:** each port advertises how fast it can go (copper technology from Fast Ethernet to 10 Gigabit, SFP or SFP+ fiber modules, Wi-Fi standards 802.11b to ax) and the cable runs at the slower of its two ends; a hub drags its whole collision domain down. The cable panel names the limiting end and the time to send a 1500-byte frame. Informational only: it does not change ping results.
+- **Know which exercise is open:** a colored strip under the toolbar says whether the network is a lab (amber) or a VLSM challenge (violet), how many goals or sectors it has, and which button checks it.
 - **GPON:** OLT, splitter and ONT with the optical power budget; when it falls short, the diagnosis says by how many dB.
 - **Break things live:** cut a cable or power off a device, repeat the test, and read the new diagnosis.
 - **Layer-2 loops and collisions** (CSMA/CD) are detected and explained.
