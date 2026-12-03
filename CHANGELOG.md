@@ -18,6 +18,11 @@ Los archivos de red llevan el número de su formato (`version`) y la versión de
 - **Ejemplo ampliado**: *Velocidad del enlace* suma un switch con puertos Gigabit, una fibra de 10 Gbps entre dos switches y un cliente Wi-Fi 802.11n contra un punto de acceso 802.11ac, con tres preguntas más en el enunciado.
 - **Archivos**: el puerto puede llevar `maxMbps` (la capacidad según su medio; el esquema y la guía para IA lo explican) y su tope `velocidadMbps` acepta de 10 a 10000. El formato sigue siendo el 1. **Aviso:** un archivo con un tope de 2500, 5000 o 10000 no se abre en la 1.30.0 (lo rechaza nombrando el puerto); la capacidad `maxMbps`, en cambio, la 1.30.0 la conserva sin efecto. Un valor escrito a mano en la velocidad de un cable Wi-Fi se ignora.
 
+## 1.30.1 — 2026-12-03
+
+- **Al compartir el enlace se ve una captura del simulador**, no sólo el ícono: WhatsApp, LinkedIn y las redes muestran un ping que falla con su diagnóstico. El título y la descripción de la página y de las tres guías dicen mejor qué es (subredes, VLSM, VLAN, NAT, DNS, GPON), y hay un `sitemap.xml` para los buscadores.
+- **Arreglo** en el Autotest: la regla «sin peticiones de red» confundía la dirección canónica de la página con un recurso externo. Ahora la deja pasar y sigue rechazando cualquier otro `<link>` con dirección externa.
+
 ## 1.30.0 — 2026-12-03
 
 - **La velocidad de un enlace la negocian sus puertos** (SRE-1776). Cada puerto Ethernet anuncia hasta dónde llega (1000 Mbps en una PC o un router, 100 en los `fa` de un switch, de un hub y de una cámara) y el cable anda a la menor de sus dos puntas. En **Interfaces**, un puerto de cobre tiene el selector **Velocidad** (*Automática*, *Hasta 100*, *Hasta 10*); elegir un tope no corta el enlace y se puede deshacer. El panel del cable dice a cuánto anda, qué punta lo limita y cuánto tarda en transmitirse una trama de 1500 bytes; los carteles del cable y del puerto muestran la velocidad. Un hub hace andar todo su dominio de colisión a la velocidad de su puerto más lento. Un cable de cobre o de fibra cortado, o con una punta apagada, dice *sin enlace*, y uno GPON, «2,5 Gbps de bajada y 1,25 de subida, compartidos». Es informativo: el ping, la conexión y las demás pruebas dan lo mismo.

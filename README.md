@@ -7,9 +7,38 @@
 
 # OpenRedLab
 
-**Simulador de redes para aprender direccionamiento IP, subredes y diagnóstico.** Armás una red en el navegador, configurás direcciones, máscaras, puertas de enlace y rutas, y al hacer ping ves el recorrido del paquete paso a paso. Si falla, el simulador te dice en qué paso se cortó y por qué.
+**Armá una red en el navegador, hacé ping y mirá en qué paso se corta y por qué.**
 
-**Usalo online:** https://fhleonardi.github.io/openredlab/
+<p align="center">
+  <a href="https://fhleonardi.github.io/openredlab/"><img src="https://img.shields.io/badge/%E2%96%B6%20Probar%20online-fhleonardi.github.io%2Fopenredlab-1d9bd1?style=for-the-badge" alt="Probar online"></a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/fhleonardi/openredlab" alt="Licencia MIT"></a>
+  <a href="https://github.com/fhleonardi/openredlab/releases/latest"><img src="https://img.shields.io/github/v/release/fhleonardi/openredlab?label=versi%C3%B3n" alt="Última versión"></a>
+  <img src="https://img.shields.io/badge/interfaz-espa%C3%B1ol-informational" alt="Interfaz en español">
+  <a href="README.en.md"><img src="https://img.shields.io/badge/README-English-lightgrey" alt="README in English"></a>
+</p>
+
+<p align="center">
+  <img src="docs/img/ping-falla.gif" alt="Se corta el cable hacia Internet, PC-1 hace ping a 8.8.8.8 y el simulador muestra el paquete llegando hasta R-Borde y el diagnóstico: no hay conexión física (D02)" width="860">
+</p>
+
+**Simulador de redes para aprender direccionamiento IP, subredes y diagnóstico.** Configurás direcciones, máscaras, puertas de enlace y rutas, y al hacer ping ves el recorrido del paquete paso a paso. Si falla, el simulador te dice en qué paso se cortó, por qué, y qué revisar.
+
+**Usalo online:** https://fhleonardi.github.io/openredlab/ · [Read this in English](README.en.md)
+
+### Cómo se compara
+
+| | **OpenRedLab** | Cisco Packet Tracer | GNS3 |
+|---|---|---|---|
+| **Instalación** | Ninguna: se abre la página, o un único `index.html` que anda sin conexión | Programa de escritorio; el instalador se baja con una cuenta de Cisco Networking Academy | Programa de escritorio; para equipos reales suele sumar una máquina virtual y las imágenes de los equipos |
+| **Costo** | Gratis, licencia MIT | Gratis, con cuenta de Networking Academy | Gratis y de código abierto (GPLv3); las imágenes de Cisco necesitan licencia propia |
+| **Idioma** | Interfaz y guías en español (README también en inglés) | Varios idiomas, entre ellos español | Interfaz y documentación principalmente en inglés |
+| **Explica por qué falla** | Sí: dice en qué paso se cortó, por qué y qué revisar | Modo simulación: muestra el paquete capa por capa; el motivo lo deducís vos | No: ves lo que responde el equipo real (timeout, unreachable) |
+| **Hasta dónde llega** | Direccionamiento, subredes, VLAN, NAT, DNS, GPON; rutas a mano (sin OSPF ni BGP) | Enrutamiento dinámico y consola de Cisco | Imágenes de equipos reales: llega hasta donde llegue el equipo |
+
+Packet Tracer y GNS3 son la mejor opción para practicar la consola de Cisco o los protocolos de enrutamiento dinámico; OpenRedLab apunta a entender qué le pasa a un paquete y por qué no llega.
 
 No hace falta instalar nada: es un único archivo HTML, sin dependencias y sin conexión a internet. También podés descargar [`index.html`](index.html) y abrirlo con doble clic. Tu trabajo se guarda solo en el navegador: la próxima vez que lo abras, te ofrece recuperarlo.
 
@@ -100,7 +129,7 @@ Para probar, abrí `index.html` en el navegador. El botón **Autotest** muestra 
 | [`docs/`](docs/) | Las guías para alumnos, docentes e IA (los `.html` se generan desde los `.md` con el ensamblador), con sus capturas en `docs/img/` (se rehacen con `node herramientas/capturas.js`) |
 | [`escenarios/`](escenarios/) | Laboratorios y desafíos para importar |
 | [`schema/`](schema/) | El esquema JSON del formato de red (se genera con `node herramientas/esquema.js`) |
-| [`herramientas/`](herramientas/) | El ensamblador de `index.html`, los generadores de capturas y del esquema, y las pruebas del simulador (`pruebas/`) |
+| [`herramientas/`](herramientas/) | El ensamblador de `index.html`, los generadores de capturas, del GIF de esta portada (`gif-portada.js`) y del esquema, y las pruebas del simulador (`pruebas/`) |
 | [`img/`](img/) | Logo (color y blanco), marca y favicons |
 
 ## Versiones

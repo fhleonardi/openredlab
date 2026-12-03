@@ -263,7 +263,8 @@ var Autotest = (function () {
       var imp = "im" + "port";
       var tieneImportFn = new RegExp("\\b" + imp + "\\s*\\(").test(html);
       var srcExt = /<(script|img|iframe)[^>]+\bsrc\s*=\s*["']\s*(https?:|\/\/)/i.test(html);
-      var hrefExt = /<link[^>]+\bhref\s*=\s*["']\s*(https?:|\/\/)/i.test(html);
+      // La dirección canónica (rel="canonical") sólo le dice a los buscadores cuál es la página: no carga nada.
+      var hrefExt = /<link(?![^>]*\brel\s*=\s*["']canonical["'])[^>]+\bhref\s*=\s*["']\s*(https?:|\/\/)/i.test(html);
       var cssUrlExt = /url\s*\(\s*["']?\s*(https?:|\/\/)/i.test(html);
       var problemas = [];
       if (tieneFetch) {

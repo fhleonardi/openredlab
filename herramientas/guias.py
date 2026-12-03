@@ -12,6 +12,14 @@ import re
 GUIAS = ["guia-rapida-alumno", "guia-docente", "guia-ia"]
 TITULOS = {"guia-rapida-alumno": "Guía del alumno", "guia-docente": "Guía para docentes", "guia-ia": "Armar una red con una IA"}
 REPO = "https://github.com/fhleonardi/openredlab"
+SITIO = "https://fhleonardi.github.io/openredlab/"
+IMAGEN = SITIO + "docs/img/social-preview.png"
+# Lo que dicen los buscadores y las vistas previas al compartir cada guía.
+DESCRIPCIONES = {
+    "guia-rapida-alumno": "Guía rápida de OpenRedLab para el alumno: armar una red, configurar direcciones y máscaras, hacer ping, leer el recorrido del paquete y entender por qué falla.",
+    "guia-docente": "Guía de OpenRedLab para docentes: usar el simulador en clase, qué mostrar en cada unidad, armar laboratorios de diagnóstico y desafíos de diseño VLSM, y formato de los archivos.",
+    "guia-ia": "Cómo pedirle a una IA (ChatGPT, Claude, Gemini) que arme una red, un laboratorio o un desafío VLSM para OpenRedLab, con el esquema JSON del formato.",
+}
 
 ESTILO = """
 :root{--fondo:#f7f9fb;--panel:#ffffff;--texto:#14181f;--tenue:#5a6472;--borde:#c9d1dc;--acento:#1a5fb4;--cabecera:#13355e}
@@ -199,6 +207,9 @@ def pagina(texto, nombre):
     """La página completa de una guía, a partir de su Markdown (con fines de línea \\n)."""
     cuerpo = bloques(texto.split("\n"), set(), nombre)
     titulo = re.search(r"^# (.+)$", texto, re.MULTILINE)
+    titulo_pagina = html.escape(titulo.group(1) if titulo else nombre)
+    descripcion = html.escape(DESCRIPCIONES[nombre])
+    direccion = SITIO + "docs/" + nombre + ".html"
     otras_guias = "".join('<a href="%s.html">%s</a>' % (g, TITULOS[g]) for g in GUIAS if g != nombre)
     return "\n".join([
         "<!doctype html>",
@@ -208,6 +219,16 @@ def pagina(texto, nombre):
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         "<title>" + html.escape(titulo.group(1) if titulo else nombre, quote=False) + "</title>",
+        '<meta name="description" content="%s">' % descripcion,
+        '<link rel="canonical" href="%s">' % direccion,
+        '<meta property="og:type" content="article">',
+        '<meta property="og:site_name" content="OpenRedLab">',
+        '<meta property="og:locale" content="es_AR">',
+        '<meta property="og:title" content="%s">' % titulo_pagina,
+        '<meta property="og:description" content="%s">' % descripcion,
+        '<meta property="og:url" content="%s">' % direccion,
+        '<meta property="og:image" content="%s">' % IMAGEN,
+        '<meta name="twitter:card" content="summary_large_image">',
         '<link rel="icon" href="../img/favicon.ico">',
         "<style>",
         ESTILO,
