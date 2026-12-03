@@ -9725,7 +9725,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.31.0";
+  var VERSION_APP = "1.31.1";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -24700,6 +24700,7 @@ var UI = (function () {
       "<li>Reglas: red, protocolo, puerto y entrada.</li>" +
       "<li>TCP sin retransmisiones ni congestión; la QoS es latencia, jitter y pérdida por cable.</li>" +
       "<li>El ping no choca en el hub (las colisiones, en <i>Transmitir a la vez</i>); la captura no muestra ARP ni DHCP.</li>" +
+      "<li>Velocidad de los enlaces: informativa (no cambia ningún resultado); sin dúplex ni módulos de fibra que no coincidan, un hub anda a 100 Mbps como máximo y el Wi-Fi usa valores teóricos de una antena 2×2 que no bajan con la distancia.</li>" +
       "<li>GPON sin longitudes de onda ni ranging; valores ópticos didácticos.</li>" +
       "<li>Internet: una sola para todas las nubes; jerarquía DNS y algunos sitios (IP ilustrativas).</li></ul>"));
     c.appendChild(caja);
@@ -31137,6 +31138,10 @@ var Autotest = (function () {
         if (puerto("r1", libre.id).maxMbps !== undefined || puerto("r1", libre.id).velocidadMbps !== undefined) { prob.push("cambiar el medio de un puerto tiene que borrar su capacidad y su tope"); }
         dice("tras el cambio de medio", panel(), ["Estándar Wi-Fi"]);
       }
+      // La Ayuda cuenta lo que se simplifica de la velocidad.
+      dentro("#sim-tab-inf-ayuda").click();
+      if (!dentro(".siminf") || dentro(".siminf").textContent.indexOf("Velocidad de los enlaces:") < 0) { prob.push("la Ayuda no lista la simplificación de la velocidad"); }
+      dentro("#sim-tab-inf-simulacion").click();
       if (prob.length === 0) { return fila(63, nombre, true, "En el ejemplo, la fibra va a 10 Gbps o a 1 Gbps con un módulo de fábrica, el cobre a 1 Gbps, 5 o 10 Gbps según tecnología y tope, y el Wi-Fi a 300 o 867 Mbps según el estándar; cada cambio se deshace y el panel dice quién limita."); }
       return fila(63, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {

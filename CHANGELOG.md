@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.31.1 — 2026-12-03
+
+- **La Ayuda cuenta lo que simplifica la velocidad** (SRE-1797). La tarjeta «Qué simplifica el simulador» no nombraba la velocidad de los enlaces: ahora dice que es informativa, que no hay dúplex ni módulos de fibra que no coincidan, que un hub anda a 100 Mbps como máximo y que el Wi-Fi usa valores teóricos que no bajan con la distancia.
+- **Capturas de las guías al día**: las de `docs/img/` se rehicieron con la interfaz actual.
+
 ## 1.31.0 — 2026-12-03
 
 - **Todas las velocidades posibles en cada medio** (SRE-1777). Cada puerto elige su capacidad en **Interfaces**: en cobre, la **Tecnología** (Fast Ethernet, Gigabit, 2,5, 5 o 10 Gigabit), con el tope **Velocidad** de siempre (ahora de 10 Mbps a 5 Gbps); en fibra, el **Módulo** (SFP de 1 Gbps o SFP+ de 10 Gbps); en Wi-Fi, el **Estándar** (802.11b, g, n, ac o ax). Sin elegir nada, cada puerto anda como antes, así que las redes de cobre y de fibra no cambian de velocidad (el Wi-Fi sí cambia, ver más abajo). El cable anda a la menor de sus dos puntas en los tres medios, y el panel dice qué punta lo limita: la tecnología, el módulo, el estándar o un tope elegido. En la fibra explica que en la realidad no negocia, y en el Wi-Fi que los valores son teóricos (antena 2×2) y que, dentro del alcance, la distancia no los cambia.

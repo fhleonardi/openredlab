@@ -9172,6 +9172,7 @@ var UI = (function () {
       "<li>Reglas: red, protocolo, puerto y entrada.</li>" +
       "<li>TCP sin retransmisiones ni congestión; la QoS es latencia, jitter y pérdida por cable.</li>" +
       "<li>El ping no choca en el hub (las colisiones, en <i>Transmitir a la vez</i>); la captura no muestra ARP ni DHCP.</li>" +
+      "<li>Velocidad de los enlaces: informativa (no cambia ningún resultado); sin dúplex ni módulos de fibra que no coincidan, un hub anda a 100 Mbps como máximo y el Wi-Fi usa valores teóricos de una antena 2×2 que no bajan con la distancia.</li>" +
       "<li>GPON sin longitudes de onda ni ranging; valores ópticos didácticos.</li>" +
       "<li>Internet: una sola para todas las nubes; jerarquía DNS y algunos sitios (IP ilustrativas).</li></ul>"));
     c.appendChild(caja);
