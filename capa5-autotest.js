@@ -4767,6 +4767,10 @@ var Autotest = (function () {
         if (puerto("r1", libre.id).maxMbps !== undefined || puerto("r1", libre.id).velocidadMbps !== undefined) { prob.push("cambiar el medio de un puerto tiene que borrar su capacidad y su tope"); }
         dice("tras el cambio de medio", panel(), ["Estándar Wi-Fi"]);
       }
+      // La Ayuda cuenta lo que se simplifica de la velocidad.
+      dentro("#sim-tab-inf-ayuda").click();
+      if (!dentro(".siminf") || dentro(".siminf").textContent.indexOf("Velocidad de los enlaces:") < 0) { prob.push("la Ayuda no lista la simplificación de la velocidad"); }
+      dentro("#sim-tab-inf-simulacion").click();
       if (prob.length === 0) { return fila(63, nombre, true, "En el ejemplo, la fibra va a 10 Gbps o a 1 Gbps con un módulo de fábrica, el cobre a 1 Gbps, 5 o 10 Gbps según tecnología y tope, y el Wi-Fi a 300 o 867 Mbps según el estándar; cada cambio se deshace y el panel dice quién limita."); }
       return fila(63, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {
