@@ -330,15 +330,17 @@ Abrí el ejemplo *Dos cables entre switches (bucle)*. Los dos cables que unen lo
 
 ## Velocidad de un enlace: la negocian los puertos
 
-Cada puerto Ethernet anuncia hasta dónde llega, y el cable anda a **la menor velocidad de sus dos puntas**. Se llama *autonegociación*. Un puerto de PC o de router llega a 1000 Mbps, uno de switch (`fa`) a 100: por eso una PC con placa gigabit conectada a un switch de 100 anda a 100.
+Cada puerto anuncia hasta dónde llega, y el cable anda a **la menor velocidad de sus dos puntas**. En Ethernet se llama *autonegociación*. Un puerto de PC o de router llega a 1 Gbps, uno de switch (`fa`) a 100 Mbps: por eso una PC con placa gigabit conectada a un switch de 100 anda a 100 Mbps.
 
-Abrí el ejemplo *Velocidad del enlace* y elegí cada cable: el panel dice a cuánto anda y **qué punta lo limita**. Dos PC unidas directo andan a 1000.
+Abrí el ejemplo *Velocidad del enlace* y elegí cada cable: el panel dice a cuánto anda y **qué punta lo limita**. Dos PC unidas directo andan a 1 Gbps.
 
-- **Elegir un tope.** En la pestaña **Interfaces** de un puerto de cobre, **Velocidad** ofrece *Automática (hasta N)* (su máximo) y *Hasta 100* o *Hasta 10*. Elegir un tope no corta el enlace: lo hace más lento, y se puede deshacer. Un puerto de fibra o de un hub muestra su velocidad y no se elige.
-- **Un hub repite bits.** No puede pasar de una velocidad a otra, así que todos los cables de un hub andan a la velocidad del puerto **más lento** de ese dominio de colisión. Un switch o un router cortan el efecto. Poné «Hasta 10» en una PC del hub del ejemplo y mirá los otros cables; después volvela a *Automática*.
-- **Cortado o apagado.** Un cable de cobre o de fibra cortado, o con una punta apagada o deshabilitada, dice *sin enlace*.
-- **Tiempo de transmisión.** El panel dice cuánto tarda en salir una trama de 1500 bytes: 1,2 ms a 10 Mbps, 120 µs a 100 y 12 µs a 1000. Es sólo el tiempo de poner los bits en el cable; no incluye la latencia ni la demora de los equipos.
-- **GPON y Wi-Fi** no negocian: la fibra óptica compartida dice *2,5 Gbps de bajada y 1,25 de subida, compartidos*, y un cable inalámbrico muestra su propia velocidad.
+- **Cobre: tecnología y velocidad.** En la pestaña **Interfaces**, **Tecnología** dice qué placa tiene el puerto: *Fast Ethernet* (100 Mbps), *Gigabit*, *2,5 Gigabit*, *5 Gigabit* o *10 Gigabit*; «De fábrica» es la que trae el equipo. **Velocidad** pone un tope menor (*Hasta 100 Mbps*, *Hasta 1 Gbps*…) sin cambiar la placa. Elegir no corta el enlace: lo hace más lento, y se puede deshacer. Cambiar la tecnología de un puerto `fa` de un switch a *Gigabit* no le cambia el nombre.
+- **Fibra: módulo.** Un puerto de fibra tiene **Módulo**: *SFP* de 1 Gbps o *SFP+* de 10 Gbps. En la realidad la fibra no negocia: la velocidad la fija el módulo de cada punta, y el simulador toma la menor. Para una fibra de 10 Gbps hacen falta dos módulos SFP+.
+- **Wi-Fi: estándar.** Un puerto inalámbrico tiene **Estándar Wi-Fi** (802.11b, g, n, ac o ax), y el cable anda al menor de los dos. Los valores son los teóricos de una antena 2×2 y, **dentro del alcance, la distancia no los cambia** (fuera de alcance, el panel lo avisa y no hay comunicación).
+- **Un hub repite bits.** No puede pasar de una velocidad a otra, así que todos los cables de un hub andan a la velocidad del puerto **más lento** de ese dominio de colisión (y nunca más de 100 Mbps). Un switch o un router cortan el efecto. Poné «Hasta 10 Mbps» en una PC del hub del ejemplo y mirá los otros cables; después volvela a *Automática*.
+- **Cortado o apagado.** Un cable cortado, o con una punta apagada o deshabilitada, dice *sin enlace*.
+- **Tiempo de transmisión.** El panel dice cuánto tarda en salir una trama de 1500 bytes: 1,2 ms a 10 Mbps, 120 µs a 100 Mbps, 12 µs a 1 Gbps, 4,8 µs a 2,5 Gbps y 1,2 µs a 10 Gbps. Es sólo el tiempo de poner los bits en el cable; no incluye la latencia ni la demora de los equipos.
+- **GPON** no negocia: la fibra óptica compartida dice *2,5 Gbps de bajada y 1,25 de subida, compartidos*.
 
 La velocidad se ve y se explica, pero **no cambia el resultado de un ping** ni de ninguna otra prueba del simulador.
 

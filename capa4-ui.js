@@ -3231,24 +3231,55 @@ var UI = (function () {
     return S.velocidades[e.id] || { clase: "sin-enlace", mbps: null, limitan: [] };
   }
 
+  // Hasta 999 en Mbps; desde 1000, en Gbps con coma y un decimal: «100 Mbps», «1 Gbps», «2,5 Gbps», «1,2 Gbps».
+  function textoMbps(mbps) {
+    return mbps < 1000 ? mbps + " Mbps" : String(Math.round(mbps / 100) / 10).replace(".", ",") + " Gbps";
+  }
+
+  // Cómo se llama lo que fija la capacidad de un puerto en cada medio: la tecnología del cobre, el módulo
+  // de la fibra y el estándar del Wi-Fi.
+  var NOMBRES_CAPACIDAD = {
+    ethernet: { 100: "Fast Ethernet", 1000: "Gigabit Ethernet", 2500: "2,5 Gigabit", 5000: "5 Gigabit", 10000: "10 Gigabit" },
+    fibra: { 1000: "SFP", 10000: "SFP+" },
+    wireless: { 11: "802.11b", 54: "802.11g", 300: "802.11n", 867: "802.11ac", 1201: "802.11ax" }
+  };
+  var ROTULO_CAPACIDAD = { ethernet: "Tecnología", fibra: "Módulo", wireless: "Estándar Wi-Fi" };
+
+  // «Fast Ethernet (100 Mbps)», «SFP+, 10 Gbps» o «802.11n (300 Mbps)».
+  function textoCapacidad(medio, mbps) {
+    var nombre = NOMBRES_CAPACIDAD[medio][mbps];
+    return medio === "fibra" ? nombre + ", " + textoMbps(mbps) : nombre + " (" + textoMbps(mbps) + ")";
+  }
+
   // La velocidad de un cable en una línea: «velocidad 100 Mbps», «sin enlace» o la de GPON.
   function lineaVelocidad(e, rotulo) {
     var v = velocidadCable(e);
     if (v.clase === "gpon") { return TEXTO_GPON; }
-    return rotulo + (v.mbps !== null ? v.mbps + " Mbps" : "sin enlace");
+    return rotulo + (v.mbps !== null ? textoMbps(v.mbps) : "sin enlace");
+  }
+
+  // Quién limita: el tope que se eligió, o lo que lleva el puerto según su medio.
+  function textoLimitante(x, mbps) {
+    var nombre = NOMBRES_CAPACIDAD[x.medio][x.capacidad];
+    var quien = x.interfaz + " de " + nombreDe(x.dispositivo);
+    if (x.tope) { return quien + ", que tiene elegido «Hasta " + textoMbps(mbps) + "»"; }
+    if (x.medio === "fibra") { return quien + ", con módulo " + nombre + " de " + textoMbps(x.capacidad); }
+    return quien + ", de " + (x.medio === "wireless" ? "estándar " : "tecnología ") + textoCapacidad(x.medio, x.capacidad);
   }
 
   // Quién decide la velocidad de un cable que negocia.
   function motivoVelocidad(v) {
-    var lentos = v.limitan.map(function (x) {
-      return x.interfaz + " de " + nombreDe(x.dispositivo) +
-        (x.tope ? ", que tiene elegido «Hasta " + v.mbps + "»" : ", que llega hasta " + v.mbps + " Mbps");
-    }).join("; y ");
+    var lentos = v.limitan.map(function (x) { return textoLimitante(x, v.mbps); }).join("; y ");
+    var texto;
     if (v.hub) {
-      return "Un hub repite bits: todo su dominio de colisión anda a la velocidad del puerto más lento. " +
-        (lentos ? "Acá lo frena " + lentos + "." : "Acá no hay ninguno por debajo de los " + v.mbps + " Mbps del hub.");
+      texto = "Un hub repite bits: todo su dominio de colisión anda a la velocidad del puerto más lento. " +
+        (lentos ? "Acá lo frena " + lentos + "." : "Acá no hay ninguno por debajo de los " + textoMbps(v.mbps) + " del hub.");
+    } else {
+      texto = lentos ? "La limita " + lentos + "." : "Las dos puntas llegan a " + textoMbps(v.mbps) + ".";
     }
-    return lentos ? "La limita " + lentos + "." : "Las dos puntas llegan a " + v.mbps + " Mbps.";
+    if (v.medio === "fibra") { texto += " En la realidad la fibra no negocia: la velocidad la fija el módulo de cada punta, y el simulador toma la menor."; }
+    if (v.medio === "wireless") { texto += " Son velocidades teóricas de una antena 2×2: dentro del alcance, la distancia no las cambia."; }
+    return texto;
   }
 
   // Lo que tarda en salir por el cable una trama de 1500 bytes (12 000 bits).
@@ -3261,7 +3292,7 @@ var UI = (function () {
     var maximo = Motor.maximoPuerto(d, iface);
     if (maximo === null) { return ""; }
     var anuncia = Motor.velocidadPuerto(d, iface);
-    return "velocidad: hasta " + anuncia + " Mbps" + (anuncia < maximo ? " (tope elegido)" : "");
+    return "velocidad: hasta " + textoMbps(anuncia) + (anuncia < maximo ? " (tope elegido)" : "");
   }
 
   function mostrarTipPuerto(ev, d, iface) {
@@ -4422,8 +4453,7 @@ var UI = (function () {
       tipo: S.cableTipo, estado: "up",
       retardoMs: S.cableTipo === "wireless" ? 3 : 1
     };
-    // En cobre y fibra la velocidad sale de los puertos; sólo la radio la lleva escrita.
-    if (nuevo.tipo === "wireless") { nuevo.velocidadMbps = 54; }
+    // La velocidad de un cable sale de sus puertos: no se escribe.
     S.topologia.enlaces.push(nuevo);
     S.cableOrigen = null;
     reconstruirEstado(); renderLienzo(); renderPropiedades();
@@ -5416,6 +5446,8 @@ var UI = (function () {
     selMedio.addEventListener("change", function () {
       empujarHistorial();
       f.medio = selMedio.value;
+      // La capacidad y el tope eran de otro medio.
+      delete f.maxMbps; delete f.velocidadMbps;
       if (f.medio === "wireless") { f.modoRadio = f.modoRadio || "ap"; } else { delete f.modoRadio; }
       var seFueron = f.medio === "wireless" ? descartarSubinterfaces(d, f) : 0;
       reconstruirEstado(); renderTodo();
@@ -5759,29 +5791,45 @@ var UI = (function () {
     return det;
   }
 
-  // El tope que anuncia un puerto de cobre al negociar. En la fibra y en un hub no hay qué elegir.
-  function controlVelocidad(fila, d, f) {
-    if (!Motor.puedeElegir(d, f)) { return; }
-    var maximo = Motor.maximoPuerto(d, f), anuncia = Motor.velocidadPuerto(d, f);
+  // Un selector con su rótulo, en la fila de un puerto.
+  function selectorDePuerto(fila, rotulo, tipo, f, opciones, valor, alElegir) {
     var sel = document.createElement("select");
-    var topes = Motor.VELOCIDADES_TOPE.filter(function (n) { return n < maximo; }).reverse();
-    sel.innerHTML = "<option value=''>Automática (hasta " + maximo + ")</option>" +
-      topes.map(function (n) { return "<option value='" + n + "'>Hasta " + n + "</option>"; }).join("");
-    sel.value = anuncia < maximo ? String(anuncia) : "";
+    sel.innerHTML = opciones.map(function (o) { return "<option value='" + o[0] + "'>" + escapar(o[1]) + "</option>"; }).join("");
+    sel.value = valor;
     sel.className = "velocidad";
-    sel.setAttribute("aria-label", "Velocidad del puerto " + f.id);
-    sel.setAttribute("data-guia", "vel-" + f.id);
-    sel.addEventListener("change", function () {
-      empujarHistorial();
-      if (sel.value) { f.velocidadMbps = Number(sel.value); } else { delete f.velocidadMbps; }
-      reconstruirEstado(); renderTodo();
-      registrar("velocidad", "Puerto " + f.id + " de " + (d.nombre || d.id) + ": velocidad " +
-        (sel.value ? "hasta " + sel.value + " Mbps." : "automática."));
-    });
+    sel.setAttribute("aria-label", rotulo + " del puerto " + f.id);
+    sel.setAttribute("data-guia", tipo + "-" + f.id);
+    sel.addEventListener("change", function () { alElegir(sel.value); });
     var lab = el("label", "enlinea velocidad");
-    lab.appendChild(document.createTextNode("Velocidad"));
+    lab.appendChild(document.createTextNode(rotulo));
     lab.appendChild(sel);
     fila.appendChild(lab);
+  }
+
+  // Lo que lleva un puerto de cobre, de fibra o de Wi-Fi: su tecnología, módulo o estándar, y en el cobre un
+  // tope menor. Un hub o un puerto GPON no tienen nada que elegir.
+  function controlesVelocidad(fila, d, f) {
+    if (!Motor.puedeElegirCapacidad(d, f)) { return; }
+    var medio = f.medio, capacidad = Motor.maximoPuerto(d, f), fabrica = Motor.capacidadDeFabrica(d, f);
+    var rotulo = ROTULO_CAPACIDAD[medio];
+    var partes = function (mbps) { return NOMBRES_CAPACIDAD[medio][mbps] + ", " + textoMbps(mbps); };
+    var opciones = [["", "De fábrica (" + partes(fabrica) + ")"]].concat(Motor.CAPACIDADES[medio].filter(function (n) { return n !== fabrica; }).map(function (n) { return [String(n), textoCapacidad(medio, n)]; }));
+    selectorDePuerto(fila, rotulo, "cap", f, opciones, f.maxMbps !== undefined && Motor.CAPACIDADES[medio].indexOf(f.maxMbps) >= 0 && f.maxMbps !== fabrica ? String(f.maxMbps) : "", function (valor) {
+      empujarHistorial();
+      if (valor) { f.maxMbps = Number(valor); } else { delete f.maxMbps; }
+      reconstruirEstado(); renderTodo();
+      registrar("velocidad", rotulo + " del puerto " + f.id + " de " + (d.nombre || d.id) + ": " + (f.maxMbps ? textoCapacidad(medio, f.maxMbps) : "la de fábrica") + ".");
+    });
+    if (!Motor.puedeElegir(d, f)) { return; }
+    var topes = Motor.TOPES.filter(function (n) { return n < capacidad; }).reverse();
+    var anuncia = Motor.velocidadPuerto(d, f);
+    selectorDePuerto(fila, "Velocidad", "vel", f, [["", "Automática (hasta " + textoMbps(capacidad) + ")"]].concat(topes.map(function (n) { return [String(n), "Hasta " + textoMbps(n)]; })),
+      anuncia < capacidad ? String(anuncia) : "", function (valor) {
+        empujarHistorial();
+        if (valor) { f.velocidadMbps = Number(valor); } else { delete f.velocidadMbps; }
+        reconstruirEstado(); renderTodo();
+        registrar("velocidad", "Puerto " + f.id + " de " + (d.nombre || d.id) + ": velocidad " + (valor ? "hasta " + textoMbps(Number(valor)) + "." : "automática."));
+      });
   }
 
   function panelInterfaces(c, d) {
@@ -5794,8 +5842,8 @@ var UI = (function () {
       var vecinos = vecinosDePuerto(d, f);
       function htmlDatos() {
         var resumenVlan = esSwitchVlan(d) ? resumenVlanPuerto(f) : "";
-        var fija = Motor.puedeElegir(d, f) ? null : Motor.maximoPuerto(d, f);
-        return "<b>" + escapar(f.id) + "</b> · " + escapar(palabraCable(f.medio)) + (fija ? " · Velocidad: " + fija + " Mbps" : "") +
+        var fija = Motor.puedeElegirCapacidad(d, f) ? null : Motor.maximoPuerto(d, f);
+        return "<b>" + escapar(f.id) + "</b> · " + escapar(palabraCable(f.medio)) + (fija ? " · Velocidad: " + textoMbps(fija) : "") +
           "<br>" + (f.ip ? escapar(f.ip + "/" + f.prefijo) + " · " : "") + (vecinos.length ? escapar(textoVecinos(vecinos)) : "sin cable") +
           (resumenVlan ? " · " + escapar(resumenVlan) : "") +
           (estadoPuerto(d, f) === "cortado" ? " · <b>cortado</b>" : "");
@@ -5863,7 +5911,7 @@ var UI = (function () {
         fila.appendChild(labB);
       }
       controlesPuerto(fila, d, f, enl);
-      controlVelocidad(fila, d, f);
+      controlesVelocidad(fila, d, f);
       c.appendChild(fila);
       if (admiteSubinterfaces(d, f)) { c.appendChild(bloqueSubinterfaces(d, f)); }
     });

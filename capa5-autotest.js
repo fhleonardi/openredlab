@@ -4574,15 +4574,15 @@ var Autotest = (function () {
       UI.cargarTopologia(clonar(ejemploPorId("velocidad-enlace").topologia));
       // En Interfaces: un selector por puerto de cobre, texto fijo en la fibra y en el hub.
       interfaces("pc3");
-      if (String(opciones(selector("eth0"))) !== "Automática (hasta 1000),Hasta 100,Hasta 10" || selector("eth0").value !== "") { prob.push("la PC no ofrece Automática (hasta 1000), Hasta 100 y Hasta 10"); }
+      if (String(opciones(selector("eth0"))) !== "Automática (hasta 1 Gbps),Hasta 100 Mbps,Hasta 10 Mbps" || selector("eth0").value !== "") { prob.push("la PC no ofrece Automática (hasta 1 Gbps), Hasta 100 Mbps y Hasta 10 Mbps"); }
       interfaces("sw1");
-      if (String(opciones(selector("fa0/1"))) !== "Automática (hasta 100),Hasta 10") { prob.push("el puerto del switch no ofrece Automática (hasta 100) y Hasta 10"); }
-      if (selector("fib0") || panel().indexOf("Velocidad: 1000 Mbps") < 0) { prob.push("la fibra tiene que decir 1000 Mbps sin selector"); }
+      if (String(opciones(selector("fa0/1"))) !== "Automática (hasta 100 Mbps),Hasta 10 Mbps") { prob.push("el puerto del switch no ofrece Automática (hasta 100 Mbps) y Hasta 10 Mbps"); }
+      if (selector("fib0")) { prob.push("la fibra no lleva tope de velocidad"); }
       interfaces("h1");
       if (document.querySelector(".simprop select[aria-label^='Velocidad del puerto']") || panel().indexOf("Velocidad: 100 Mbps") < 0) { prob.push("el hub tiene que decir 100 Mbps sin selector"); }
       // El panel del cable: a cuánto anda, quién lo limita y cuánto tarda una trama.
       dice("PC-1 al switch", cable("l1"), ["Velocidad: 100 Mbps", "La limita fa0/1 de SW1", "1500 bytes", "120 µs", "latencia"]);
-      dice("entre dos PC", cable("l6"), ["Velocidad: 1000 Mbps", "Las dos puntas llegan a 1000 Mbps", "12 µs"]);
+      dice("entre dos PC", cable("l6"), ["Velocidad: 1 Gbps", "Las dos puntas llegan a 1 Gbps", "12 µs"]);
       dice("en el hub", cable("l4"), ["Velocidad: 10 Mbps", "Un hub repite bits", "eth0 de PC-6", "Hasta 10", "1,2 ms"]);
       // Elegir un tope cambia el cable sin cortarlo, y Deshacer lo devuelve.
       interfaces("pc3");
@@ -4594,7 +4594,7 @@ var Autotest = (function () {
       if (enlaceDe("l6").estado !== "up") { prob.push("elegir un tope cortó el cable"); }
       dentro(".simtools [data-h=deshacer]").click();
       if (puerto("pc3", "eth0").velocidadMbps !== undefined) { prob.push("Deshacer no devuelve el puerto a Automática"); }
-      dice("tras deshacer", cable("l6"), ["Velocidad: 1000 Mbps"]);
+      dice("tras deshacer", cable("l6"), ["Velocidad: 1 Gbps"]);
       interfaces("pc6");
       elegir(selector("eth0"), "");
       if (puerto("pc6", "eth0").velocidadMbps !== undefined) { prob.push("Automática tiene que quitar el tope"); }
@@ -4628,8 +4628,8 @@ var Autotest = (function () {
       boca("pc3", "eth0").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
       boca("pc4", "eth0").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
       var nuevo = UI.topologiaActual().enlaces[UI.topologiaActual().enlaces.length - 1];
-      if (UI.topologiaActual().enlaces.length !== 6 || nuevo.velocidadMbps !== undefined) { prob.push("un cable de cobre nuevo guarda una velocidad"); }
-      else { dice("cable nuevo", cable(nuevo.id), ["Velocidad: 1000 Mbps"]); }
+      if (UI.topologiaActual().enlaces.length !== red.enlaces.length + 1 || nuevo.velocidadMbps !== undefined) { prob.push("un cable de cobre nuevo guarda una velocidad"); }
+      else { dice("cable nuevo", cable(nuevo.id), ["Velocidad: 1 Gbps"]); }
       dentro("svg.lienzo").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       // Todos los ejemplos, y un archivo sin el dato: ningún cable dice «undefined».
       var mudos = [], vistos = { gpon: 0, radio: 0 };
@@ -4649,7 +4649,7 @@ var Autotest = (function () {
           }
           if (e.tipo === "wireless" && e.estado === "up") {
             vistos.radio += 1;
-            if (texto.indexOf("Velocidad: " + (e.velocidadMbps || 54) + " Mbps") < 0) { mudos.push(par[0] + "/" + e.id + " (radio)"); }
+            if (!/Velocidad: \d/.test(texto)) { mudos.push(par[0] + "/" + e.id + " (radio)"); }
           }
         });
       });
@@ -4665,7 +4665,119 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58, crit60, crit61, crit62];
+  function crit63() {
+    var nombre = "La tecnología del cobre, el módulo de la fibra y el estándar del Wi-Fi se eligen por puerto, con Deshacer: el cable anda a la menor punta, en Mbps o Gbps, y el panel dice cuál la limita";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    try {
+      var prob = [];
+      function dentro(selector) { return document.querySelector(selector); }
+      function equipo(id) { return UI.topologiaActual().dispositivos.filter(function (d) { return d.id === id; })[0]; }
+      function puerto(id, p) { return ifaceEn(equipo(id), p); }
+      function interfaces(id) { UI.seleccionar(null); UI.seleccionar(id); dentro("#sim-tab-prop-ifs").click(); }
+      function selector(tipo, p) { return dentro(".simprop select[aria-label='" + tipo + " del puerto " + p + "']"); }
+      function opciones(s) { return s ? Array.prototype.map.call(s.options, function (o) { return o.textContent; }).join(" | ") : "(no hay)"; }
+      function elegir(s, v) { if (s) { s.value = v; s.dispatchEvent(new Event("change", { bubbles: true })); } }
+      function panel() { return dentro(".simprop").textContent; }
+      function cable(id) { UI.seleccionar(null); UI.seleccionarEnlace(id); return panel(); }
+      function deshacer() { dentro(".simtools [data-h=deshacer]").click(); }
+      function dice(donde, texto, partes) {
+        var faltan = partes.filter(function (p) { return texto.indexOf(p) < 0; });
+        if (faltan.length) { prob.push(donde + ": falta «" + faltan.join("», «") + "»"); }
+      }
+      function igual(donde, obtenido, esperado) { if (obtenido !== esperado) { prob.push(donde + ": «" + obtenido + "» y tendría que ser «" + esperado + "»"); } }
+      function sinCosteado() {
+        var n = dentro(".simprop");
+        return n.scrollWidth <= n.clientWidth + 1;
+      }
+      UI.setModo("topologia");
+      UI.seleccionar(null);
+      UI.cargarTopologia(clonar(ejemploPorId("velocidad-enlace").topologia));
+      // Los selectores de cada medio, con sus textos.
+      interfaces("pc3");
+      igual("tecnología de la PC", opciones(selector("Tecnología", "eth0")),
+        "De fábrica (Gigabit Ethernet, 1 Gbps) | Fast Ethernet (100 Mbps) | 2,5 Gigabit (2,5 Gbps) | 5 Gigabit (5 Gbps) | 10 Gigabit (10 Gbps)");
+      igual("velocidad de la PC", opciones(selector("Velocidad", "eth0")), "Automática (hasta 1 Gbps) | Hasta 100 Mbps | Hasta 10 Mbps");
+      if (!sinCosteado()) { prob.push("el panel de Interfaces de la PC se desplaza de costado"); }
+      interfaces("sw1");
+      igual("tecnología del switch", opciones(selector("Tecnología", "fa0/3")).split(" | ")[0], "De fábrica (Fast Ethernet, 100 Mbps)");
+      igual("velocidad del switch", opciones(selector("Velocidad", "fa0/3")), "Automática (hasta 100 Mbps) | Hasta 10 Mbps");
+      igual("módulo de la fibra", opciones(selector("Módulo", "fib0")), "De fábrica (SFP, 1 Gbps) | SFP+, 10 Gbps");
+      igual("el módulo elegido", selector("Módulo", "fib0") && selector("Módulo", "fib0").value, "10000");
+      if (selector("Velocidad", "fib0")) { prob.push("la fibra no lleva tope de velocidad"); }
+      if (!sinCosteado()) { prob.push("el panel de Interfaces del switch se desplaza de costado"); }
+      interfaces("ap1");
+      igual("estándar del punto de acceso", opciones(selector("Estándar Wi-Fi", "wlan0")),
+        "De fábrica (802.11g, 54 Mbps) | 802.11b (11 Mbps) | 802.11n (300 Mbps) | 802.11ac (867 Mbps) | 802.11ax (1,2 Gbps)");
+      if (selector("Velocidad", "wlan0")) { prob.push("el Wi-Fi no lleva tope de velocidad"); }
+      interfaces("h1");
+      if (dentro(".simprop select[aria-label$='del puerto fa0/1']") || panel().indexOf("Velocidad: 100 Mbps") < 0) { prob.push("el hub tiene que decir 100 Mbps y no ofrecer nada para elegir"); }
+      // La fibra: de 10 Gbps entre los switches, y con el módulo de fábrica en una punta, a 1 Gbps.
+      dice("fibra de 10 Gbps", cable("l7"), ["Velocidad: 10 Gbps", "Las dos puntas llegan a 10 Gbps", "1,2 µs", "la fibra no negocia"]);
+      interfaces("sw2");
+      elegir(selector("Módulo", "fib0"), "");
+      if (puerto("sw2", "fib0").maxMbps !== undefined) { prob.push("el módulo de fábrica tiene que borrar el campo"); }
+      dice("fibra con un módulo de fábrica", cable("l7"), ["Velocidad: 1 Gbps", "La limita fib0 de SW2, con módulo SFP de 1 Gbps"]);
+      deshacer();
+      dice("tras deshacer el módulo", cable("l7"), ["Velocidad: 10 Gbps"]);
+      // El cobre: switch gigabit, y la tecnología de fábrica.
+      dice("PC-7 en el switch gigabit", cable("l8"), ["Velocidad: 1 Gbps", "Las dos puntas llegan a 1 Gbps"]);
+      interfaces("sw2");
+      elegir(selector("Tecnología", "fa0/1"), "");
+      dice("switch con la tecnología de fábrica", cable("l8"), ["Velocidad: 100 Mbps", "La limita fa0/1 de SW2, de tecnología Fast Ethernet (100 Mbps)"]);
+      deshacer();
+      // Wi-Fi: el cliente 802.11n limita; con 802.11ax limita el AP 802.11ac.
+      dice("Wi-Fi", cable("l10"), ["Velocidad: 300 Mbps", "La limita wlan0 de PC-8, de estándar 802.11n (300 Mbps)", "teóricas"]);
+      interfaces("pc8");
+      elegir(selector("Estándar Wi-Fi", "wlan0"), "1201");
+      dice("Wi-Fi con 802.11ax", cable("l10"), ["Velocidad: 867 Mbps", "La limita wlan0 de AP-1, de estándar 802.11ac (867 Mbps)"]);
+      deshacer();
+      dice("tras deshacer el estándar", cable("l10"), ["Velocidad: 300 Mbps"]);
+      // 10 Gigabit en las dos PC directas, y un tope.
+      interfaces("pc3");
+      elegir(selector("Tecnología", "eth0"), "10000");
+      dice("sólo una punta de 10 Gigabit", cable("l6"), ["Velocidad: 1 Gbps", "La limita eth0 de PC-4, de tecnología Gigabit Ethernet (1 Gbps)"]);
+      interfaces("pc4");
+      elegir(selector("Tecnología", "eth0"), "10000");
+      dice("las dos de 10 Gigabit", cable("l6"), ["Velocidad: 10 Gbps", "Las dos puntas llegan a 10 Gbps", "1,2 µs"]);
+      interfaces("pc3");
+      igual("topes de una PC de 10 Gigabit", opciones(selector("Velocidad", "eth0")),
+        "Automática (hasta 10 Gbps) | Hasta 5 Gbps | Hasta 2,5 Gbps | Hasta 1 Gbps | Hasta 100 Mbps | Hasta 10 Mbps");
+      elegir(selector("Velocidad", "eth0"), "5000");
+      dice("con un tope de 5 Gbps", cable("l6"), ["Velocidad: 5 Gbps", "La limita eth0 de PC-3, que tiene elegido «Hasta 5 Gbps»", "2,4 µs"]);
+      // Bajar la tecnología bajo el tope: el tope sigue guardado y no tiene efecto.
+      interfaces("pc3");
+      if (Array.prototype.some.call(selector("Tecnología", "eth0").options, function (o) { return o.value === "1000"; })) { prob.push("la tecnología de fábrica no se repite en la lista"); }
+      elegir(selector("Tecnología", "eth0"), "");
+      if (puerto("pc3", "eth0").maxMbps !== undefined) { prob.push("elegir la tecnología de fábrica tiene que borrar el campo"); }
+      igual("velocidad con la tecnología bajada", selector("Velocidad", "eth0").value, "");
+      dice("con la tecnología bajada", cable("l6"), ["Velocidad: 1 Gbps"]);
+      if (puerto("pc3", "eth0").velocidadMbps !== 5000) { prob.push("el tope guardado se tendría que conservar"); }
+      // Cambiar el medio de un puerto borra lo que no corresponde.
+      var r8 = clonar(ejemploPorId("router-8").topologia);
+      var libre = r8.dispositivos.filter(function (d) { return d.id === "r1"; })[0].interfaces.filter(function (f) {
+        return f.medio === "ethernet" && !r8.enlaces.some(function (e) { return (e.a.dispositivo === "r1" && e.a.interfaz === f.id) || (e.b.dispositivo === "r1" && e.b.interfaz === f.id); });
+      })[0];
+      if (!libre) { prob.push("no hay un puerto libre para probar el cambio de medio"); }
+      else {
+        libre.maxMbps = 10000; libre.velocidadMbps = 100;
+        UI.seleccionar(null); UI.cargarTopologia(r8);
+        interfaces("r1");
+        elegir(dentro(".simprop select[aria-label='Medio del puerto " + libre.id + "']"), "wireless");
+        if (puerto("r1", libre.id).maxMbps !== undefined || puerto("r1", libre.id).velocidadMbps !== undefined) { prob.push("cambiar el medio de un puerto tiene que borrar su capacidad y su tope"); }
+        dice("tras el cambio de medio", panel(), ["Estándar Wi-Fi"]);
+      }
+      if (prob.length === 0) { return fila(63, nombre, true, "En el ejemplo, la fibra va a 10 Gbps o a 1 Gbps con un módulo de fábrica, el cobre a 1 Gbps, 5 o 10 Gbps según tecnología y tope, y el Wi-Fi a 300 o 867 Mbps según el estándar; cada cambio se deshace y el panel dice quién limita."); }
+      return fila(63, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(63, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { UI.seleccionar(null); UI.cargarTopologia(antes); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58, crit60, crit61, crit62, crit63];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);

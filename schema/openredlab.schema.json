@@ -179,9 +179,28 @@
             null,
             10,
             100,
-            1000
+            1000,
+            2500,
+            5000,
+            10000
           ],
-          "description": "Tope que anuncia un puerto de cobre al negociar (no en un hub). Sin esto, Automática: su máximo."
+          "description": "Tope que anuncia un puerto de cobre al negociar (no en un hub). Sin esto, Automática: su capacidad."
+        },
+        "maxMbps": {
+          "enum": [
+            null,
+            11,
+            54,
+            100,
+            300,
+            867,
+            1000,
+            1201,
+            2500,
+            5000,
+            10000
+          ],
+          "description": "Capacidad del puerto, según su medio. Cobre (tecnología): 100, 1000, 2500, 5000, 10000. Fibra (módulo): 1000, 10000. Inalámbrico (estándar, velocidad teórica): 11, 54, 300, 867, 1201. Sin esto, la de fábrica (cobre de switch y cámara 100, otro cobre 1000, fibra 1000, Wi-Fi 54). Un valor de otro medio no tiene efecto; un hub anda siempre a 100."
         },
         "nat": {
           "type": [
@@ -3870,7 +3889,7 @@
         "velocidadMbps": {
           "type": "number",
           "minimum": 0,
-          "description": "En cables de cobre o fibra (no GPON) la calcula el simulador con los puertos; lo que se escriba se ignora."
+          "description": "En cables que no son GPON (cobre, fibra o inalámbrico) la calcula el simulador con los puertos; lo que se escriba se ignora."
         },
         "retardoMs": {
           "type": "number",

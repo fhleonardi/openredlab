@@ -76,17 +76,29 @@ footer{color:var(--tenue)}
 <tbody>
 <tr><td>La red</td><td><code>version</code>, <code>dispositivos</code>, <code>enlaces</code></td><td><code>nombre</code>, <code>enunciado</code>, <code>escenario</code></td></tr>
 <tr><td>Cada equipo</td><td><code>id</code>, <code>tipo</code>, <code>x</code>, <code>y</code>, <code>encendido</code>, <code>interfaces</code></td><td><code>nombre</code>, <code>gateway</code>, <code>dns</code>, <code>rutas</code>, <code>dhcp</code></td></tr>
-<tr><td>Cada puerto</td><td><code>id</code>, <code>medio</code>, <code>habilitada</code>, <code>prefijo</code></td><td><code>nombre</code>, <code>modo</code>, <code>ip</code>, <code>mac</code>, <code>velocidadMbps</code></td></tr>
+<tr><td>Cada puerto</td><td><code>id</code>, <code>medio</code>, <code>habilitada</code>, <code>prefijo</code></td><td><code>nombre</code>, <code>modo</code>, <code>ip</code>, <code>mac</code>, <code>maxMbps</code>, <code>velocidadMbps</code></td></tr>
 <tr><td>Cada cable</td><td><code>id</code>, <code>a</code>, <code>b</code>, <code>tipo</code>, <code>estado</code></td><td><code>retardoMs</code>, <code>nombre</code></td></tr>
 </tbody>
 </table></div>
 <p><strong>Valores vacíos:</strong> una IP, una puerta de enlace o un DNS sin configurar van en <code>null</code> (se acepta <code>""</code>); <code>rutas</code> en <code>[]</code>; <code>dhcp</code> y <code>escenario</code> en <code>null</code>. En un registro DNS no puede quedar nada vacío.</p>
 <h3 id="velocidad-de-los-enlaces">Velocidad de los enlaces</h3>
 <ul>
-<li>Un cable de cobre o de fibra anda a la <strong>menor velocidad de sus dos puntas</strong>. Máximos por puerto: los <code>fa</code> de un switch o de un hub y los de una cámara, 100 Mbps; el resto del cobre (PC, servidor, router, firewall, punto de acceso, ONT, internet y el <code>up1</code> de la OLT), 1000; la fibra, 1000. Un hub hace andar todo su dominio de colisión a la velocidad de su puerto más lento. La red óptica GPON y los puertos inalámbricos no negocian.</li>
-<li>Para que un equipo anuncie menos de su máximo, un puerto de cobre que no sea de un hub puede llevar <code>"velocidadMbps": 10</code> (o <code>100</code>, o <code>1000</code>). Sin ese campo (o con <code>null</code>) anuncia su máximo; uno igual o mayor al máximo no cambia nada. Cualquier otro número rechaza el archivo.</li>
-<li>La velocidad del cable no se escribe: se calcula. No hace falta que coincida con nada.</li>
-<li>Es informativa: el ping, la conexión y el resto de las pruebas dan lo mismo con cualquier velocidad.</li>
+<li>Un cable de cobre, de fibra o inalámbrico (no GPON) anda a la <strong>menor velocidad de sus dos puntas</strong>. Cada puerto dice hasta dónde llega con <code>"maxMbps"</code>; sin ese campo (o con <code>null</code>) vale el de fábrica:</li>
+</ul>
+<div class="tabla"><table>
+<thead><tr><th>Medio</th><th>Qué es <code>maxMbps</code></th><th>Valores (Mbps)</th><th>De fábrica</th></tr></thead>
+<tbody>
+<tr><td>Cobre (<code>ethernet</code>)</td><td>La tecnología: Fast Ethernet, Gigabit, 2,5, 5 y 10 Gigabit</td><td>100, 1000, 2500, 5000, 10000</td><td>100 en los <code>fa</code> de un switch o de un hub y en una cámara; 1000 en el resto (PC, servidor, router, firewall, punto de acceso, ONT, internet y el <code>up1</code> de la OLT)</td></tr>
+<tr><td>Fibra (<code>fibra</code>, no GPON)</td><td>El módulo: SFP (1 Gbps) o SFP+ (10 Gbps)</td><td>1000, 10000</td><td>1000</td></tr>
+<tr><td>Inalámbrico (<code>wireless</code>)</td><td>El estándar: 802.11b, g, n, ac, ax (velocidades teóricas de una antena 2×2)</td><td>11, 54, 300, 867, 1201</td><td>54</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>Un puerto de cobre que no sea de un hub puede llevar además <code>"velocidadMbps"</code>: un <strong>tope</strong> menor que su capacidad (10, 100, 1000, 2500, 5000 o 10000). Sin él anda a su capacidad; un tope igual o mayor no cambia nada. La fibra y el Wi-Fi no llevan tope.</li>
+<li>Un hub anda siempre a 100 y todo su dominio de colisión, a la velocidad del puerto más lento; ignora estos campos. La red óptica GPON no negocia.</li>
+<li>Un valor que existe en otro medio (por ejemplo <code>867</code> en un puerto de cobre) se ignora; un número que no está en ninguna lista rechaza el archivo.</li>
+<li>La velocidad del <strong>cable</strong> no se escribe: el simulador la calcula, y lo que pongas en <code>velocidadMbps</code> de un cable de cobre, de fibra o inalámbrico se ignora.</li>
+<li>Es informativa: el ping, la conexión y las demás pruebas dan lo mismo con cualquier velocidad.</li>
 </ul>
 <h3 id="redes-inalámbricas">Redes inalámbricas</h3>
 <ul>

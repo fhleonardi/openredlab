@@ -10,6 +10,14 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.31.0 — 2026-12-03
+
+- **Todas las velocidades posibles en cada medio** (SRE-1777). Cada puerto elige su capacidad en **Interfaces**: en cobre, la **Tecnología** (Fast Ethernet, Gigabit, 2,5, 5 o 10 Gigabit), con el tope **Velocidad** de siempre (ahora de 10 Mbps a 5 Gbps); en fibra, el **Módulo** (SFP de 1 Gbps o SFP+ de 10 Gbps); en Wi-Fi, el **Estándar** (802.11b, g, n, ac o ax). Sin elegir nada, cada puerto anda como antes, así que las redes de cobre y de fibra no cambian de velocidad (el Wi-Fi sí cambia, ver más abajo). El cable anda a la menor de sus dos puntas en los tres medios, y el panel dice qué punta lo limita: la tecnología, el módulo, el estándar o un tope elegido. En la fibra explica que en la realidad no negocia, y en el Wi-Fi que los valores son teóricos (antena 2×2) y que, dentro del alcance, la distancia no los cambia.
+- **Unidades**: desde 1000 Mbps las velocidades se escriben en Gbps («1 Gbps», «2,5 Gbps»), y el tiempo de una trama de 1500 bytes sale a cualquier velocidad (4,8 µs a 2,5 Gbps, 1,2 µs a 10 Gbps).
+- **Wi-Fi calculado**: la velocidad de un cable inalámbrico ya no se lee del archivo, como pasa con el cobre y la fibra; sale de los estándares de sus dos radios (54 Mbps sin elegir). Un cable Wi-Fi cortado, o con una punta apagada o con la radio deshabilitada, dice *sin enlace* (antes mostraba siempre su velocidad). Los laboratorios publicados `lab1`, `lab2` y `lab3` y el desafío termal traían 100 Mbps escrito en sus cables Wi-Fi: ahora muestran 54.
+- **Ejemplo ampliado**: *Velocidad del enlace* suma un switch con puertos Gigabit, una fibra de 10 Gbps entre dos switches y un cliente Wi-Fi 802.11n contra un punto de acceso 802.11ac, con tres preguntas más en el enunciado.
+- **Archivos**: el puerto puede llevar `maxMbps` (la capacidad según su medio; el esquema y la guía para IA lo explican) y su tope `velocidadMbps` acepta de 10 a 10000. El formato sigue siendo el 1. **Aviso:** un archivo con un tope de 2500, 5000 o 10000 no se abre en la 1.30.0 (lo rechaza nombrando el puerto); la capacidad `maxMbps`, en cambio, la 1.30.0 la conserva sin efecto. Un valor escrito a mano en la velocidad de un cable Wi-Fi se ignora.
+
 ## 1.30.1 — 2026-12-03
 
 - **Al compartir el enlace se ve una captura del simulador**, no sólo el ícono: WhatsApp, LinkedIn y las redes muestran un ping que falla con su diagnóstico. El título y la descripción de la página y de las tres guías dicen mejor qué es (subredes, VLSM, VLAN, NAT, DNS, GPON), y hay un `sitemap.xml` para los buscadores.

@@ -33,17 +33,26 @@ Preguntá lo que falte, de a pocas preguntas, y no inventes datos que cambien el
 |---|---|---|
 | La red | `version`, `dispositivos`, `enlaces` | `nombre`, `enunciado`, `escenario` |
 | Cada equipo | `id`, `tipo`, `x`, `y`, `encendido`, `interfaces` | `nombre`, `gateway`, `dns`, `rutas`, `dhcp` |
-| Cada puerto | `id`, `medio`, `habilitada`, `prefijo` | `nombre`, `modo`, `ip`, `mac`, `velocidadMbps` |
+| Cada puerto | `id`, `medio`, `habilitada`, `prefijo` | `nombre`, `modo`, `ip`, `mac`, `maxMbps`, `velocidadMbps` |
 | Cada cable | `id`, `a`, `b`, `tipo`, `estado` | `retardoMs`, `nombre` |
 
 **Valores vacíos:** una IP, una puerta de enlace o un DNS sin configurar van en `null` (se acepta `""`); `rutas` en `[]`; `dhcp` y `escenario` en `null`. En un registro DNS no puede quedar nada vacío.
 
 ### Velocidad de los enlaces
 
-- Un cable de cobre o de fibra anda a la **menor velocidad de sus dos puntas**. Máximos por puerto: los `fa` de un switch o de un hub y los de una cámara, 100 Mbps; el resto del cobre (PC, servidor, router, firewall, punto de acceso, ONT, internet y el `up1` de la OLT), 1000; la fibra, 1000. Un hub hace andar todo su dominio de colisión a la velocidad de su puerto más lento. La red óptica GPON y los puertos inalámbricos no negocian.
-- Para que un equipo anuncie menos de su máximo, un puerto de cobre que no sea de un hub puede llevar `"velocidadMbps": 10` (o `100`, o `1000`). Sin ese campo (o con `null`) anuncia su máximo; uno igual o mayor al máximo no cambia nada. Cualquier otro número rechaza el archivo.
-- La velocidad del cable no se escribe: se calcula. No hace falta que coincida con nada.
-- Es informativa: el ping, la conexión y el resto de las pruebas dan lo mismo con cualquier velocidad.
+- Un cable de cobre, de fibra o inalámbrico (no GPON) anda a la **menor velocidad de sus dos puntas**. Cada puerto dice hasta dónde llega con `"maxMbps"`; sin ese campo (o con `null`) vale el de fábrica:
+
+| Medio | Qué es `maxMbps` | Valores (Mbps) | De fábrica |
+|---|---|---|---|
+| Cobre (`ethernet`) | La tecnología: Fast Ethernet, Gigabit, 2,5, 5 y 10 Gigabit | 100, 1000, 2500, 5000, 10000 | 100 en los `fa` de un switch o de un hub y en una cámara; 1000 en el resto (PC, servidor, router, firewall, punto de acceso, ONT, internet y el `up1` de la OLT) |
+| Fibra (`fibra`, no GPON) | El módulo: SFP (1 Gbps) o SFP+ (10 Gbps) | 1000, 10000 | 1000 |
+| Inalámbrico (`wireless`) | El estándar: 802.11b, g, n, ac, ax (velocidades teóricas de una antena 2×2) | 11, 54, 300, 867, 1201 | 54 |
+
+- Un puerto de cobre que no sea de un hub puede llevar además `"velocidadMbps"`: un **tope** menor que su capacidad (10, 100, 1000, 2500, 5000 o 10000). Sin él anda a su capacidad; un tope igual o mayor no cambia nada. La fibra y el Wi-Fi no llevan tope.
+- Un hub anda siempre a 100 y todo su dominio de colisión, a la velocidad del puerto más lento; ignora estos campos. La red óptica GPON no negocia.
+- Un valor que existe en otro medio (por ejemplo `867` en un puerto de cobre) se ignora; un número que no está en ninguna lista rechaza el archivo.
+- La velocidad del **cable** no se escribe: el simulador la calcula, y lo que pongas en `velocidadMbps` de un cable de cobre, de fibra o inalámbrico se ignora.
+- Es informativa: el ping, la conexión y las demás pruebas dan lo mismo con cualquier velocidad.
 
 ### Redes inalámbricas
 
