@@ -3,9 +3,10 @@
 Scripts de verificación. Se corren desde la raíz del repo con Node (versión 22 o más nueva, por `fetch` y `WebSocket`). Las pruebas por CDP necesitan Google Chrome; si no está en la ruta habitual, indicarlo con la variable `CHROME_PATH`.
 
 - `node herramientas/esquema.js --verificar`: comprueba que `schema/openredlab.schema.json` y la tabla de puertos de `docs/guia-ia.md` estén al día, que los ejemplos, los escenarios y el ejemplo de la guía cumplan el esquema (y se importen), y que el esquema rechace errores típicos. Sin `--verificar`, los regenera; después hay que correr `python herramientas/ensamblar.py`, que rehace la página de la guía.
-- `node herramientas/pruebas/correr.js`: autopruebas de las capas 1 a 3, en Node y sin UI (63 + 497 + 373 = 933 con la 1.30.0). También sirve de módulo: `require('./correr.js')` devuelve `{Red, Motor, Escenarios}`.
+- `node herramientas/pruebas/correr.js`: autopruebas de las capas 1 a 3, en Node y sin UI (63 + 517 + 381 = 961 con la 1.31.0). También sirve de módulo: `require('./correr.js')` devuelve `{Red, Motor, Escenarios}`.
 - `node herramientas/pruebas/revisar.js [filtro]`: resume cada escenario de `escenarios/` (y de `escenarios-docente/`, si existe): validación, matriz de pings, objetivos, desafío, DHCP e ida y vuelta de exportar e importar. Sirve para detectar cambios de comportamiento comparando la salida con una línea base.
 - `node herramientas/pruebas/diferencial.js [ref]`: compara el motor de una referencia de git (por defecto `main`) con el del disco: ping y Conectar TCP 80 desde cada equipo a cada IP de cada escenario. Lista cada caso que cambió.
+- `node herramientas/pruebas/velocidades.js [ref]`: compara la velocidad de cada cable (`Motor.velocidades`) de una referencia de git (por defecto `origin/main`) con la del disco, en todos los ejemplos y escenarios. Una red sin tecnología, módulo ni estándar elegidos tiene que dar lo mismo que antes; las que usan `maxMbps` no se comparan. Lista aparte, como esperadas, las diferencias de un cable Wi-Fi con otro dato escrito, o cortado o con una punta apagada. Sale con 1 si hay una diferencia que no es esa.
 - `node herramientas/pruebas/dos-sitios.js`: dos sitios unidos por internet (SRE-1031). La última línea, con el sitio B desconectado, tiene que dar Conectar en `false` con D34: el cruce por internet no llega al servidor.
 - `node herramientas/pruebas/redireccion.js`: caso de SRE-1021, servidor publicado con una redirección de puertos en el router de borde.
 - `node herramientas/pruebas/autotest-cdp.js [url] [carpeta-de-perfil]`: corre `Autotest.correr({tecnico:true})` en un Chrome headless propio, a 1400 × 900 (el criterio 54 sólo comprueba la ubicación de la ficha desde 1400 × 800; su detalle dice si lo hizo). Sin argumentos usa el `index.html` del repo.
@@ -24,4 +25,4 @@ La línea base depende de qué escenarios hay en disco: si falta `escenarios-doc
 
 ## Autotest en el navegador
 
-Abrir `index.html` y ejecutar `Autotest.correr({tecnico:true})` en la consola. Da 995/995: 933 pruebas internas de las capas 1 a 3 más 62 criterios (con la 1.30.0).
+Abrir `index.html` y ejecutar `Autotest.correr({tecnico:true})` en la consola. Da 1024/1024: 961 pruebas internas de las capas 1 a 3 más 63 criterios (con la 1.31.0).

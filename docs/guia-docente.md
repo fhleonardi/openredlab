@@ -73,7 +73,7 @@ Abrí el resultado con **Importar**, acomodalo con **Ordenar** si hace falta y r
 |---|---|---|---|
 | 7 | Topologías y alcance | *Estrella*, *Bus*, *Malla*, *Dos LAN unidas por una WAN* | Cable caído (D02) |
 | 7 | Dispositivos y dominios | Cualquiera, con el selector **Dominios** y **Puertos: nombre** | Cambiar un switch por un hub |
-| 7 | Velocidad de un enlace (autonegociación) | *Velocidad del enlace* | — (se trabaja con el selector **Velocidad** de Interfaces) |
+| 7 | Velocidad de un enlace (autonegociación) | *Velocidad del enlace* | — (se trabaja con **Tecnología**, **Módulo**, **Estándar Wi-Fi** y **Velocidad** de Interfaces) |
 | 7 | Redes de acceso: fibra hasta el hogar | *Barrio con GPON* | Cable de una casa caído (D02) |
 | 8 | Modelos de capas y encapsulamiento | *Dos subredes*, *Complejo turístico* | — (se trabaja con *Cómo viaja el paquete*) |
 | 9 | Direccionamiento, subnetting y VLSM | *Complejo turístico*, *Desafío VLSM (complejo)*, con **Dominios → Redes IP** | Máscara incorrecta, puerta de enlace incorrecta, ruta faltante, IP duplicada |
@@ -131,14 +131,17 @@ Simplificaciones: no hay longitudes de onda, ranging, asignación dinámica de t
 
 En el archivo, la OLT es un `switch-l2` con `"modelo": "olt"`, la ONT un `router` con `"modelo": "ont"`, el splitter el tipo `"splitter"` (1:32 con `"modelo": "1x32"`) y la longitud de un cable es `"distanciaKm"` (1 si falta). Una red con estos equipos no se abre en versiones anteriores a la 1.14.0.
 
-**Velocidad de un enlace (autonegociación).** El ejemplo *Velocidad del enlace* muestra que la velocidad de un cable no es una propiedad suya: sale de lo que anuncia cada puerto, y anda a la menor de sus dos puntas. Un puerto de PC o router llega a 1000 Mbps; los `fa` de un switch, de un hub y de una cámara, a 100. El panel de cada cable dice a cuánto anda y qué punta lo limita, y en **Interfaces** cada puerto de cobre (menos el de un hub) permite elegir *Hasta 100* o *Hasta 10* para ver cómo cambia. Elegir un tope no corta el enlace. Para trabajarlo:
+**Velocidad de un enlace (autonegociación).** El ejemplo *Velocidad del enlace* muestra que la velocidad de un cable no es una propiedad suya: sale de lo que anuncia cada puerto, y anda a la menor de sus dos puntas. De fábrica, un puerto de PC o router llega a 1 Gbps; los `fa` de un switch, de un hub y de una cámara, a 100 Mbps. En **Interfaces** cada puerto elige su capacidad (en cobre, la **Tecnología**: Fast Ethernet, Gigabit, 2,5, 5 o 10 Gigabit; en fibra, el **Módulo** SFP o SFP+; en Wi-Fi, el **Estándar**: 802.11b, g, n, ac o ax) y, en cobre, un tope **Velocidad** menor. El panel de cada cable dice a cuánto anda, qué punta lo limita y cuánto tarda en transmitirse una trama de 1500 bytes. Elegir no corta el enlace. Para trabajarlo:
 
-1. Pedir que **predigan** la velocidad de cada cable del ejemplo (PC-1 al switch, PC-3 a PC-4, PC-5 al hub) y justifiquen quién limita, antes de elegirlo.
-2. En PC-6 pasar *Hasta 10* a *Automática* y ver qué cambia en los cables del hub y cuáles no (los del switch quedan igual).
-3. Comparar el tiempo de transmisión de una trama de 1500 bytes a 10, 100 y 1000 Mbps (1,2 ms, 120 µs y 12 µs) y discutir cuándo se nota: a 84 bytes del ping serían unos 67 µs a 10 Mbps. El simulador no suma ese tiempo al ping.
+1. Pedir que **predigan** la velocidad de cada cable del ejemplo (PC-1 al switch, PC-3 a PC-4, PC-5 al hub, la fibra, PC-7 y el Wi-Fi) y justifiquen quién limita, antes de elegirlo.
+2. En PC-6 pasar *Hasta 10 Mbps* a *Automática* y ver qué cambia en los cables del hub y cuáles no (los del switch quedan igual).
+3. Comparar el tiempo de transmisión de una trama de 1500 bytes a 10 Mbps, 100 Mbps, 1 Gbps y 10 Gbps (1,2 ms, 120 µs, 12 µs y 1,2 µs) y discutir cuándo se nota: a 84 bytes del ping serían unos 67 µs a 10 Mbps. El simulador no suma ese tiempo al ping.
 4. Cortar el cable de PC-6 con *Cortar cable* y ver que los otros cables del hub recuperan velocidad.
+5. En la fibra entre SW1 y SW2, poner un módulo de fábrica (SFP de 1 Gbps) en una punta y ver que baja a 1 Gbps; discutir por qué en la realidad la fibra no se «negocia» hacia abajo y qué pasaría si los módulos no coincidieran.
+6. En fa0/1 de SW2 (Gigabit) poner la tecnología de fábrica y ver cómo PC-7 pasa de 1 Gbps a 100 Mbps: la placa de la PC no cambia, el cuello de botella es el switch.
+7. Pasar PC-8 de 802.11n a 802.11ax y ver que ahora limita el AP (802.11ac); discutir por qué estos valores son teóricos y cómo bajan en la práctica con la distancia, la interferencia y los demás equipos de la celda (el simulador no lo modela).
 
-Simplificaciones: la velocidad es informativa y no cambia el ping, la captura ni las pruebas; no hay dúplex ni desacuerdo de dúplex, ni velocidad fija en una sola punta, ni agregación de enlaces. **Un hub anda a la velocidad de su puerto más lento en todo el dominio de colisión** (un hub repite bits y no puede convertir entre velocidades); en un equipo real un hub de doble velocidad se comporta distinto. Los puertos GPON y los inalámbricos no negocian. Con la red guardada en un archivo, el `velocidadMbps` de un cable de cobre o de fibra se ignora al abrirlo y se escribe calculado al exportar; si un archivo viejo traía otro valor, se verá el que corresponde a sus puertos.
+Simplificaciones: la velocidad es informativa y no cambia el ping, la captura ni las pruebas; no hay dúplex ni desacuerdo de dúplex, ni velocidad fija en una sola punta, ni módulos de fibra que no coincidan y dejen el enlace sin luz, ni agregación de enlaces. **Un hub anda a la velocidad de su puerto más lento en todo el dominio de colisión, y siempre a 100 Mbps como máximo** (un hub repite bits y no puede convertir entre velocidades); en un equipo real un hub de doble velocidad se comporta distinto. Los puertos GPON no negocian. El Wi-Fi usa valores teóricos de una antena 2×2 y una celda no comparte el aire entre sus clientes. Con la red guardada en un archivo, el `velocidadMbps` de un cable que no es GPON se ignora al abrirlo y se escribe calculado al exportar; la capacidad de cada puerto se guarda en su `maxMbps`.
 
 ### Unidad 8: modelos de capas
 
