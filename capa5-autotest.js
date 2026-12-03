@@ -993,7 +993,7 @@ var Autotest = (function () {
         });
         return mejor;
       }
-      var dibujos = capaEn.querySelectorAll("line,path");
+      var dibujos = capaEn.querySelectorAll("line,path,polyline");
       if (!dibujos.length) {
         return fila(15, nombre, false, "No se encontraron líneas de enlace en la capa de enlaces.");
       }
@@ -1006,7 +1006,7 @@ var Autotest = (function () {
           puntos.push({ x: parseFloat(dib.getAttribute("x1")), y: parseFloat(dib.getAttribute("y1")) });
           puntos.push({ x: parseFloat(dib.getAttribute("x2")), y: parseFloat(dib.getAttribute("y2")) });
         } else {
-          var dAt = dib.getAttribute("d") || "";
+          var dAt = dib.getAttribute("d") || dib.getAttribute("points") || "";
           var nums = dAt.match(/[0-9.\-]+/g) || [];
           if (nums.length >= 4) {
             puntos.push({ x: parseFloat(nums[0]), y: parseFloat(nums[1]) });
@@ -4401,7 +4401,139 @@ var Autotest = (function () {
     }
   }
 
-  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58, crit60];
+  function crit61() {
+    var nombre = "Los cables entre los mismos equipos que caerían uno sobre otro se curvan, y cada uno se ve y se elige por separado; los demás quedan rectos";
+    var previo = modoActualDom();
+    var antes = UI.topologiaActual();
+    var selector = null, vista = "";
+    try {
+      var prob = [];
+      var ids = ["c1", "c2", "c3"];
+      // El cable por su rótulo, y su trazo: la última línea del grupo (antes pueden ir el halo y el brillo).
+      function grupo(id) {
+        return Array.prototype.filter.call(document.querySelectorAll("svg.lienzo g.enlace"), function (g) {
+          var t = g.querySelector("text");
+          return t && t.textContent.split(" ")[0] === id;
+        })[0];
+      }
+      function trazo(id) { var g = grupo(id), l = g ? g.querySelectorAll("line,polyline") : []; return l.length ? l[l.length - 1] : null; }
+      function medio(id) { var t = trazo(id); return t.getPointAtLength(t.getTotalLength() / 2); }
+      function toca(nodo, p) { var q = nodo.ownerSVGElement.createSVGPoint(); q.x = p.x; q.y = p.y; return nodo.isPointInStroke(q); }
+      UI.setModo("topologia");
+      UI.cargarTopologia(clonar(ejemploPorId("dos-cables").topologia));
+      if (document.querySelectorAll("svg.lienzo g.enlace polyline").length !== 0) { prob.push("el ejemplo, cuyos cables no se pisan, tiene que seguir con líneas rectas"); }
+      // Tres cables por bocas vecinas de la fila de abajo, con los dos switches a la misma altura.
+      var red = clonar(ejemploPorId("dos-cables").topologia);
+      var base = red.enlaces.filter(function (e) { return e.id === "c1"; })[0];
+      red.enlaces = red.enlaces.filter(function (e) { return e.id.charAt(0) !== "c"; });
+      ["fa0/6", "fa0/7", "fa0/8"].forEach(function (puerto, k) {
+        var e = clonar(base);
+        e.id = ids[k]; e.a = { dispositivo: "sw1", interfaz: puerto }; e.b = { dispositivo: "sw2", interfaz: puerto };
+        red.enlaces.push(e);
+      });
+      UI.cargarTopologia(red);
+      if (!ids.every(trazo)) { throw new Error("no se encuentran los tres cables en el lienzo"); }
+      var pisados = [], cajas = [];
+      ids.forEach(function (a) {
+        ids.forEach(function (b) { if (a !== b && toca(trazo(b), medio(a))) { pisados.push(a + "/" + b); } });
+        cajas.push(grupo(a).querySelector("text").getBBox());
+      });
+      if (pisados.length) { prob.push("en el medio se pisan: " + pisados.join(", ")); }
+      if (trazo("c1").tagName !== "line") { prob.push("el primer cable tendría que seguir recto"); }
+      var encimados = cajas.some(function (a, i) {
+        return cajas.some(function (b, j) { return j > i && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height; });
+      });
+      if (encimados) { prob.push("los rótulos de los tres cables se enciman"); }
+      // Elegir uno: las asas de sus puntas quedan sobre su propio trazo.
+      UI.seleccionarEnlace("c2");
+      var asas = document.querySelectorAll("svg.lienzo .asa");
+      if (asas.length !== 2 || !Array.prototype.every.call(asas, function (c) { return toca(trazo("c2"), { x: Number(c.getAttribute("cx")), y: Number(c.getAttribute("cy")) }); })) {
+        prob.push("las asas del cable elegido no están sobre su trazo");
+      }
+      // Las franjas de «Dominios» y la imagen exportada siguen la misma curva.
+      selector = Array.prototype.filter.call(document.querySelectorAll("select"), function (s) {
+        return Array.prototype.some.call(s.options, function (o) { return o.value === "broadcast"; });
+      })[0];
+      if (!selector) { prob.push("no está el selector de Dominios"); }
+      else {
+        vista = selector.value;
+        selector.value = "broadcast"; selector.dispatchEvent(new Event("change", { bubbles: true }));
+        var franjas = document.querySelectorAll("svg.lienzo polyline[stroke-width='14']");
+        var cubre = function (lista) { return ["c2", "c3"].filter(function (id) { var m = medio(id); return Array.prototype.some.call(lista, function (f) { return toca(f, m); }); }); };
+        if (cubre(franjas).length !== 2) { prob.push("las franjas de dominio no siguen a los dos cables curvados"); }
+        selector.value = "redes"; selector.dispatchEvent(new Event("change", { bubbles: true }));
+        if (cubre(document.querySelectorAll("svg.lienzo polyline[stroke-width='14']")).length !== 2) { prob.push("las franjas de Redes IP no siguen a los dos cables curvados"); }
+        selector.value = vista; selector.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      // Las curvas nacen y mueren en sus puertos.
+      var sueltas = ["c2", "c3"].filter(function (id) {
+        var t = trazo(id);
+        return [t.getPointAtLength(0), t.getPointAtLength(t.getTotalLength())].some(function (p) {
+          return !Array.prototype.some.call(document.querySelectorAll("svg.lienzo g.nodo"), function (n) {
+            var m = /translate\(\s*([-0-9.]+)[ ,]+([-0-9.]+)/.exec(n.getAttribute("transform"));
+            return Array.prototype.some.call(n.querySelectorAll("rect.puerto"), function (r) {
+              return Math.hypot(Number(m[1]) + Number(r.getAttribute("x")) + 5 - p.x, Number(m[2]) + Number(r.getAttribute("y")) + 5 - p.y) < 2;
+            });
+          });
+        });
+      });
+      if (sueltas.length) { prob.push("no nacen en un puerto: " + sueltas.join(", ")); }
+      // Otras disposiciones: cables corridos a lo largo (en cualquier orden) y curvas hacia un costado o mezcladas con rectos.
+      function caso(puertos, otro, cables) {
+        var t = clonar(ejemploPorId("dos-cables").topologia);
+        var sw = t.dispositivos.filter(function (d) { return d.id === "sw1" || d.id === "sw2"; });
+        sw.forEach(function (d) {
+          var molde = d.interfaces[0];
+          d.interfaces = [];
+          for (var n = 1; n <= puertos; n++) { var f = clonar(molde); f.id = "fa0/" + n; d.interfaces.push(f); }
+        });
+        sw[0].x = 300; sw[0].y = 200; sw[1].x = 300 + otro[0]; sw[1].y = 200 + otro[1];
+        t.dispositivos = sw;
+        t.enlaces = cables.map(function (c, k) {
+          var e = clonar(base);
+          e.id = ids[k]; e.a = { dispositivo: "sw1", interfaz: "fa0/" + c[0] }; e.b = { dispositivo: "sw2", interfaz: "fa0/" + c[1] };
+          return e;
+        });
+        UI.cargarTopologia(t);
+        var usados = ids.slice(0, cables.length), tapados = 0, encimados = [];
+        usados.forEach(function (a, i) {
+          usados.forEach(function (b, j) {
+            if (i === j) { return; }
+            var largo = trazo(a).getTotalLength(), n = 0;
+            for (var k = 0; k <= 40; k++) { if (toca(trazo(b), trazo(a).getPointAtLength(largo * k / 40))) { n += 1; } }
+            tapados = Math.max(tapados, n / 41);
+            var r = grupo(a).querySelector("text").getBBox(), q = grupo(b).querySelector("text").getBBox();
+            if (j > i && r.x < q.x + q.width && q.x < r.x + r.width && r.y + 2 < q.y + q.height && q.y + 2 < r.y + r.height) { encimados.push(a + "/" + b); }
+          });
+        });
+        return { tapados: Math.round(tapados * 100), encimados: encimados.join(", ") };
+      }
+      [["corridos a lo largo", 12, [200, 0], [[12, 12], [7, 7]]],
+        ["el largo después del corto", 12, [150, 0], [[1, 1], [2, 6]]],
+        ["el corto después del largo", 12, [150, 0], [[2, 6], [1, 1]]]].forEach(function (c) {
+        var r = caso(c[1], c[2], c[3]);
+        if (r.tapados >= 40) { prob.push(c[0] + ": un cable tapa el " + r.tapados + " % del otro"); }
+      });
+      [["curva hacia un costado", 8, [10, 150], [[3, 8], [4, 7]]],
+        ["dos filas de bocas", 8, [200, 0], [[5, 5], [1, 1], [2, 2]]]].forEach(function (c) {
+        var r = caso(c[1], c[2], c[3]);
+        if (r.encimados) { prob.push(c[0] + ": se enciman los rótulos de " + r.encimados); }
+      });
+      UI.cargarTopologia(red);
+      var imagen = UI.imagenSvg();
+      if ((String(imagen || "").match(/<polyline/g) || []).length < 2) { prob.push("la imagen exportada no lleva las curvas"); }
+      if (prob.length === 0) { return fila(61, nombre, true, "Con tres cables por bocas vecinas, el primero va recto y los otros dos se curvan a cada lado; las asas, las franjas de dominios y la imagen los siguen, y el ejemplo de dos cables queda como estaba."); }
+      return fila(61, nombre, false, "Falla: " + prob.join("; ") + ".");
+    } catch (e) {
+      return fila(61, nombre, false, "Excepción: " + e.message);
+    } finally {
+      try { if (selector) { selector.value = vista; selector.dispatchEvent(new Event("change", { bubbles: true })); } } catch (e0) { /* se sigue igual */ }
+      try { UI.cargarTopologia(antes); } catch (e1) { /* se sigue igual */ }
+      try { UI.setModo(previo); } catch (e2) { /* se sigue igual */ }
+    }
+  }
+
+  var CRITERIOS_TECNICOS = [crit01, crit09, crit10, crit11, crit13, crit14, crit15, crit16, crit24, crit25, crit26, crit27, crit28, crit30, crit32, crit33, crit34, crit36, crit38, crit39, crit40, crit42, crit43, crit45, crit46, crit47, crit48, crit49, crit50, crit51, crit52, crit53, crit54, crit55, crit56, crit58, crit60, crit61];
 
   function correr(opciones) {
     var tecnico = !!(opciones && opciones.tecnico);
