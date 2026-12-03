@@ -10,6 +10,10 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.29.3 — 2026-12-02
+
+- **Arreglo** (SRE-1774). Dos cables entre los mismos equipos podían quedar uno encima del otro y verse como uno solo, por ejemplo entre dos switches a la misma altura unidos por bocas vecinas. Ahora el primero va recto y los que coinciden se curvan, así cada uno se ve y se elige por separado. Las asas, las franjas de «Dominios» y «Redes IP», el resalte de las tramas, la animación de DHCP y la imagen exportada siguen la curva. Los cables que ya se distinguían se dibujan igual que antes.
+
 ## 1.29.2 — 2026-12-02
 
 - **Arreglo** (SRE-1775). Un troncal que permite muchas VLAN, como `1-4094`, las enumeraba una por una en la descripción del puerto, en el aviso de la VLAN nativa y en el diagnóstico D39. Ahora se escriben como rango: «1-4094» o «1-9, 11-4094». Y un troncal que una falla deja sin VLAN permitidas dice «ninguna».

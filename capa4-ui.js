@@ -2477,6 +2477,136 @@ var UI = (function () {
     return { x: disp.x, y: disp.y };
   }
 
+  /* ---------------- Trazo de un cable ----------------
+   * Dos cables entre los mismos equipos pueden caer uno sobre otro (switches a la misma altura y bocas de la misma
+   * fila) y verse como uno solo. El primero va recto; los que coinciden con otro se curvan, primero hacia afuera de
+   * los equipos y después hacia el otro lado. Un trazo es una lista de puntos, de la punta «a» a la «b»: dos si va
+   * recto. Todo lo que sigue a un cable (franjas, asas, resalte, DHCP, rótulo) sale de acá. */
+  var APARTE_CABLE = 18;   // cuánto se aparta, en el medio, cada cable que se curva
+  var CABLES_PEGADOS = 9;  // dos líneas más cerca que esto se ven como una
+  var AFUERA_CLARO = 13;   // a partir de acá las dos bocas están del mismo lado de sus equipos
+
+  // Hacia dónde se curva: perpendicular al cable y, si las bocas están en una fila, hacia afuera de los equipos.
+  function normalDeCable(pa, pb, da, db) {
+    var dx = pb.x - pa.x, dy = pb.y - pa.y, largo = Math.sqrt(dx * dx + dy * dy) || 1;
+    var n = { x: -dy / largo, y: dx / largo };
+    var afuera = n.x * (pa.x + pb.x - da.x - db.x) / 2 + n.y * (pa.y + pb.y - da.y - db.y) / 2;
+    // Si las bocas no están del mismo lado (no hay un «afuera»), hacia abajo o a la izquierda: el rótulo del cable
+    // recto va arriba y a la derecha. Da lo mismo de qué punta salga el cable.
+    var abajoIzquierda = n.y - n.x;
+    var alReves = Math.abs(afuera) > AFUERA_CLARO ? afuera < 0 : (Math.abs(abajoIzquierda) > 0.01 ? abajoIzquierda < 0 : n.y < 0);
+    return alReves ? { x: -n.x, y: -n.y } : n;
+  }
+
+  function puntosDeCurva(pa, pb, n, aparte) {
+    if (!aparte) { return [pa, pb]; }
+    var puntos = [];
+    for (var i = 0; i <= 16; i++) {
+      var t = i / 16, c = 4 * t * (1 - t) * aparte;
+      puntos.push({ x: pa.x + (pb.x - pa.x) * t + n.x * c, y: pa.y + (pb.y - pa.y) * t + n.y * c });
+    }
+    return puntos;
+  }
+
+  function distanciaATrazo(p, puntos) {
+    var menor = Infinity;
+    for (var i = 0; i + 1 < puntos.length; i++) {
+      var a = puntos[i], dx = puntos[i + 1].x - a.x, dy = puntos[i + 1].y - a.y, largo = dx * dx + dy * dy;
+      var t = largo ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / largo)) : 0;
+      menor = Math.min(menor, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+    }
+    return menor;
+  }
+
+  // Qué parte de un trazo corre pegada a otro.
+  function parteJunto(uno, otro) {
+    var junto = 0;
+    for (var i = 1; i < 20; i++) { if (distanciaATrazo(puntoEnRecorrido(uno, i / 20), otro) < CABLES_PEGADOS) { junto += 1; } }
+    return junto / 19;
+  }
+
+  // Se ven como uno si al menos la mitad de alguno (en la práctica, del más corto) corre junto al otro.
+  function trazosPegados(uno, otro) { return parteJunto(uno, otro) >= 0.5 || parteJunto(otro, uno) >= 0.5; }
+
+  // Los trazos de los cables entre dos equipos, en el orden de la red: recto y, si coincide con uno anterior, 1, -1,
+  // 2, -2… veces lo que se aparta.
+  function trazosDelPar(cables) {
+    var puestos = [], porId = {};
+    cables.forEach(function (c) {
+      var n = normalDeCable(c.pa, c.pb, c.da, c.db), trazo = null;
+      for (var k = 0; k <= 2 * cables.length; k++) {
+        trazo = puntosDeCurva(c.pa, c.pb, n, (k % 2 ? (k + 1) / 2 : -k / 2) * APARTE_CABLE);
+        if (!puestos.some(function (otro) { return trazosPegados(trazo, otro); })) { break; }
+      }
+      puestos.push(trazo);
+      porId[c.id] = trazo;
+    });
+    return porId;
+  }
+
+  // Se calculan una vez por par mientras sus cables no cambien de lugar: cada redibujo los pide cable por cable.
+  var trazosGuardados = {};
+
+  function trazoEnlace(e) {
+    var a = buscarDisp(e.a.dispositivo), b = buscarDisp(e.b.dispositivo);
+    if (!a || !b) { return null; }
+    var recto = function () { return [puntoPuerto(a, e.a.interfaz), puntoPuerto(b, e.b.interfaz)]; };
+    if (e.tipo === "wireless") { return recto(); }
+    var par = [e.a.dispositivo, e.b.dispositivo].sort().join("|");
+    var cables = (S.topologia.enlaces || []).filter(function (x) {
+      return x.tipo !== "wireless" && [x.a.dispositivo, x.b.dispositivo].sort().join("|") === par;
+    });
+    // Un cable solo entre sus equipos va recto.
+    if (cables.length < 2) { return recto(); }
+    cables = cables.map(function (x) {
+      var da = buscarDisp(x.a.dispositivo), db = buscarDisp(x.b.dispositivo);
+      return { id: x.id, da: da, db: db, pa: puntoPuerto(da, x.a.interfaz), pb: puntoPuerto(db, x.b.interfaz) };
+    });
+    var firma = cables.map(function (c) { return [c.id, c.pa.x, c.pa.y, c.pb.x, c.pb.y, c.da.x, c.da.y, c.db.x, c.db.y].join(" "); }).join(";");
+    var guardado = trazosGuardados[par];
+    if (!guardado || guardado.firma !== firma) { guardado = trazosGuardados[par] = { firma: firma, trazos: trazosDelPar(cables) }; }
+    return guardado.trazos[e.id] || recto();
+  }
+
+  // El pedazo de un trazo entre dos fracciones del recorrido.
+  function parteTrazo(puntos, desde, hasta) {
+    var n = puntos.length - 1;
+    var medios = puntos.filter(function (p, i) { return i / n > desde && i / n < hasta; });
+    return [puntoEnRecorrido(puntos, desde)].concat(medios, [puntoEnRecorrido(puntos, hasta)]);
+  }
+
+  function ponerTrazo(nodo, puntos) {
+    if (nodo.tagName === "polyline") {
+      nodo.setAttribute("points", puntos.map(function (p) { return p.x + "," + p.y; }).join(" "));
+      return;
+    }
+    nodo.setAttribute("x1", puntos[0].x); nodo.setAttribute("y1", puntos[0].y);
+    nodo.setAttribute("x2", puntos[1].x); nodo.setAttribute("y2", puntos[1].y);
+  }
+
+  // La línea de un trazo: <line> si va recto, <polyline> si se curva.
+  function nodoTrazo(puntos) {
+    var nodo = document.createElementNS("http://www.w3.org/2000/svg", puntos.length === 2 ? "line" : "polyline");
+    if (puntos.length > 2) { nodo.setAttribute("fill", "none"); nodo.setAttribute("stroke-linejoin", "round"); }
+    ponerTrazo(nodo, puntos);
+    return nodo;
+  }
+
+  // Los rótulos de los cables entre dos equipos, ya en el lienzo: cada uno se corre, alejándose de su cable, hasta no
+  // pisar a los anteriores. Sólo cuando alguno va curvado: los pares rectos se escriben como siempre.
+  function separarRotulos(rotulos) {
+    var puestos = [];
+    rotulos.forEach(function (r) {
+      var caja = r.nodo.getBBox();
+      function pisa(q) { return caja.x < q.x + q.width && q.x < caja.x + caja.width && caja.y + 2 < q.y + q.height && q.y + 2 < caja.y + caja.height; }
+      for (var i = 0; i < 2 * rotulos.length && puestos.some(pisa); i++) {
+        r.nodo.setAttribute("y", Number(r.nodo.getAttribute("y")) + (r.abajo ? 1 : -1) * caja.height);
+        caja = r.nodo.getBBox();
+      }
+      puestos.push(caja);
+    });
+  }
+
   function renderLienzo() {
     ocultarFicha();
     actualizarLienzoVacio();
@@ -2514,9 +2644,7 @@ var UI = (function () {
         tramos.forEach(function (redes, i) {
           if (!redes.length) { return; }
           var t0 = i / n, t1 = (i + 1) / n;
-          var franja = document.createElementNS(svgNS, "line");
-          franja.setAttribute("x1", tr.de.x + (tr.a.x - tr.de.x) * t0); franja.setAttribute("y1", tr.de.y + (tr.a.y - tr.de.y) * t0);
-          franja.setAttribute("x2", tr.de.x + (tr.a.x - tr.de.x) * t1); franja.setAttribute("y2", tr.de.y + (tr.a.y - tr.de.y) * t1);
+          var franja = nodoTrazo(parteTrazo(tr, t0, t1));
           franja.setAttribute("stroke", redes[0].color);
           franja.setAttribute("stroke-width", "14"); franja.setAttribute("stroke-linecap", n > 1 ? "butt" : "round");
           var tt = document.createElementNS(svgNS, "title");
@@ -2549,10 +2677,8 @@ var UI = (function () {
         if (!tr) { return; }
         var lista = dominiosDe[idE], n = lista.length;
         lista.forEach(function (it, i) {
-          var franja = document.createElementNS(svgNS, "line");
           var t0 = i / n, t1 = (i + 1) / n;
-          franja.setAttribute("x1", tr.de.x + (tr.a.x - tr.de.x) * t0); franja.setAttribute("y1", tr.de.y + (tr.a.y - tr.de.y) * t0);
-          franja.setAttribute("x2", tr.de.x + (tr.a.x - tr.de.x) * t1); franja.setAttribute("y2", tr.de.y + (tr.a.y - tr.de.y) * t1);
+          var franja = nodoTrazo(parteTrazo(tr, t0, t1));
           franja.setAttribute("stroke", COLORES_DOM[it.k % COLORES_DOM.length]);
           franja.setAttribute("stroke-width", "14"); franja.setAttribute("stroke-linecap", n > 1 ? "butt" : "round");
           franja.setAttribute("opacity", "0.35");
@@ -2568,7 +2694,7 @@ var UI = (function () {
     actualizarContadores(calculados);
 
     // Los cables que unen los mismos dos equipos (dos cables entre switches) escalonan sus rótulos para no pisarse.
-    var paralelos = {};
+    var paralelos = {}, rotulosPar = {};
     (S.topologia.enlaces || []).forEach(function (e) {
       var a = porId[e.a.dispositivo], b = porId[e.b.dispositivo];
       if (!a || !b) { return; }
@@ -2583,8 +2709,8 @@ var UI = (function () {
         ", del " + puertoTexto(e.a.dispositivo, e.a.interfaz).replace(/^el /, "") +
         " al " + puertoTexto(e.b.dispositivo, e.b.interfaz).replace(/^el /, "") +
         (textoVlanEnlace(e) ? ", " + textoVlanEnlace(e) : "") + (S.enlacesEnBucle && S.enlacesEnBucle[e.id] ? ", " + TEXTO_BUCLE : ""));
-      var pa = puntoPuerto(a, e.a.interfaz);
-      var pb = puntoPuerto(b, e.b.interfaz);
+      var trazo = trazoEnlace(e), curvado = trazo.length > 2;
+      var pa = trazo[0], pb = trazo[trazo.length - 1];
       var x1 = pa.x, y1 = pa.y, x2 = pb.x, y2 = pb.y;
       var dib;
       if (e.tipo === "wireless") {
@@ -2596,9 +2722,7 @@ var UI = (function () {
         dib.setAttribute("stroke-dasharray", "1 7");
         dib.setAttribute("stroke-linecap", "round");
       } else {
-        dib = document.createElementNS(svgNS, "line");
-        dib.setAttribute("x1", x1); dib.setAttribute("y1", y1);
-        dib.setAttribute("x2", x2); dib.setAttribute("y2", y2);
+        dib = nodoTrazo(trazo);
       }
       pintarSvg(dib, "stroke", colorEnlace(e));
       dib.setAttribute("stroke-width", e.tipo === "fibra" ? 5 : 3);
@@ -2606,9 +2730,7 @@ var UI = (function () {
       if (e.tipo === "fibra") {
         // La fibra se distingue por la forma: trazo grueso con un brillo
         // debajo. El color queda para el estado del enlace.
-        brillo = document.createElementNS(svgNS, "line");
-        brillo.setAttribute("x1", x1); brillo.setAttribute("y1", y1);
-        brillo.setAttribute("x2", x2); brillo.setAttribute("y2", y2);
+        brillo = nodoTrazo(trazo);
         pintarSvg(brillo, "stroke", colorEnlace(e));
         brillo.setAttribute("stroke-width", 11);
         brillo.setAttribute("stroke-linecap", "round");
@@ -2636,8 +2758,7 @@ var UI = (function () {
         if (vlanCable.troncal) {
           pintarSvg(dib, "stroke", malo ? "var(--sim-mal)" : "var(--sim-tenue)");
           dib.setAttribute("stroke-width", elegido ? 11 : 8);
-          centro = document.createElementNS(svgNS, "line");
-          centro.setAttribute("x1", x1); centro.setAttribute("y1", y1); centro.setAttribute("x2", x2); centro.setAttribute("y2", y2);
+          centro = nodoTrazo(trazo);
           centro.setAttribute("stroke-width", elegido ? 6 : 4);
           centro.setAttribute("pointer-events", "none");
           pintarSvg(centro, "stroke", "var(--sim-fondo)");
@@ -2646,20 +2767,18 @@ var UI = (function () {
           var cb = vlanCable.accesos[1] !== null ? colorVlan(vlanCable.accesos[1]) : null;
           var distintas = vlanCable.accesos[0] !== null && vlanCable.accesos[1] !== null && vlanCable.accesos[0] !== vlanCable.accesos[1];
           if (distintas) {
-            var mx2 = (x1 + x2) / 2, my2 = (y1 + y2) / 2;
-            dib.setAttribute("x2", mx2); dib.setAttribute("y2", my2);
+            var mitadA = parteTrazo(trazo, 0, 0.5), mitadB = parteTrazo(trazo, 0.5, 1);
+            ponerTrazo(dib, mitadA);
             pintarSvg(dib, "stroke", ca || colorEnlace(e));
             if (brillo) {
-              brillo.setAttribute("x2", mx2); brillo.setAttribute("y2", my2);
+              ponerTrazo(brillo, mitadA);
               pintarSvg(brillo, "stroke", ca || colorEnlace(e));
-              var brillo2 = document.createElementNS(svgNS, "line");
-              brillo2.setAttribute("x1", mx2); brillo2.setAttribute("y1", my2); brillo2.setAttribute("x2", x2); brillo2.setAttribute("y2", y2);
+              var brillo2 = nodoTrazo(mitadB);
               brillo2.setAttribute("stroke-width", 11); brillo2.setAttribute("stroke-linecap", "round"); brillo2.setAttribute("opacity", "0.25");
               pintarSvg(brillo2, "stroke", cb || colorEnlace(e));
               g.appendChild(brillo2);
             }
-            dib2 = document.createElementNS(svgNS, "line");
-            dib2.setAttribute("x1", mx2); dib2.setAttribute("y1", my2); dib2.setAttribute("x2", x2); dib2.setAttribute("y2", y2);
+            dib2 = nodoTrazo(mitadB);
             dib2.setAttribute("stroke-width", dib.getAttribute("stroke-width"));
             pintarSvg(dib2, "stroke", cb || colorEnlace(e));
             if (dib.getAttribute("stroke-linecap")) { dib2.setAttribute("stroke-linecap", dib.getAttribute("stroke-linecap")); }
@@ -2671,8 +2790,7 @@ var UI = (function () {
       }
       // Un cable que cierra un bucle de capa 2 lleva un halo ámbar debajo (no con un dominio elegido: ahí manda su color).
       if (S.enlacesEnBucle && S.enlacesEnBucle[e.id] && !S.verDominios && e.tipo !== "wireless") {
-        var haloBucle = document.createElementNS(svgNS, "line");
-        haloBucle.setAttribute("x1", x1); haloBucle.setAttribute("y1", y1); haloBucle.setAttribute("x2", x2); haloBucle.setAttribute("y2", y2);
+        var haloBucle = nodoTrazo(trazo);
         haloBucle.setAttribute("stroke-width", "12"); haloBucle.setAttribute("stroke-linecap", "round"); haloBucle.setAttribute("opacity", "0.4");
         haloBucle.setAttribute("pointer-events", "none");
         pintarSvg(haloBucle, "stroke", "var(--sim-aviso)");
@@ -2682,7 +2800,17 @@ var UI = (function () {
       if (dib2) { g.appendChild(dib2); }
       if (centro) { g.appendChild(centro); }
       var mid = document.createElementNS(svgNS, "text");
-      mid.setAttribute("x", (x1 + x2) / 2 + 6); mid.setAttribute("y", (y1 + y2) / 2 - 6 - lugarParalelo * 14);
+      if (!curvado) {
+        mid.setAttribute("x", (x1 + x2) / 2 + 6); mid.setAttribute("y", (y1 + y2) / 2 - 6 - lugarParalelo * 14);
+      } else {
+        // El rótulo de un cable curvado va del lado de afuera de su curva, donde no pisa a los otros.
+        var panza = puntoEnRecorrido(trazo, 0.5), haciaX = panza.x - (x1 + x2) / 2, haciaY = panza.y - (y1 + y2) / 2;
+        var alCostado = Math.abs(haciaX) > Math.abs(haciaY);
+        // Arriba o abajo de la curva va centrado, para no llegar a los nombres de los equipos.
+        mid.setAttribute("x", panza.x + (alCostado ? (haciaX < 0 ? -6 : 6) : 0));
+        mid.setAttribute("y", panza.y + (!alCostado && haciaY > 0 ? (S.presentacion ? 17 * escalaRotulos() : 14) : -6));
+        mid.setAttribute("text-anchor", !alCostado ? "middle" : (haciaX < 0 ? "end" : "start"));
+      }
       mid.setAttribute("font-size", S.presentacion ? String(Math.round(15 * escalaRotulos())) : "12");
       pintarSvg(mid, "fill", colorEnlace(e));
       mid.textContent = nombreCable(e) + (enlaceEnFalla(e) ? " \u26A1 cortado en vivo" : (e.estado === "down" ? " (caído)"
@@ -2694,11 +2822,17 @@ var UI = (function () {
       if (sinSenal) {
         mid.textContent = sinSenal.codigo === "D37" ? "faltan " + sinSenal.ctx.faltan + " dB" : "mal conectado";
         var haciaA = Motor.esOnt(buscarDisp(e.a.dispositivo)) ? 0.35 : (Motor.esOnt(buscarDisp(e.b.dispositivo)) ? 0.65 : 0.5);
-        mid.setAttribute("x", x1 + (x2 - x1) * haciaA + 6);
-        mid.setAttribute("y", y1 + (y2 - y1) * haciaA - 6);
+        var enCable = puntoEnRecorrido(trazo, haciaA);
+        mid.setAttribute("x", enCable.x + 6);
+        mid.setAttribute("y", enCable.y - 6);
       }
       // Al proyectar, los nombres de enlace sólo estorban: quedan los caídos.
-      if (!S.presentacion || enlaceCaido(e) || sinSenal) { g.appendChild(mid); }
+      if (!S.presentacion || enlaceCaido(e) || sinSenal) {
+        g.appendChild(mid);
+        var delPar = rotulosPar[parClave] || (rotulosPar[parClave] = { curvas: false, rotulos: [] });
+        delPar.curvas = delPar.curvas || curvado;
+        delPar.rotulos.push({ nodo: mid, abajo: Number(mid.getAttribute("y")) > puntoEnRecorrido(trazo, 0.5).y });
+      }
       g.addEventListener("pointerenter", function (ev) { mostrarTipEnlace(ev, e); });
       g.addEventListener("pointerleave", ocultarTip);
       g.addEventListener("focus", function () { mostrarTipEnlace(puntoDe(g), e); });
@@ -2719,6 +2853,7 @@ var UI = (function () {
       });
       S.capaEnlaces.appendChild(g);
     });
+    Object.keys(rotulosPar).forEach(function (k) { if (rotulosPar[k].curvas) { separarRotulos(rotulosPar[k].rotulos); } });
 
     var etiquetas = [];
     (S.topologia.dispositivos || []).forEach(function (d) {
@@ -4115,9 +4250,9 @@ var UI = (function () {
     S.lineaTemporal = null;
     var e = S.enlaceSel ? buscarEnlace(S.enlaceSel) : null;
     if (!e) { return; }
-    var da = buscarDisp(e.a.dispositivo), db = buscarDisp(e.b.dispositivo);
-    if (!da || !db) { return; }
-    var pa = puntoPuerto(da, e.a.interfaz), pb = puntoPuerto(db, e.b.interfaz);
+    var trazo = trazoEnlace(e);
+    if (!trazo) { return; }
+    var pa = trazo[0], pb = trazo[trazo.length - 1];
     [["a", pa, pb, e.a], ["b", pb, pa, e.b]].forEach(function (t) {
       var lado = t[0], aqui = t[1], alla = t[2], punta = t[3];
       var dx = alla.x - aqui.x, dy = alla.y - aqui.y;
@@ -4125,8 +4260,9 @@ var UI = (function () {
       var corr = Math.min(16, largo / 3);
       var activa = S.moviendoExtremo && S.moviendoExtremo.enlace === e.id && S.moviendoExtremo.lado === lado;
       var asa = document.createElementNS(svgNS, "circle");
-      asa.setAttribute("cx", aqui.x + dx / largo * corr);
-      asa.setAttribute("cy", aqui.y + dy / largo * corr);
+      var sitio = puntoEnRecorrido(trazo, lado === "a" ? corr / largo : 1 - corr / largo);
+      asa.setAttribute("cx", sitio.x);
+      asa.setAttribute("cy", sitio.y);
       asa.setAttribute("r", 8);
       asa.setAttribute("class", "asa");
       pintarSvg(asa, "fill", activa ? "var(--sim-acento)" : "var(--sim-panel)");
@@ -7473,9 +7609,7 @@ var UI = (function () {
       var e = buscarEnlace(id);
       var tr = e && tramoEnlace(e, e.a.dispositivo);
       if (!tr) { return; }
-      var l = document.createElementNS(svgNS, "line");
-      l.setAttribute("x1", tr.de.x); l.setAttribute("y1", tr.de.y);
-      l.setAttribute("x2", tr.a.x); l.setAttribute("y2", tr.a.y);
+      var l = nodoTrazo(tr);
       pintarSvg(l, "stroke", "var(--sim-resalte)"); l.setAttribute("stroke-width", "7");
       l.setAttribute("stroke-linecap", "round"); l.setAttribute("opacity", "0.75");
       g.appendChild(l);
@@ -9051,13 +9185,11 @@ var UI = (function () {
     registrar("animacion", "Animación del ping sobre " + resultado.saltos.length + " saltos (" + S.velocidad + ", cancelable con Esc o nuevo ping).");
   }
 
-  // Extremos de un enlace en el lienzo, en el sentido desde→hacia: la misma
-  // geometría con la que renderLienzo dibuja el cable.
+  // El trazo de un enlace en el sentido desde→hacia: la misma geometría con la que renderLienzo dibuja el cable.
   function tramoEnlace(e, idDesde) {
-    var a = buscarDisp(e.a.dispositivo), b = buscarDisp(e.b.dispositivo);
-    if (!a || !b) { return null; }
-    var pa = puntoPuerto(a, e.a.interfaz), pb = puntoPuerto(b, e.b.interfaz);
-    return e.a.dispositivo === idDesde ? { de: pa, a: pb } : { de: pb, a: pa };
+    var puntos = trazoEnlace(e);
+    if (!puntos) { return null; }
+    return e.a.dispositivo === idDesde ? puntos : puntos.slice().reverse();
   }
 
   // Ondas de una trama que inunda: los enlaces se ordenan por distancia (en
@@ -9128,10 +9260,8 @@ var UI = (function () {
     return (m.tipo === "discover" || m.tipo === "request") ? "var(--sim-an-cliente)" : "var(--sim-an-servidor)";
   }
 
-  function lineaAnim(p, q, color, ancho, punteada) {
-    var l = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    l.setAttribute("x1", p.x); l.setAttribute("y1", p.y);
-    l.setAttribute("x2", q.x); l.setAttribute("y2", q.y);
+  function lineaAnim(puntos, color, ancho, punteada) {
+    var l = nodoTrazo(puntos);
     pintarSvg(l, "stroke", color); l.setAttribute("stroke-width", ancho);
     l.setAttribute("stroke-linecap", "round");
     if (punteada) { l.setAttribute("stroke-dasharray", "6 5"); l.setAttribute("opacity", "0.7"); }
@@ -9147,13 +9277,13 @@ var UI = (function () {
     var color = colorDhcp(m);
     var svgNS = "http://www.w3.org/2000/svg";
     var ondas = ondasDifusion(m.origen, (m.inundados && m.inundados.length) ? m.inundados : (m.enlaces || []));
-    ondas.forEach(function (onda) { onda.forEach(function (t) { lineaAnim(t.de, t.a, color, 2, true); }); });
+    ondas.forEach(function (onda) { onda.forEach(function (t) { lineaAnim(t, color, 2, true); }); });
     var actual = m.origen;
     (m.enlaces || []).forEach(function (id) {
       var e = buscarEnlace(id);
       var t = e && tramoEnlace(e, actual);
       if (!t) { return; }
-      lineaAnim(t.de, t.a, color, 4, false);
+      lineaAnim(t, color, 4, false);
       actual = e.a.dispositivo === actual ? e.b.dispositivo : e.a.dispositivo;
     });
     var o = buscarDisp(m.origen);
@@ -9208,8 +9338,9 @@ var UI = (function () {
             var c = document.createElementNS(svgNS, "circle");
             c.setAttribute("r", 7); pintarSvg(c, "fill", color);
             pintarSvg(c, "stroke", "var(--sim-fondo)"); c.setAttribute("stroke-width", 2);
-            c.setAttribute("cx", tr.de.x + (tr.a.x - tr.de.x) * avance);
-            c.setAttribute("cy", tr.de.y + (tr.a.y - tr.de.y) * avance);
+            var aqui = puntoEnRecorrido(tr, avance);
+            c.setAttribute("cx", aqui.x);
+            c.setAttribute("cy", aqui.y);
             S.capaAnim.appendChild(c);
             dhcpAnim.puntos.push(c);
           });
