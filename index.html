@@ -1720,7 +1720,7 @@ var Motor = (function () {
     var cfg = partes.interfaz ? vlanDePuerto(partes.interfaz) : { permitidas: null };
     var ctx39 = {
       vlan: descarte.vlan, equipo: nombreEquipo, puerto: partes.puerto, cable: e ? cableEntre(estado, e) : "el cable",
-      permitidas: cfg.permitidas ? (cfg.permitidas.join(", ") || "ninguna") : "todas", acceso: descarte.motivo === "etiquetada-en-acceso",
+      permitidas: cfg.permitidas ? (textoRangos(cfg.permitidas) || "ninguna") : "todas", acceso: descarte.motivo === "etiquetada-en-acceso",
       salida: !!descarte.salida
     };
     return { codigo: "D39", ctx: ctx39, detalle: nombreEquipo + " " + partes.puerto + " no deja pasar la VLAN " + descarte.vlan + "." };
@@ -6161,8 +6161,9 @@ var Motor = (function () {
     });
   }
 
-  // «1, 10, 20-35»: tres o más seguidas se escriben como rango.
-  function textoRangos(numeros) {
+  // Una lista de VLAN como se lee: «1, 10, 20-35». Ordenada, sin repetidas; tres o más seguidas van como rango.
+  function textoRangos(lista) {
+    var numeros = lista.slice().sort(function (a, b) { return a - b; }).filter(function (v, k, orden) { return v !== orden[k - 1]; });
     var partes = [];
     for (var i = 0; i < numeros.length; i++) {
       var j = i;
@@ -6229,7 +6230,7 @@ var Motor = (function () {
         if (cfg.modo === "troncal") {
           if (cfg.permitidas !== null && cfg.permitidas.indexOf(cfg.nativa) < 0) {
             nuevo("La VLAN nativa no está entre las permitidas",
-              "El puerto " + f.id + " de " + yo + " usa la VLAN nativa " + cfg.nativa + ", pero no la permite (permite " + (cfg.permitidas.join(", ") || "ninguna") +
+              "El puerto " + f.id + " de " + yo + " usa la VLAN nativa " + cfg.nativa + ", pero no la permite (permite " + (textoRangos(cfg.permitidas) || "ninguna") +
                 "): lo que va sin etiqueta por ese puerto no pasa.",
               "Agregá la VLAN " + cfg.nativa + " a las VLAN permitidas de " + f.id + ", o elegí como nativa una de las permitidas.");
           }
@@ -7536,6 +7537,23 @@ var Motor = (function () {
     comparar("troncal 1-4094: contar los dominios no recorre las 4094 VLAN", tardo < 10000, true);
   }
 
+  /* Los textos del motor escriben las listas de VLAN como rangos (SRE-1775): un troncal «1-4094» no puede
+   * dar un diagnóstico ni un aviso de miles de caracteres. */
+  function pruebasRangosVlan(comparar) {
+    var todas = [];
+    for (var v = 1; v <= 4094; v++) { todas.push(v); }
+    var sin = function (id) { return todas.filter(function (x) { return x !== id; }); };
+    var d39 = ping(crearEstado(oficinaVlan(function (t, sw1) { sw1.interfaces[7].vlan.permitidas = sin(10); })), "pc11", "192.168.10.21").diagnostico;
+    comparar("rangos: D39 con casi todas las VLAN permitidas las escribe como «1-9, 11-4094»",
+      [d39.codigo, d39.explicacion.indexOf("(permite 1-9, 11-4094)") >= 0, d39.explicacion.length < 400], ["D39", true, true]);
+    var aviso = advertenciasDe(crearEstado(oficinaVlan(function (t, sw1, sw2) { sw2.interfaces[7].vlan = { modo: "troncal", permitidas: sin(1), nativa: 1 }; })), "sw2")
+      .filter(function (a) { return a.titulo === "La VLAN nativa no está entre las permitidas"; });
+    comparar("rangos: el aviso de la nativa no permitida escribe «2-4094»",
+      [aviso.length, aviso[0].explicacion.indexOf("(permite 2-4094)") >= 0, aviso[0].explicacion.length < 400], [1, true, true]);
+    comparar("rangos: ordena, no repite, y dos seguidas se escriben sueltas",
+      [textoRangos([30, 10, 11, 12, 20, 21, 10]), textoRangos([99, 20, 10]), textoRangos([])], ["10-12, 20, 21, 30", "10, 20, 99", ""]);
+  }
+
   function autopruebas() {
     var total = 0;
     var pasadas = 0;
@@ -7704,6 +7722,7 @@ var Motor = (function () {
     pruebasVlan(comparar);
     pruebasDosCables(comparar);
     pruebasTroncalAmplio(comparar);
+    pruebasRangosVlan(comparar);
 
     // 13. D13: destino apagado.
     (function () {
@@ -9281,6 +9300,7 @@ var Motor = (function () {
     tablaArp: tablaArp,
     tablaMac: tablaMac,
     buclesL2: buclesL2,
+    textoRangos: textoRangos,
     CATALOGO: CATALOGO,
     UMBRAL_WIRELESS: UMBRAL_WIRELESS,
     umbralWireless: UMBRAL_WIRELESS,
@@ -9321,7 +9341,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.29.1";
+  var VERSION_APP = "1.29.2";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -10022,7 +10042,7 @@ var Escenarios = (function () {
   // La lista de VLAN como se escribe: [10,20,30,31,32] → «10,20,30-32».
   function textoVlanes(lista) {
     if (!Array.isArray(lista)) { return ""; }
-    var orden = lista.filter(esVlanValida).sort(function (a, b) { return a - b; });
+    var orden = lista.filter(esVlanValida).sort(function (a, b) { return a - b; }).filter(function (v, k, todas) { return v !== todas[k - 1]; });
     var partes = [];
     for (var i = 0; i < orden.length; i++) {
       var j = i;
@@ -11561,8 +11581,14 @@ var Escenarios = (function () {
     });
   }
 
-  // Las VLAN que se usan en la red: las de acceso, las nativas, las permitidas y las de las subinterfaces.
-  function vlanesEnUsoDe(topologia) {
+  // Las VLAN que alguien tiene puestas: las de acceso, las nativas y las de las subinterfaces. Una que sólo figura
+  // en la lista de un troncal no la usa nadie.
+  function vlanesAsignadasDe(topologia) { return listarVlanes(topologia, false); }
+
+  // Las VLAN que aparecen en la red: las asignadas y además las permitidas en los troncales.
+  function vlanesEnUsoDe(topologia) { return listarVlanes(topologia, true); }
+
+  function listarVlanes(topologia, conPermitidas) {
     var lista = [];
     function sumar(v) { if (esVlanValida(v) && lista.indexOf(v) < 0) { lista.push(v); } }
     (topologia.dispositivos || []).forEach(function (d) {
@@ -11571,7 +11597,7 @@ var Escenarios = (function () {
         if (!esSwitchVlan(d)) { return; }
         if (modoVlanDe(f) === "acceso") { sumar(f.vlan && f.vlan.id ? f.vlan.id : 1); return; }
         sumar(f.vlan.nativa || 1);
-        (Array.isArray(f.vlan.permitidas) ? f.vlan.permitidas : []).forEach(sumar);
+        if (conPermitidas) { (Array.isArray(f.vlan.permitidas) ? f.vlan.permitidas : []).forEach(sumar); }
       });
     });
     return lista.sort(function (a, b) { return a - b; });
@@ -11594,7 +11620,7 @@ var Escenarios = (function () {
   function textoInterfaz(f) {
     var extra = [];
     if (f.vlan && f.vlan.modo === "acceso") { extra.push("VLAN " + f.vlan.id); }
-    if (f.vlan && f.vlan.modo === "troncal") { extra.push("troncal" + (Array.isArray(f.vlan.permitidas) ? " " + f.vlan.permitidas.join(",") : "") + ", nativa " + (f.vlan.nativa || 1)); }
+    if (f.vlan && f.vlan.modo === "troncal") { extra.push("troncal" + (Array.isArray(f.vlan.permitidas) ? " " + (textoVlanes(f.vlan.permitidas) || "ninguna") : "") + ", nativa " + (f.vlan.nativa || 1)); }
     if (textoNoVacio(f.ip)) { extra.push(f.ip + "/" + f.prefijo); }
     if (f.nat) { extra.push("NAT"); }
     if (f.habilitada === false) { extra.push("deshabilitado"); }
@@ -13836,6 +13862,24 @@ var Escenarios = (function () {
         [Escenarios.vlanesEnUso(oficina()), Escenarios.vlanesEnUso(clonar(ejemploPorId("basica").topologia)),
           Escenarios.vlanesEnUso(vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [30, 10], nativa: 5 }; }))],
         [[1, 10, 20, 99], [1], [1, 5, 10, 20, 30]]);
+      // SRE-1775: un troncal «1-4094» no llena los textos ni los puntitos.
+      var todasVlan = [];
+      for (var nv = 1; nv <= 4094; nv++) { todasVlan.push(nv); }
+      var amplia = vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: todasVlan, nativa: 5 }; });
+      var corta = vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [30, 10], nativa: 5 }; });
+      comparar("vlanesAsignadas: las de acceso, las nativas y las de las subinterfaces; lo que sólo figura en una lista de troncal no cuenta",
+        [Escenarios.vlanesAsignadas(amplia), Escenarios.vlanesAsignadas(corta), Escenarios.vlanesAsignadas(oficina())],
+        [Escenarios.vlanesAsignadas(corta), [1, 5, 10, 20], [1, 10, 20, 99]]);
+      comparar("la lista de puertos de un troncal escribe las VLAN como rango",
+        Escenarios.opcionesCampo(amplia, { dispositivo: "sw1" }, { clase: "interfaz", filtro: "troncal", clave: "puerto" })
+          .map(function (o) { return o.texto; }).filter(function (x) { return x.indexOf("fa0/3 ") === 0; }),
+        ["fa0/3 (troncal 1-4094, nativa 5)"]);
+      comparar("textoVlanes: una VLAN repetida en un archivo se escribe una sola vez", Escenarios.textoVlanes([12, 10, 10, 11]), "10-12");
+      comparar("la lista de puertos dice «ninguna» en un troncal que quedó sin VLAN permitidas",
+        Escenarios.opcionesCampo(vlanMini(function (t, pc1, sw1) { sw1.interfaces[2].vlan = { modo: "troncal", permitidas: [], nativa: 5 }; }),
+          { dispositivo: "sw1" }, { clase: "interfaz", filtro: "troncal", clave: "puerto" })
+          .map(function (o) { return o.texto; }).filter(function (x) { return x.indexOf("fa0/3 ") === 0; }),
+        ["fa0/3 (troncal ninguna, nativa 5)"]);
       // Code review: cambiar el modelo con VLAN.
       var aHub = vlanMini(); cambiarModelo(aHub, "sw1", "hub");
       var aOlt = vlanMini(); cambiarModelo(aOlt, "sw1", "olt");
@@ -14847,6 +14891,7 @@ var Escenarios = (function () {
     },
     subinterfacesVirtuales: subinterfacesVirtuales,
     vlanesEnUso: vlanesEnUsoDe,
+    vlanesAsignadas: vlanesAsignadasDe,
     leerVlanes: leerVlanes,
     textoVlanes: textoVlanes,
     leerVlan: leerVlan,
@@ -16879,7 +16924,8 @@ var UI = (function () {
     if (esSwitchVlan(d)) {
       var cfg = configVlanPuerto(iface);
       if (cfg.modo === "troncal") {
-        return "troncal: " + (cfg.permitidas ? "VLAN " + cfg.permitidas.slice().sort(function (a, b) { return a - b; }).join(", ") : "todas las VLAN") + "; nativa " + cfg.nativa;
+        var cuales = !cfg.permitidas ? "todas las VLAN" : (cfg.permitidas.length ? "VLAN " + Motor.textoRangos(cfg.permitidas) : "ninguna VLAN");
+        return "troncal: " + cuales + "; nativa " + cfg.nativa;
       }
       return cfg.id === 1 ? "" : "acceso, " + textoVlan(cfg.id);
     }
@@ -17270,11 +17316,11 @@ var UI = (function () {
     return id !== null && id !== 1 ? "acceso, " + textoVlan(id) : "";
   }
 
-  // Las VLAN que lleva un troncal y se usan en la red, sin la 1: lo que se dibuja con puntitos.
+  // Las VLAN que lleva un troncal y alguien tiene puestas en la red, sin la 1: lo que se dibuja con puntitos.
   function vlanesDeTroncal(f) {
     var cfg = configVlanPuerto(f);
     if (cfg.modo !== "troncal") { return []; }
-    var uso = S.vlanesUso || (Escenarios.vlanesEnUso ? Escenarios.vlanesEnUso(S.topologia) : []);
+    var uso = S.vlanesUso || (Escenarios.vlanesAsignadas ? Escenarios.vlanesAsignadas(S.topologia) : []);
     return uso.filter(function (v) { return v !== 1 && (cfg.permitidas === null || cfg.permitidas.indexOf(v) >= 0); });
   }
 
@@ -17348,7 +17394,7 @@ var UI = (function () {
     }
     actualizarHerramientasFalla();
     var svgNS = "http://www.w3.org/2000/svg";
-    S.vlanesUso = Escenarios.vlanesEnUso ? Escenarios.vlanesEnUso(S.topologia) : [];
+    S.vlanesUso = Escenarios.vlanesAsignadas ? Escenarios.vlanesAsignadas(S.topologia) : [];
     // Los cables que cierran un bucle de capa 2 (sin STP): se marcan en su rótulo y en su cartel.
     S.enlacesEnBucle = {};
     try {
@@ -20221,7 +20267,7 @@ var UI = (function () {
   function resumenVlanPuerto(f) {
     var v = f.vlan;
     if (v && v.modo === "troncal") {
-      return "troncal " + (Array.isArray(v.permitidas) ? Escenarios.textoVlanes(v.permitidas) : "con todas las VLAN") + ", nativa " + (v.nativa || 1);
+      return "troncal " + (Array.isArray(v.permitidas) ? Escenarios.textoVlanes(v.permitidas) || "sin ninguna VLAN" : "con todas las VLAN") + ", nativa " + (v.nativa || 1);
     }
     var id = v && v.modo === "acceso" ? v.id : 1;
     return id === 1 ? "" : "acceso, " + textoVlan(id);
@@ -20312,7 +20358,7 @@ var UI = (function () {
       fila.appendChild(inp);
     }
     if (troncal) {
-      campo(Escenarios.textoVlanes(f.vlan.permitidas), "todas", "VLAN permitidas del puerto", "vlanes", Escenarios.leerVlanes,
+      campo(Escenarios.textoVlanes(f.vlan.permitidas), Array.isArray(f.vlan.permitidas) && !f.vlan.permitidas.length ? "ninguna" : "todas", "VLAN permitidas del puerto", "vlanes", Escenarios.leerVlanes,
         function (r) { if (r.lista) { f.vlan.permitidas = r.lista; } else { delete f.vlan.permitidas; } });
       campo(f.vlan.nativa ? String(f.vlan.nativa) : "", "nativa 1", "VLAN nativa del puerto", "vlan", function (v) {
         return v.trim() === "" ? { valor: null } : Escenarios.leerVlan(v);
@@ -29502,6 +29548,31 @@ var Autotest = (function () {
       if (troncales.length !== 2 || dobles.length !== 2) { prob.push("los dos troncales no se dibujan como doble línea"); }
       var puertoTroncal = document.querySelector(".puerto[aria-label^='sw1:fa0/8,']");
       if (!puertoTroncal || (puertoTroncal.getAttribute("aria-label") || "").indexOf("troncal: VLAN 10, 20, 99; nativa 99") < 0) { prob.push("el nombre accesible del puerto troncal no dice sus VLAN y su nativa"); }
+      // Un troncal «1-4094» se escribe como rango y sus puntitos siguen siendo los de las VLAN que la red usa.
+      function puntitos() {
+        var sw = Array.prototype.filter.call(document.querySelectorAll(".nodo"), function (g) { return g.getAttribute("data-id") === "sw1"; })[0];
+        return Array.prototype.map.call(sw ? sw.querySelectorAll(".puntosvlan") : [], function (g) {
+          return Array.prototype.map.call(g.childNodes, function (c) { return c.tagName + " " + (c.style.fill || ""); }).join(",");
+        }).join(" | ");
+      }
+      var cortos = puntitos(), amplia = clonar(red), todas = [];
+      for (var v = 1; v <= 4094; v++) { todas.push(v); }
+      amplia.dispositivos.forEach(function (d) { d.interfaces.forEach(function (f) { if (f.vlan && f.vlan.modo === "troncal") { f.vlan.permitidas = todas.slice(); } }); });
+      UI.cargarTopologia(amplia);
+      var rotulo = (document.querySelector(".puerto[aria-label^='sw1:fa0/8,']") || { getAttribute: function () { return ""; } }).getAttribute("aria-label") || "";
+      if (rotulo.indexOf("troncal: VLAN 1-4094; nativa 99") < 0 || rotulo.length > 300) { prob.push("un troncal 1-4094 no se escribe como rango (" + rotulo.length + " caracteres)"); }
+      if (puntitos() !== cortos) { prob.push("con troncales 1-4094 los puntitos muestran otras VLAN"); }
+      // Una falla puede dejar un troncal sin ninguna VLAN permitida.
+      var vacia = clonar(red);
+      dispEn(vacia, "sw1").interfaces[7].vlan.permitidas = [];
+      UI.cargarTopologia(vacia);
+      var sinNada = (document.querySelector(".puerto[aria-label^='sw1:fa0/8,']") || { getAttribute: function () { return ""; } }).getAttribute("aria-label") || "";
+      if (sinNada.indexOf("troncal: ninguna VLAN; nativa 99") < 0) { prob.push("un troncal sin VLAN permitidas no dice «ninguna VLAN»"); }
+      UI.seleccionar("sw1");
+      var pestana = document.querySelector("#sim-tab-prop-ifs");
+      if (pestana) { pestana.click(); }
+      var campoVacio = document.querySelector("input[aria-label='VLAN permitidas del puerto fa0/8']");
+      if (!campoVacio || campoVacio.getAttribute("placeholder") !== "ninguna") { prob.push("el campo de un troncal sin VLAN permitidas sugiere «todas»"); }
       if (prob.length === 0) { return fila(57, nombre, true, "Dos equipos de la VLAN 10 se ven por el troncal con la etiqueta; entre la 10 y la 20 pasa por el router (TTL 63); el puerto en otra VLAN da D38 y el troncal sin la VLAN, D39; hay 4 dominios y el lienzo distingue acceso y troncal."); }
       return fila(57, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {

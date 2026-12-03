@@ -4056,6 +4056,31 @@ var Autotest = (function () {
       if (troncales.length !== 2 || dobles.length !== 2) { prob.push("los dos troncales no se dibujan como doble línea"); }
       var puertoTroncal = document.querySelector(".puerto[aria-label^='sw1:fa0/8,']");
       if (!puertoTroncal || (puertoTroncal.getAttribute("aria-label") || "").indexOf("troncal: VLAN 10, 20, 99; nativa 99") < 0) { prob.push("el nombre accesible del puerto troncal no dice sus VLAN y su nativa"); }
+      // Un troncal «1-4094» se escribe como rango y sus puntitos siguen siendo los de las VLAN que la red usa.
+      function puntitos() {
+        var sw = Array.prototype.filter.call(document.querySelectorAll(".nodo"), function (g) { return g.getAttribute("data-id") === "sw1"; })[0];
+        return Array.prototype.map.call(sw ? sw.querySelectorAll(".puntosvlan") : [], function (g) {
+          return Array.prototype.map.call(g.childNodes, function (c) { return c.tagName + " " + (c.style.fill || ""); }).join(",");
+        }).join(" | ");
+      }
+      var cortos = puntitos(), amplia = clonar(red), todas = [];
+      for (var v = 1; v <= 4094; v++) { todas.push(v); }
+      amplia.dispositivos.forEach(function (d) { d.interfaces.forEach(function (f) { if (f.vlan && f.vlan.modo === "troncal") { f.vlan.permitidas = todas.slice(); } }); });
+      UI.cargarTopologia(amplia);
+      var rotulo = (document.querySelector(".puerto[aria-label^='sw1:fa0/8,']") || { getAttribute: function () { return ""; } }).getAttribute("aria-label") || "";
+      if (rotulo.indexOf("troncal: VLAN 1-4094; nativa 99") < 0 || rotulo.length > 300) { prob.push("un troncal 1-4094 no se escribe como rango (" + rotulo.length + " caracteres)"); }
+      if (puntitos() !== cortos) { prob.push("con troncales 1-4094 los puntitos muestran otras VLAN"); }
+      // Una falla puede dejar un troncal sin ninguna VLAN permitida.
+      var vacia = clonar(red);
+      dispEn(vacia, "sw1").interfaces[7].vlan.permitidas = [];
+      UI.cargarTopologia(vacia);
+      var sinNada = (document.querySelector(".puerto[aria-label^='sw1:fa0/8,']") || { getAttribute: function () { return ""; } }).getAttribute("aria-label") || "";
+      if (sinNada.indexOf("troncal: ninguna VLAN; nativa 99") < 0) { prob.push("un troncal sin VLAN permitidas no dice «ninguna VLAN»"); }
+      UI.seleccionar("sw1");
+      var pestana = document.querySelector("#sim-tab-prop-ifs");
+      if (pestana) { pestana.click(); }
+      var campoVacio = document.querySelector("input[aria-label='VLAN permitidas del puerto fa0/8']");
+      if (!campoVacio || campoVacio.getAttribute("placeholder") !== "ninguna") { prob.push("el campo de un troncal sin VLAN permitidas sugiere «todas»"); }
       if (prob.length === 0) { return fila(57, nombre, true, "Dos equipos de la VLAN 10 se ven por el troncal con la etiqueta; entre la 10 y la 20 pasa por el router (TTL 63); el puerto en otra VLAN da D38 y el troncal sin la VLAN, D39; hay 4 dominios y el lienzo distingue acceso y troncal."); }
       return fila(57, nombre, false, "Falla: " + prob.join("; ") + ".");
     } catch (e) {

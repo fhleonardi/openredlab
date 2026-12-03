@@ -1153,7 +1153,7 @@ var Motor = (function () {
     var cfg = partes.interfaz ? vlanDePuerto(partes.interfaz) : { permitidas: null };
     var ctx39 = {
       vlan: descarte.vlan, equipo: nombreEquipo, puerto: partes.puerto, cable: e ? cableEntre(estado, e) : "el cable",
-      permitidas: cfg.permitidas ? (cfg.permitidas.join(", ") || "ninguna") : "todas", acceso: descarte.motivo === "etiquetada-en-acceso",
+      permitidas: cfg.permitidas ? (textoRangos(cfg.permitidas) || "ninguna") : "todas", acceso: descarte.motivo === "etiquetada-en-acceso",
       salida: !!descarte.salida
     };
     return { codigo: "D39", ctx: ctx39, detalle: nombreEquipo + " " + partes.puerto + " no deja pasar la VLAN " + descarte.vlan + "." };
@@ -5594,8 +5594,9 @@ var Motor = (function () {
     });
   }
 
-  // «1, 10, 20-35»: tres o más seguidas se escriben como rango.
-  function textoRangos(numeros) {
+  // Una lista de VLAN como se lee: «1, 10, 20-35». Ordenada, sin repetidas; tres o más seguidas van como rango.
+  function textoRangos(lista) {
+    var numeros = lista.slice().sort(function (a, b) { return a - b; }).filter(function (v, k, orden) { return v !== orden[k - 1]; });
     var partes = [];
     for (var i = 0; i < numeros.length; i++) {
       var j = i;
@@ -5662,7 +5663,7 @@ var Motor = (function () {
         if (cfg.modo === "troncal") {
           if (cfg.permitidas !== null && cfg.permitidas.indexOf(cfg.nativa) < 0) {
             nuevo("La VLAN nativa no está entre las permitidas",
-              "El puerto " + f.id + " de " + yo + " usa la VLAN nativa " + cfg.nativa + ", pero no la permite (permite " + (cfg.permitidas.join(", ") || "ninguna") +
+              "El puerto " + f.id + " de " + yo + " usa la VLAN nativa " + cfg.nativa + ", pero no la permite (permite " + (textoRangos(cfg.permitidas) || "ninguna") +
                 "): lo que va sin etiqueta por ese puerto no pasa.",
               "Agregá la VLAN " + cfg.nativa + " a las VLAN permitidas de " + f.id + ", o elegí como nativa una de las permitidas.");
           }
@@ -6969,6 +6970,23 @@ var Motor = (function () {
     comparar("troncal 1-4094: contar los dominios no recorre las 4094 VLAN", tardo < 10000, true);
   }
 
+  /* Los textos del motor escriben las listas de VLAN como rangos (SRE-1775): un troncal «1-4094» no puede
+   * dar un diagnóstico ni un aviso de miles de caracteres. */
+  function pruebasRangosVlan(comparar) {
+    var todas = [];
+    for (var v = 1; v <= 4094; v++) { todas.push(v); }
+    var sin = function (id) { return todas.filter(function (x) { return x !== id; }); };
+    var d39 = ping(crearEstado(oficinaVlan(function (t, sw1) { sw1.interfaces[7].vlan.permitidas = sin(10); })), "pc11", "192.168.10.21").diagnostico;
+    comparar("rangos: D39 con casi todas las VLAN permitidas las escribe como «1-9, 11-4094»",
+      [d39.codigo, d39.explicacion.indexOf("(permite 1-9, 11-4094)") >= 0, d39.explicacion.length < 400], ["D39", true, true]);
+    var aviso = advertenciasDe(crearEstado(oficinaVlan(function (t, sw1, sw2) { sw2.interfaces[7].vlan = { modo: "troncal", permitidas: sin(1), nativa: 1 }; })), "sw2")
+      .filter(function (a) { return a.titulo === "La VLAN nativa no está entre las permitidas"; });
+    comparar("rangos: el aviso de la nativa no permitida escribe «2-4094»",
+      [aviso.length, aviso[0].explicacion.indexOf("(permite 2-4094)") >= 0, aviso[0].explicacion.length < 400], [1, true, true]);
+    comparar("rangos: ordena, no repite, y dos seguidas se escriben sueltas",
+      [textoRangos([30, 10, 11, 12, 20, 21, 10]), textoRangos([99, 20, 10]), textoRangos([])], ["10-12, 20, 21, 30", "10, 20, 99", ""]);
+  }
+
   function autopruebas() {
     var total = 0;
     var pasadas = 0;
@@ -7137,6 +7155,7 @@ var Motor = (function () {
     pruebasVlan(comparar);
     pruebasDosCables(comparar);
     pruebasTroncalAmplio(comparar);
+    pruebasRangosVlan(comparar);
 
     // 13. D13: destino apagado.
     (function () {
@@ -8714,6 +8733,7 @@ var Motor = (function () {
     tablaArp: tablaArp,
     tablaMac: tablaMac,
     buclesL2: buclesL2,
+    textoRangos: textoRangos,
     CATALOGO: CATALOGO,
     UMBRAL_WIRELESS: UMBRAL_WIRELESS,
     umbralWireless: UMBRAL_WIRELESS,
