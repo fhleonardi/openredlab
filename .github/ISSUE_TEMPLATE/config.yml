@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Guías de OpenRedLab
+    url: https://fhleonardi.github.io/openredlab/docs/guia-rapida-alumno.html
+    about: Antes de abrir un issue, mirá si la guía rápida ya explica lo que te pasó.

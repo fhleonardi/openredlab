@@ -1,0 +1,38 @@
+name: Algo no funciona o un diagnóstico explica mal
+description: El simulador hace algo que no esperabas, o un diagnóstico dice algo que no es cierto.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: que-paso
+    attributes:
+      label: Qué pasó
+      description: Qué hiciste, qué esperabas que pasara y qué pasó en cambio.
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para repetirlo
+      description: "Por ejemplo: abrir el ejemplo «Oficina con VLAN», cortar el cable al router y hacer ping de PC-1 a 8.8.8.8."
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: red
+    attributes:
+      label: La red exportada
+      description: "Con el botón Exportar, bajá el archivo .json y arrastralo acá, o pegá su contenido. Sin la red es muy difícil repetirlo."
+  - type: input
+    id: version
+    attributes:
+      label: Versión
+      description: Figura al pie de la pestaña Ayuda.
+      placeholder: "1.30.0"
+  - type: input
+    id: navegador
+    attributes:
+      label: Navegador y sistema
+      placeholder: "Chrome 130 en Windows 11"

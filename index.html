@@ -6,20 +6,62 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://cloudflare-dns.com; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
 <meta name="theme-color" content="#0b1220">
 <meta name="author" content="Francisco Leonardi · Open Tecnología (opentecnologia.ar)">
-<title>OpenRedLab · Simulador de Redes</title>
-<meta name="description" content="Simulador de redes para la cátedra: direccionamiento IPv4 y subredes, ruteo, NAT, DNS, DHCP, firewall y colisiones, paso a paso. Un solo archivo, sin instalar nada.">
+<title>OpenRedLab — Simulador de redes online y gratis: subredes, VLSM, VLAN y ping paso a paso</title>
+<meta name="description" content="Simulador de redes online y gratis: subredes, VLSM, VLAN, NAT, DNS y GPON. Hacé ping y mirá paso a paso en qué punto se corta y por qué. Sin instalar nada.">
+<link rel="canonical" href="https://fhleonardi.github.io/openredlab/">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="OpenRedLab">
 <meta property="og:locale" content="es_AR">
-<meta property="og:title" content="OpenRedLab · Simulador de Redes">
-<meta property="og:description" content="Simulador de redes para la cátedra: direccionamiento IPv4 y subredes, ruteo, NAT, DNS, DHCP, firewall y colisiones, paso a paso. Un solo archivo, sin instalar nada.">
+<meta property="og:title" content="OpenRedLab — Simulador de redes online y gratis: subredes, VLSM, VLAN y ping paso a paso">
+<meta property="og:description" content="Simulador de redes online y gratis: subredes, VLSM, VLAN, NAT, DNS y GPON. Hacé ping y mirá paso a paso en qué punto se corta y por qué. Sin instalar nada.">
 <meta property="og:url" content="https://fhleonardi.github.io/openredlab/">
-<meta property="og:image" content="https://fhleonardi.github.io/openredlab/img/apple-touch-icon.png">
+<meta property="og:image" content="https://fhleonardi.github.io/openredlab/docs/img/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="OpenRedLab mostrando un ping que falla: el paquete llega hasta R-Borde y el diagnóstico dice «No hay conexión física».">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OpenRedLab — Simulador de redes online y gratis: subredes, VLSM, VLAN y ping paso a paso">
+<meta name="twitter:description" content="Simulador de redes online y gratis: subredes, VLSM, VLAN, NAT, DNS y GPON. Hacé ping y mirá paso a paso en qué punto se corta y por qué. Sin instalar nada.">
+<meta name="twitter:image" content="https://fhleonardi.github.io/openredlab/docs/img/social-preview.png">
+<meta name="twitter:image:alt" content="OpenRedLab mostrando un ping que falla: el paquete llega hasta R-Borde y el diagnóstico dice «No hay conexión física».">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "OpenRedLab",
+  "url": "https://fhleonardi.github.io/openredlab/",
+  "description": "Simulador de redes online y gratis: subredes, VLSM, VLAN, NAT, DNS y GPON. Hacé ping y mirá paso a paso en qué punto se corta y por qué. Sin instalar nada.",
+  "applicationCategory": "EducationalApplication",
+  "operatingSystem": "Cualquiera con un navegador moderno",
+  "browserRequirements": "Requiere JavaScript",
+  "inLanguage": "es",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "license": "https://github.com/fhleonardi/openredlab/blob/main/LICENSE",
+  "screenshot": "https://fhleonardi.github.io/openredlab/docs/img/social-preview.png",
+  "codeRepository": "https://github.com/fhleonardi/openredlab",
+  "author": { "@type": "Person", "name": "Francisco Leonardi" },
+  "featureList": [
+    "Ping paso a paso con diagnóstico de la falla",
+    "Direccionamiento IPv4, subredes y VLSM",
+    "VLAN con 802.1Q, NAT, DHCP y DNS",
+    "GPON: OLT, splitter y ONT con presupuesto óptico",
+    "Captura de tráfico estilo Wireshark",
+    "Laboratorios y desafíos para clase"
+  ]
+}
+</script>
 <link rel="icon" type="image/png" href="data:image/png;base64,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">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <style>html,body{margin:0;padding:0;width:100%;height:100%;overflow-x:hidden;}#app{width:100%;height:100vh;height:100dvh;}</style>
 </head>
 <body>
 <div id="app"></div>
+<noscript>
+<h1>OpenRedLab: simulador de redes online y gratis</h1>
+<p>Armá una red en el navegador, hacé ping y mirá en qué paso se corta y por qué. Sirve para aprender direccionamiento IPv4, subredes y VLSM, VLAN, NAT, DHCP, DNS, firewall y GPON, con el recorrido del paquete paso a paso y un diagnóstico de cada falla. No necesita instalación ni cuenta, y funciona sin conexión.</p>
+<p>Para usarlo hace falta activar JavaScript. Guías: <a href="docs/guia-rapida-alumno.html">para el alumno</a>, <a href="docs/guia-docente.html">para docentes</a> y <a href="docs/guia-ia.html">para armar una red con una IA</a>. Código abierto con licencia MIT.</p>
+</noscript>
 <script>
 /* capa1-red.js — Capa 1: aritmética de direccionamiento IPv4.
  *
@@ -9583,7 +9625,7 @@ var Escenarios = (function () {
 
   // Versión de la app (semver). Cada PR que toca una capa la sube y suma su
   // entrada en CHANGELOG.md; el ensamblador controla que coincidan.
-  var VERSION_APP = "1.30.0";
+  var VERSION_APP = "1.30.1";
 
   // Versión del formato de archivo que escribe esta capa. Sube sólo si un
   // campo existente cambia o desaparece, y cada subida trae su migración.
@@ -26365,7 +26407,8 @@ var Autotest = (function () {
       var imp = "im" + "port";
       var tieneImportFn = new RegExp("\\b" + imp + "\\s*\\(").test(html);
       var srcExt = /<(script|img|iframe)[^>]+\bsrc\s*=\s*["']\s*(https?:|\/\/)/i.test(html);
-      var hrefExt = /<link[^>]+\bhref\s*=\s*["']\s*(https?:|\/\/)/i.test(html);
+      // La dirección canónica (rel="canonical") sólo le dice a los buscadores cuál es la página: no carga nada.
+      var hrefExt = /<link(?![^>]*\brel\s*=\s*["']canonical["'])[^>]+\bhref\s*=\s*["']\s*(https?:|\/\/)/i.test(html);
       var cssUrlExt = /url\s*\(\s*["']?\s*(https?:|\/\/)/i.test(html);
       var problemas = [];
       if (tieneFetch) {
