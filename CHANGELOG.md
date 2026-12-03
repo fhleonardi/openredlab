@@ -10,6 +10,11 @@ Los números siguen la forma MAYOR.MENOR.PARCHE:
 
 Los archivos de red llevan el número de su formato (`version`) y la versión del simulador que los exportó (`generador`). Un archivo de un formato anterior se actualiza solo al abrirlo.
 
+## 1.30.1 — 2026-12-03
+
+- **Al compartir el enlace se ve una captura del simulador**, no sólo el ícono: WhatsApp, LinkedIn y las redes muestran un ping que falla con su diagnóstico. El título y la descripción de la página y de las tres guías dicen mejor qué es (subredes, VLSM, VLAN, NAT, DNS, GPON), y hay un `sitemap.xml` para los buscadores.
+- **Arreglo** en el Autotest: la regla «sin peticiones de red» confundía la dirección canónica de la página con un recurso externo. Ahora la deja pasar y sigue rechazando cualquier otro `<link>` con dirección externa.
+
 ## 1.30.0 — 2026-12-03
 
 - **La velocidad de un enlace la negocian sus puertos** (SRE-1776). Cada puerto Ethernet anuncia hasta dónde llega (1000 Mbps en una PC o un router, 100 en los `fa` de un switch, de un hub y de una cámara) y el cable anda a la menor de sus dos puntas. En **Interfaces**, un puerto de cobre tiene el selector **Velocidad** (*Automática*, *Hasta 100*, *Hasta 10*); elegir un tope no corta el enlace y se puede deshacer. El panel del cable dice a cuánto anda, qué punta lo limita y cuánto tarda en transmitirse una trama de 1500 bytes; los carteles del cable y del puerto muestran la velocidad. Un hub hace andar todo su dominio de colisión a la velocidad de su puerto más lento. Un cable de cobre o de fibra cortado, o con una punta apagada, dice *sin enlace*, y uno GPON, «2,5 Gbps de bajada y 1,25 de subida, compartidos». Es informativo: el ping, la conexión y las demás pruebas dan lo mismo.

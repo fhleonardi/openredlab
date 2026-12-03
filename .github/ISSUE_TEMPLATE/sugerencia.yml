@@ -1,0 +1,16 @@
+name: Sugerencia
+description: Algo que le falta al simulador, o una idea para la clase.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Qué te gustaría poder hacer
+      description: Contá la situación (por ejemplo, un tema de la materia que hoy no se puede mostrar), no sólo la solución.
+    validations:
+      required: true
+  - type: textarea
+    id: hoy
+    attributes:
+      label: Cómo lo resolvés hoy
+      description: Si ya lo resolvés con otra herramienta o a mano, contalo.
