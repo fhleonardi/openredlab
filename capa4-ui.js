@@ -419,6 +419,7 @@ var UI = (function () {
   function reconstruirEstado() {
     descartarColisionObsoleta();
     podarFallasVivas();
+    S.velocidades = null;
     try {
       S.estado = Motor.crearEstado(topologiaSimulada());
     } catch (e) {
@@ -710,6 +711,8 @@ var UI = (function () {
     ".recorrido .tenue{color:var(--sim-tenue);font-size:12px;}",
     ".agregarpuerto{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--sim-borde);font-size:12px;}",
     ".filaif select{max-width:120px;}",
+    ".filaif label.velocidad{display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:100%;min-width:0;}",
+    ".filaif select.velocidad{max-width:100%;min-width:0;}",
     ".simbarra h1 .logo{width:28px;height:28px;vertical-align:-7px;margin-right:8px;}",
     ".simbarra h1 .subtitulo{font-weight:400;font-size:.72em;opacity:.8;margin-left:6px;}",
     // El botón de la marca se ve como el título; el borde aparece al pasar por encima y el foco, en blanco.
@@ -1760,12 +1763,7 @@ var UI = (function () {
   /* ---------------- GPON en la interfaz ---------------- */
 
   // Un cable de la red óptica: toca un splitter o el puerto de fibra de una OLT o de una ONT.
-  function esCablePon(e) {
-    return [e.a, e.b].some(function (x) {
-      var d = buscarDisp(x.dispositivo), f = buscarIface(d, x.interfaz);
-      return !!d && (Motor.esSplitter(d) || (!!f && f.medio === "fibra" && (Motor.esOlt(d) || Motor.esOnt(d))));
-    });
-  }
+  function esCablePon(e) { return Motor.esCablePon(S.topologia, e); }
 
   // En un laboratorio y en modo Docente no se dice qué está mal en la red óptica: es el ejercicio.
   function ocultaVeredictoPon() {
@@ -3222,10 +3220,56 @@ var UI = (function () {
     posicionarTip(ev);
   }
 
+  /* ---------------- Velocidad de los enlaces ---------------- */
+
+  var TEXTO_GPON = "GPON: 2,5 Gbps de bajada y 1,25 de subida, compartidos";
+
+  // Lo que anda cada cable ahora, con las fallas en vivo aplicadas. Se calcula al pedirlo y
+  // reconstruirEstado lo descarta.
+  function velocidadCable(e) {
+    if (!S.velocidades) { S.velocidades = Motor.velocidades(topologiaSimulada()); }
+    return S.velocidades[e.id] || { clase: "sin-enlace", mbps: null, limitan: [] };
+  }
+
+  // La velocidad de un cable en una línea: «velocidad 100 Mbps», «sin enlace» o la de GPON.
+  function lineaVelocidad(e, rotulo) {
+    var v = velocidadCable(e);
+    if (v.clase === "gpon") { return TEXTO_GPON; }
+    return rotulo + (v.mbps !== null ? v.mbps + " Mbps" : "sin enlace");
+  }
+
+  // Quién decide la velocidad de un cable que negocia.
+  function motivoVelocidad(v) {
+    var lentos = v.limitan.map(function (x) {
+      return x.interfaz + " de " + nombreDe(x.dispositivo) +
+        (x.tope ? ", que tiene elegido «Hasta " + v.mbps + "»" : ", que llega hasta " + v.mbps + " Mbps");
+    }).join("; y ");
+    if (v.hub) {
+      return "Un hub repite bits: todo su dominio de colisión anda a la velocidad del puerto más lento. " +
+        (lentos ? "Acá lo frena " + lentos + "." : "Acá no hay ninguno por debajo de los " + v.mbps + " Mbps del hub.");
+    }
+    return lentos ? "La limita " + lentos + "." : "Las dos puntas llegan a " + v.mbps + " Mbps.";
+  }
+
+  // Lo que tarda en salir por el cable una trama de 1500 bytes (12 000 bits).
+  function textoTransmision(mbps) {
+    var us = 12000 / mbps;
+    return us >= 1000 ? textoDb(us / 1000) + " ms" : textoDb(us) + " µs";
+  }
+
+  function textoVelocidadPuerto(d, iface) {
+    var maximo = Motor.maximoPuerto(d, iface);
+    if (maximo === null) { return ""; }
+    var anuncia = Motor.velocidadPuerto(d, iface);
+    return "velocidad: hasta " + anuncia + " Mbps" + (anuncia < maximo ? " (tope elegido)" : "");
+  }
+
   function mostrarTipPuerto(ev, d, iface) {
     ocultarFicha();
     var vecinos = vecinosDePuerto(d, iface);
+    var velocidad = textoVelocidadPuerto(d, iface);
     S.tooltip.innerHTML = "<b>" + escapar((d.nombre || d.id) + " · " + iface.id) + "</b><br>" + escapar(descripcionPuerto(d, iface)) +
+      (velocidad ? "<br>" + escapar(velocidad) : "") +
       (vecinos.length === 1 ? "<br>" + escapar(textoVecinos(vecinos)) : "") +
       (vecinos.length > 1 ? "<br>conectado a " + vecinos.length + " equipos:<br>" + vecinos.map(escapar).join("<br>") : "");
     S.tooltip.style.display = "block";
@@ -3244,7 +3288,7 @@ var UI = (function () {
       }
     }
     S.tooltip.innerHTML = "<b>" + escapar(nombreCable(e)) + "</b> " + escapar(e.tipo) + "<br>" +
-      "velocidad " + escapar(String(e.velocidadMbps)) + " Mbps, retardo " +
+      escapar(lineaVelocidad(e, "velocidad ")) + (velocidadCable(e).clase === "gpon" ? "<br>retardo " : ", retardo ") +
       escapar(String(e.retardoMs)) + " ms<br>estado " + (enlaceEnFalla(e) ? "cortado en vivo" : escapar(e.estado)) + d +
       (esCablePon(e) ? "<br>longitud " + textoDb(kmDeCable(e)) + " km" : "") +
       (sinSenalPon(e) ? "<br>" + escapar(sinSenalPon(e).detalle) : "") +
@@ -4376,9 +4420,10 @@ var UI = (function () {
       a: { dispositivo: o.dispositivo, interfaz: o.interfaz },
       b: { dispositivo: d.id, interfaz: iface.id },
       tipo: S.cableTipo, estado: "up",
-      velocidadMbps: S.cableTipo === "fibra" ? 1000 : (S.cableTipo === "wireless" ? 54 : 100),
       retardoMs: S.cableTipo === "wireless" ? 3 : 1
     };
+    // En cobre y fibra la velocidad sale de los puertos; sólo la radio la lleva escrita.
+    if (nuevo.tipo === "wireless") { nuevo.velocidadMbps = 54; }
     S.topologia.enlaces.push(nuevo);
     S.cableOrigen = null;
     reconstruirEstado(); renderLienzo(); renderPropiedades();
@@ -4859,7 +4904,7 @@ var UI = (function () {
         var sel = document.createElement("select");
         sel.innerHTML = "<option value='up'>activo</option><option value='down'>caído</option>";
         sel.value = e.estado;
-        sel.addEventListener("change", function () { empujarHistorial(); e.estado = sel.value; reconstruirEstado(); renderLienzo(); });
+        sel.addEventListener("change", function () { empujarHistorial(); e.estado = sel.value; reconstruirEstado(); renderTodo(); });
         c.appendChild(etiqueta("Estado", sel)); c.appendChild(sel);
         ["a", "b"].forEach(function (lado) {
           var selX = document.createElement("select");
@@ -4895,7 +4940,12 @@ var UI = (function () {
         }
         c.appendChild(el("p", "", escapar(nombreDe(e.a.dispositivo) + " (" + e.a.interfaz + ")") + " — " +
           escapar(nombreDe(e.b.dispositivo) + " (" + e.b.interfaz + ")") +
-          "<br>Tipo: " + escapar(palabraCable(e.tipo)) + "<br>Velocidad: " + escapar(String(e.velocidadMbps)) + " Mbps" + extra));
+          "<br>Tipo: " + escapar(palabraCable(e.tipo)) + "<br>" + escapar(lineaVelocidad(e, "Velocidad: ")) + extra));
+        var velocidad = velocidadCable(e);
+        if (velocidad.clase === "negociada") {
+          c.appendChild(el("p", "leyenda", escapar(motivoVelocidad(velocidad)) + " Una trama de 1500 bytes tarda " +
+            textoTransmision(velocidad.mbps) + " en transmitirse a esa velocidad (sin contar la latencia)."));
+        }
         if (esCablePon(e)) { campoLongitudPon(c, e); }
         // Calidad del enlace (QoS): la usa el ping de varios paquetes.
         c.appendChild(el("p", "leyenda", "<b>Calidad del enlace</b>: la latencia es lo que tarda en cruzarlo; el jitter, cuánto varía; la pérdida, qué parte de los paquetes no llega."));
@@ -5709,6 +5759,31 @@ var UI = (function () {
     return det;
   }
 
+  // El tope que anuncia un puerto de cobre al negociar. En la fibra y en un hub no hay qué elegir.
+  function controlVelocidad(fila, d, f) {
+    if (!Motor.puedeElegir(d, f)) { return; }
+    var maximo = Motor.maximoPuerto(d, f), anuncia = Motor.velocidadPuerto(d, f);
+    var sel = document.createElement("select");
+    var topes = Motor.VELOCIDADES_TOPE.filter(function (n) { return n < maximo; }).reverse();
+    sel.innerHTML = "<option value=''>Automática (hasta " + maximo + ")</option>" +
+      topes.map(function (n) { return "<option value='" + n + "'>Hasta " + n + "</option>"; }).join("");
+    sel.value = anuncia < maximo ? String(anuncia) : "";
+    sel.className = "velocidad";
+    sel.setAttribute("aria-label", "Velocidad del puerto " + f.id);
+    sel.setAttribute("data-guia", "vel-" + f.id);
+    sel.addEventListener("change", function () {
+      empujarHistorial();
+      if (sel.value) { f.velocidadMbps = Number(sel.value); } else { delete f.velocidadMbps; }
+      reconstruirEstado(); renderTodo();
+      registrar("velocidad", "Puerto " + f.id + " de " + (d.nombre || d.id) + ": velocidad " +
+        (sel.value ? "hasta " + sel.value + " Mbps." : "automática."));
+    });
+    var lab = el("label", "enlinea velocidad");
+    lab.appendChild(document.createTextNode("Velocidad"));
+    lab.appendChild(sel);
+    fila.appendChild(lab);
+  }
+
   function panelInterfaces(c, d) {
     if (d.tipo === "router") { seccionBridge(c, d); }
     if (esSwitchVlan(d)) { seccionVlan(c, d); }
@@ -5719,7 +5794,8 @@ var UI = (function () {
       var vecinos = vecinosDePuerto(d, f);
       function htmlDatos() {
         var resumenVlan = esSwitchVlan(d) ? resumenVlanPuerto(f) : "";
-        return "<b>" + escapar(f.id) + "</b> · " + escapar(palabraCable(f.medio)) +
+        var fija = Motor.puedeElegir(d, f) ? null : Motor.maximoPuerto(d, f);
+        return "<b>" + escapar(f.id) + "</b> · " + escapar(palabraCable(f.medio)) + (fija ? " · Velocidad: " + fija + " Mbps" : "") +
           "<br>" + (f.ip ? escapar(f.ip + "/" + f.prefijo) + " · " : "") + (vecinos.length ? escapar(textoVecinos(vecinos)) : "sin cable") +
           (resumenVlan ? " · " + escapar(resumenVlan) : "") +
           (estadoPuerto(d, f) === "cortado" ? " · <b>cortado</b>" : "");
@@ -5787,6 +5863,7 @@ var UI = (function () {
         fila.appendChild(labB);
       }
       controlesPuerto(fila, d, f, enl);
+      controlVelocidad(fila, d, f);
       c.appendChild(fila);
       if (admiteSubinterfaces(d, f)) { c.appendChild(bloqueSubinterfaces(d, f)); }
     });

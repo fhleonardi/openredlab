@@ -24,6 +24,7 @@
 - [DNS: de un nombre a una IP](#dns-de-un-nombre-a-una-ip)
 - [Captura: lo que pasa por un cable](#captura-lo-que-pasa-por-un-cable)
 - [Hub, switch y router: los dominios](#hub-switch-y-router-los-dominios)
+- [Velocidad de un enlace: la negocian los puertos](#velocidad-de-un-enlace-la-negocian-los-puertos)
 - [Wi-Fi: router inalámbrico y punto de acceso](#wi-fi-router-inalámbrico-y-punto-de-acceso)
 - [Fibra hasta el hogar (GPON)](#fibra-hasta-el-hogar-gpon)
 - [Calidad del enlace (QoS)](#calidad-del-enlace-qos)
@@ -326,6 +327,20 @@ Abrí el ejemplo *Dos cables entre switches (bucle)*. Los dos cables que unen lo
 - **En una red real**, sin STP, un broadcast sale por un cable, vuelve por el otro y vuelve a salir, sin parar: es una **tormenta de broadcast**, y la red se cae. Pasa lo mismo con tres o más switches unidos en anillo.
 - **En el simulador** no hay tormenta: con dos cables usa uno y deja el otro de **respaldo**. Cortá el que está usando (**Fallas en vivo**) y repetí el ping: pasa por el otro.
 - **No se suman**: dos cables de 100 Mbps no dan 200. Para eso haría falta agregación de enlaces (EtherChannel/LACP), que el simulador no modela, igual que STP.
+
+## Velocidad de un enlace: la negocian los puertos
+
+Cada puerto Ethernet anuncia hasta dónde llega, y el cable anda a **la menor velocidad de sus dos puntas**. Se llama *autonegociación*. Un puerto de PC o de router llega a 1000 Mbps, uno de switch (`fa`) a 100: por eso una PC con placa gigabit conectada a un switch de 100 anda a 100.
+
+Abrí el ejemplo *Velocidad del enlace* y elegí cada cable: el panel dice a cuánto anda y **qué punta lo limita**. Dos PC unidas directo andan a 1000.
+
+- **Elegir un tope.** En la pestaña **Interfaces** de un puerto de cobre, **Velocidad** ofrece *Automática (hasta N)* (su máximo) y *Hasta 100* o *Hasta 10*. Elegir un tope no corta el enlace: lo hace más lento, y se puede deshacer. Un puerto de fibra o de un hub muestra su velocidad y no se elige.
+- **Un hub repite bits.** No puede pasar de una velocidad a otra, así que todos los cables de un hub andan a la velocidad del puerto **más lento** de ese dominio de colisión. Un switch o un router cortan el efecto. Poné «Hasta 10» en una PC del hub del ejemplo y mirá los otros cables; después volvela a *Automática*.
+- **Cortado o apagado.** Un cable de cobre o de fibra cortado, o con una punta apagada o deshabilitada, dice *sin enlace*.
+- **Tiempo de transmisión.** El panel dice cuánto tarda en salir una trama de 1500 bytes: 1,2 ms a 10 Mbps, 120 µs a 100 y 12 µs a 1000. Es sólo el tiempo de poner los bits en el cable; no incluye la latencia ni la demora de los equipos.
+- **GPON y Wi-Fi** no negocian: la fibra óptica compartida dice *2,5 Gbps de bajada y 1,25 de subida, compartidos*, y un cable inalámbrico muestra su propia velocidad.
+
+La velocidad se ve y se explica, pero **no cambia el resultado de un ping** ni de ninguna otra prueba del simulador.
 
 ## Wi-Fi: router inalámbrico y punto de acceso
 

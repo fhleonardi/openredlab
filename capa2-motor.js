@@ -1994,6 +1994,130 @@ var Motor = (function () {
     aprenderEnConmutadores(estado, respondio.dispositivo.id, respondio.interfaz.id, respondio.interfaz.mac, registrar);
   }
 
+  /* ---------------- Velocidad de los enlaces ----------------
+   * Ethernet autonegocia: cada puerto anuncia hasta dónde llega y el cable anda a la menor de sus dos
+   * puntas. Nada de esto cambia el recorrido ni los tiempos de las pruebas. Las funciones trabajan sobre
+   * la topología (no sobre el estado), para servir igual al exportar y en la pantalla. */
+  var VELOCIDADES_TOPE = [10, 100];     // topes que se pueden elegir
+  var VELOCIDAD_HUB = 100;
+  var VELOCIDAD_RADIO = 54;             // inalámbrico sin dato
+
+  // Máximo de un puerto en Mbps; null si no negocia: radio, GPON, splitter y puertos virtuales.
+  function maximoPuerto(dispositivo, iface) {
+    if (!dispositivo || !iface || (iface.medio !== "ethernet" && iface.medio !== "fibra") || rolPon(dispositivo, iface)) { return null; }
+    if (iface.medio === "fibra") { return 1000; }
+    if (dispositivo.tipo === "switch-l2") { return esOlt(dispositivo) ? 1000 : VELOCIDAD_HUB; }
+    return dispositivo.tipo === "camara" ? 100 : 1000;
+  }
+
+  // Sólo en el cobre se elige hasta dónde anunciar; un hub no tiene nada que configurar.
+  function puedeElegir(dispositivo, iface) {
+    return maximoPuerto(dispositivo, iface) !== null && iface.medio === "ethernet" && !esHub(dispositivo);
+  }
+
+  // Lo que el puerto anuncia: su máximo, o el tope elegido si es menor.
+  function velocidadPuerto(dispositivo, iface) {
+    var maximo = maximoPuerto(dispositivo, iface);
+    if (maximo === null || !puedeElegir(dispositivo, iface)) { return maximo; }
+    return VELOCIDADES_TOPE.indexOf(iface.velocidadMbps) >= 0 && iface.velocidadMbps < maximo ? iface.velocidadMbps : maximo;
+  }
+
+  function puntasDe(porId, enlace) {
+    return [enlace.a, enlace.b].map(function (x) {
+      var d = porId[x.dispositivo] || null;
+      return { dispositivo: d, interfaz: buscarInterfaz(d, x.interfaz) };
+    });
+  }
+
+  function dispositivosPorId(topologia) {
+    var porId = {};
+    (topologia.dispositivos || []).forEach(function (d) { porId[d.id] = d; });
+    return porId;
+  }
+
+  function puntasPon(puntas) {
+    return puntas.some(function (p) { return !!rolPon(p.dispositivo, p.interfaz); });
+  }
+
+  // Un tramo de la red óptica: toca un splitter o el puerto PON de una OLT o de una ONT.
+  function esCablePon(topologia, enlace) {
+    return puntasPon(puntasDe(dispositivosPorId(topologia), enlace));
+  }
+
+  function limitante(punta) {
+    return { dispositivo: punta.dispositivo.id, interfaz: punta.interfaz.id,
+      tope: velocidadPuerto(punta.dispositivo, punta.interfaz) < maximoPuerto(punta.dispositivo, punta.interfaz) };
+  }
+
+  /* Por cada cable: { clase, mbps, nominal, hub, limitan }. clase: "negociada", "sin-enlace" (cortado, o
+   * con una punta apagada o deshabilitada), "gpon" o "radio". mbps es lo que se muestra; nominal, la menor
+   * de sus dos puntas aunque no haya enlace (cobre y fibra). limitan: las puntas que frenan; vacío si
+   * empatan o si en un medio compartido sólo limita el hub. */
+  function velocidades(topologia) {
+    var porId = dispositivosPorId(topologia);
+    var enlaces = topologia.enlaces || [];
+    var res = {};
+    var compartidos = [];                 // cables Ethernet en servicio que tocan un hub
+    enlaces.forEach(function (e) {
+      var puntas = puntasDe(porId, e);
+      var v = { clase: "sin-enlace", mbps: null, nominal: null, hub: false, limitan: [] };
+      res[e.id] = v;
+      if (e.tipo === "wireless") {
+        v.clase = "radio";
+        v.mbps = typeof e.velocidadMbps === "number" ? e.velocidadMbps : VELOCIDAD_RADIO;
+        return;
+      }
+      if (puntas.some(function (p) { return !p.interfaz; })) { return; }
+      var enServicio = e.estado === "up" && puntas.every(function (p) {
+        return p.interfaz.habilitada !== false && (esSplitter(p.dispositivo) || p.dispositivo.encendido !== false);
+      });
+      if (puntasPon(puntas)) {
+        if (enServicio) { v.clase = "gpon"; }
+        return;
+      }
+      var anuncian = puntas.map(function (p) { return velocidadPuerto(p.dispositivo, p.interfaz); });
+      if (anuncian.indexOf(null) >= 0) { return; }
+      v.nominal = Math.min(anuncian[0], anuncian[1]);
+      if (!enServicio) { return; }
+      v.clase = "negociada";
+      v.mbps = v.nominal;
+      if (anuncian[0] !== anuncian[1]) { v.limitan = [limitante(puntas[anuncian[0] < anuncian[1] ? 0 : 1])]; }
+      if (puntas.some(function (p) { return esHub(p.dispositivo); })) { compartidos.push({ id: e.id, puntas: puntas }); }
+    });
+    // Un hub repite bits: todo su dominio de colisión anda a la velocidad del más lento.
+    var padre = {};
+    function raiz(x) { while (padre[x] !== x) { padre[x] = padre[padre[x]]; x = padre[x]; } return x; }
+    compartidos.forEach(function (c) { padre[c.id] = c.id; });
+    var delHub = {};
+    compartidos.forEach(function (c) {
+      c.puntas.forEach(function (p) {
+        if (!esHub(p.dispositivo)) { return; }
+        var id = p.dispositivo.id;
+        if (delHub[id] === undefined) { delHub[id] = c.id; } else { padre[raiz(c.id)] = raiz(delHub[id]); }
+      });
+    });
+    var medios = {};
+    compartidos.forEach(function (c) { var r = raiz(c.id); (medios[r] = medios[r] || []).push(c); });
+    Object.keys(medios).forEach(function (r) {
+      var lento = Math.min.apply(null, medios[r].map(function (c) { return res[c.id].nominal; }));
+      var frenan = [];
+      if (lento < VELOCIDAD_HUB) {
+        medios[r].forEach(function (c) {
+          c.puntas.forEach(function (p) {
+            if (!esHub(p.dispositivo) && velocidadPuerto(p.dispositivo, p.interfaz) === lento) { frenan.push(limitante(p)); }
+          });
+        });
+      }
+      medios[r].forEach(function (c) {
+        var v = res[c.id];
+        v.hub = true;
+        v.mbps = lento;
+        v.limitan = frenan.slice();
+      });
+    });
+    return res;
+  }
+
   /* ---------------- Dominios de colisión y de broadcast ----------------
    * Unión de conjuntos sobre los enlaces. Colisión: comparten el medio los
    * enlaces de un mismo hub y los de una misma celda inalámbrica (un puerto
@@ -6250,6 +6374,116 @@ var Motor = (function () {
     };
   }
 
+  // Velocidad de los enlaces (SRE-1776): máximo y tope de cada puerto, y lo que negocia cada cable.
+  function pruebasVelocidad(comparar) {
+    function puerto(disp, id) { return disp.interfaces.filter(function (f) { return f.id === id; })[0]; }
+    function hub(id) { var h = fabSwitch(id); h.modelo = "hub"; h.interfaces.pop(); return h; }
+    function pc(id, tope) {
+      var d = fabPc(id, null, 24, null);
+      if (tope !== undefined) { d.interfaces[0].velocidadMbps = tope; }
+      return d;
+    }
+    function camara(id) { var d = fabPc(id, null, 24, null); d.tipo = "camara"; return d; }
+    function fibra(id, tipo, modelo, puertos) {
+      return { id: id, tipo: tipo, modelo: modelo, nombre: id, x: 0, y: 0, encendido: true, gateway: null, dns: null, rutas: [], dhcp: null,
+        interfaces: puertos.map(function (p) { return { id: p[0], nombre: p[0], medio: p[1], habilitada: true, modo: "estatico", ip: null, prefijo: 24, mac: null }; }) };
+    }
+    function olt() { return fibra("olt", "switch-l2", "olt", [["up1", "ethernet"], ["pon0", "fibra"]]); }
+    function ont() { return fibra("ont", "router", "ont", [["pon0", "fibra"], ["lan1", "ethernet"]]); }
+    function splitter() { return fibra("spl", "splitter", undefined, [["in", "fibra"], ["out1", "fibra"], ["out2", "fibra"]]); }
+    function router(id) { return fabRouter(id, [{ id: "g0/0" }, { id: "g0/1" }, { id: "fib0", medio: "fibra" }, { id: "wlan0", medio: "wireless" }]); }
+
+    var sw = fabSwitch("sw1"), r1 = router("r1"), h1 = hub("h1");
+    comparar("velocidad: máximo del cobre de switch, hub, cámara, PC, router y subida de la OLT",
+      [maximoPuerto(sw, puerto(sw, "fa0/1")), maximoPuerto(h1, puerto(h1, "fa0/1")), maximoPuerto(camara("c1"), puerto(camara("c1"), "eth0")),
+        maximoPuerto(pc("p1"), puerto(pc("p1"), "eth0")), maximoPuerto(r1, puerto(r1, "g0/0")), maximoPuerto(olt(), puerto(olt(), "up1"))],
+      [100, 100, 100, 1000, 1000, 1000]);
+    comparar("velocidad: la fibra que no es GPON llega a 1000",
+      [maximoPuerto(sw, puerto(sw, "fib0")), maximoPuerto(r1, puerto(r1, "fib0"))], [1000, 1000]);
+    comparar("velocidad: sin máximo la radio, los puertos GPON, el splitter y los puertos virtuales",
+      [maximoPuerto(r1, puerto(r1, "wlan0")), maximoPuerto(olt(), puerto(olt(), "pon0")), maximoPuerto(ont(), puerto(ont(), "pon0")),
+        maximoPuerto(splitter(), puerto(splitter(), "in")), maximoPuerto(r1, { id: "bridge", medio: "bridge" }),
+        maximoPuerto(r1, { id: "g0/0.10", medio: "vlan" })],
+      [null, null, null, null, null, null]);
+    comparar("velocidad: se elige tope en cobre, no en fibra, hub ni radio",
+      [puedeElegir(sw, puerto(sw, "fa0/1")), puedeElegir(r1, puerto(r1, "g0/0")), puedeElegir(r1, puerto(r1, "fib0")),
+        puedeElegir(h1, puerto(h1, "fa0/1")), puedeElegir(r1, puerto(r1, "wlan0"))],
+      [true, true, false, false, false]);
+    function con(disp, id, tope) { var d = JSON.parse(JSON.stringify(disp)); puerto(d, id).velocidadMbps = tope; return velocidadPuerto(d, puerto(d, id)); }
+    comparar("velocidad: el tope baja la del puerto; uno mayor o igual, o en un puerto sin selector, no hace nada",
+      [velocidadPuerto(r1, puerto(r1, "g0/0")), con(r1, "g0/0", 100), con(r1, "g0/0", 10), con(sw, "fa0/1", 1000), con(sw, "fa0/1", 100),
+        con(r1, "fib0", 10), con(h1, "fa0/1", 10), con(r1, "wlan0", 10)],
+      [1000, 100, 10, 100, 100, 1000, 100, null]);
+
+    function red(dispositivos, enlaces) { return fabTopo(dispositivos, enlaces); }
+    function uno(dispositivos, enlace) { return velocidades(red(dispositivos, [enlace]))[enlace.id]; }
+    comparar("velocidad: gigabit en las dos puntas, empate sin quien limite",
+      uno([router("r1"), router("r2")], fabEnlace("l1", "r1", "g0/0", "r2", "g0/0")),
+      { clase: "negociada", mbps: 1000, nominal: 1000, hub: false, limitan: [] });
+    comparar("velocidad: limita el switch, no el 100 que trae el cable",
+      uno([pc("p1"), fabSwitch("sw1")], fabEnlace("l1", "p1", "eth0", "sw1", "fa0/1")),
+      { clase: "negociada", mbps: 100, nominal: 100, hub: false, limitan: [{ dispositivo: "sw1", interfaz: "fa0/1", tope: false }] });
+    comparar("velocidad: limita un tope elegido",
+      uno([pc("p1"), pc("p2", 10)], fabEnlace("l1", "p1", "eth0", "p2", "eth0")),
+      { clase: "negociada", mbps: 10, nominal: 10, hub: false, limitan: [{ dispositivo: "p2", interfaz: "eth0", tope: true }] });
+    var radio = fabEnlace("w1", "r1", "wlan0", "r2", "wlan0", { tipo: "wireless" });
+    delete radio.velocidadMbps;
+    var sinDato = uno([router("r1"), router("r2")], radio);
+    radio.velocidadMbps = 300;
+    comparar("velocidad: el inalámbrico muestra su dato, o 54 si falta",
+      [sinDato.clase, sinDato.mbps, uno([router("r1"), router("r2")], radio).mbps], ["radio", 54, 300]);
+    function caso(cambiar) {
+      var t = red([pc("p1"), fabSwitch("sw1")], [fabEnlace("l1", "p1", "eth0", "sw1", "fa0/1")]);
+      cambiar(t);
+      var v = velocidades(t).l1;
+      return [v.clase, v.mbps, v.nominal];
+    }
+    comparar("velocidad: cortado, apagado o con un puerto deshabilitado no hay enlace, pero sí lo que daría",
+      [caso(function (t) { t.enlaces[0].estado = "down"; }), caso(function (t) { t.dispositivos[1].encendido = false; }),
+        caso(function (t) { t.dispositivos[0].interfaces[0].habilitada = false; })],
+      [["sin-enlace", null, 100], ["sin-enlace", null, 100], ["sin-enlace", null, 100]]);
+    var gpon = red([olt(), splitter(), ont(), pc("p1")],
+      [fabEnlace("f1", "olt", "pon0", "spl", "in", { tipo: "fibra" }), fabEnlace("f2", "spl", "out1", "ont", "pon0", { tipo: "fibra" }),
+        fabEnlace("f3", "ont", "lan1", "p1", "eth0")]);
+    var g = velocidades(gpon);
+    comparar("velocidad: los cables GPON no negocian y el de la casa sí",
+      [g.f1.clase, g.f1.mbps, g.f2.clase, g.f3.clase, g.f3.mbps], ["gpon", null, "gpon", "negociada", 1000]);
+    comparar("velocidad: la regla de cable GPON",
+      [esCablePon(gpon, gpon.enlaces[0]), esCablePon(gpon, gpon.enlaces[1]), esCablePon(gpon, gpon.enlaces[2])], [true, true, false]);
+    gpon.enlaces[1].estado = "down";
+    comparar("velocidad: un cable GPON cortado no tiene enlace", [velocidades(gpon).f2.clase, velocidades(gpon).f1.clase], ["sin-enlace", "gpon"]);
+    gpon.dispositivos[1].encendido = false;
+    gpon.enlaces[1].estado = "up";
+    comparar("velocidad: el splitter es pasivo y no se apaga", velocidades(gpon).f2.clase, "gpon");
+
+    // Un hub con tres PC (una con tope de 10) y subida a un switch, que tiene otra PC.
+    function conHub() {
+      return red([hub("h1"), pc("p1"), pc("p2"), pc("p3", 10), fabSwitch("sw1"), pc("p4")],
+        [fabEnlace("a", "p1", "eth0", "h1", "fa0/1"), fabEnlace("b", "p2", "eth0", "h1", "fa0/2"), fabEnlace("c", "p3", "eth0", "h1", "fa0/3"),
+          fabEnlace("u", "h1", "fa0/8", "sw1", "fa0/1"), fabEnlace("d", "p4", "eth0", "sw1", "fa0/2")]);
+    }
+    function mbps(t, ids) { var v = velocidades(t); return ids.map(function (id) { return v[id].mbps; }); }
+    comparar("velocidad: el hub entero anda a la del más lento y el switch corta el efecto",
+      mbps(conHub(), ["a", "b", "c", "u", "d"]), [10, 10, 10, 10, 100]);
+    var porHub = velocidades(conHub());
+    comparar("velocidad: en el hub se nombra al que frena",
+      [porHub.a.hub, porHub.u.hub, porHub.d.hub, porHub.a.limitan, porHub.a.nominal],
+      [true, true, false, [{ dispositivo: "p3", interfaz: "eth0", tope: true }], 100]);
+    var cortado = conHub();
+    cortado.enlaces[2].estado = "down";
+    var v2 = velocidades(cortado);
+    comparar("velocidad: el cable lento cortado ya no frena y, si sólo limita el hub, no se nombra a nadie",
+      [mbps(cortado, ["a", "b", "u"]), v2.a.limitan, v2.c.clase, v2.c.nominal], [[100, 100, 100], [], "sin-enlace", 10]);
+    var cadena = red([hub("h1"), hub("h2"), pc("p1"), pc("p2", 10)],
+      [fabEnlace("a", "p1", "eth0", "h1", "fa0/1"), fabEnlace("u", "h1", "fa0/8", "h2", "fa0/8"), fabEnlace("b", "p2", "eth0", "h2", "fa0/1")]);
+    comparar("velocidad: dos hubs encadenados son un solo medio", mbps(cadena, ["a", "u", "b"]), [10, 10, 10]);
+    cadena.enlaces[1].estado = "down";
+    comparar("velocidad: sin la unión, cada hub por su lado", mbps(cadena, ["a", "b"]), [100, 10]);
+    var original = conHub(), antes = JSON.stringify(original);
+    velocidades(original);
+    comparar("velocidad: calcularla no cambia la red", JSON.stringify(original) === antes, true);
+  }
+
   // Guía de configuración y diagnóstico del equipo apagado.
   function pruebasGuia(comparar) {
     function red(cambios) {
@@ -8689,6 +8923,8 @@ var Motor = (function () {
         [puerto("sw2", "r1", "g0/1"), puerto("sw2", "r2", "g0/0")], ["fa0/3", "fa0/4"]);
     })();
 
+    pruebasVelocidad(comparar);
+
     return { total: total, pasadas: pasadas, fallos: fallos };
   }
 
@@ -8714,6 +8950,12 @@ var Motor = (function () {
     esSplitter: esSplitter,
     esOlt: esOlt,
     esOnt: esOnt,
+    maximoPuerto: maximoPuerto,
+    puedeElegir: puedeElegir,
+    velocidadPuerto: velocidadPuerto,
+    velocidades: velocidades,
+    esCablePon: esCablePon,
+    VELOCIDADES_TOPE: VELOCIDADES_TOPE,
     presupuestoPon: presupuestoPon,
     problemaPon: problemaPon,
     ontsDe: ontsDe,

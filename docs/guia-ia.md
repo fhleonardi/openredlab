@@ -23,7 +23,7 @@ Preguntá lo que falte, de a pocas preguntas, y no inventes datos que cambien el
 - **Puerta de enlace y DNS:** `gateway` y `dns` en cada equipo que los use, con una IP o `null`. La puerta de enlace tiene que estar en la red del equipo: es la IP del router en esa red.
 - **Routers:** una IP por cada red que conectan, `rutas` hacia las redes que no tienen conectadas (o una ruta por defecto `0.0.0.0/0` hacia el siguiente router), y `"nat": true` en el puerto que va a internet.
 - **Internet:** el equipo de tipo `internet` es la nube. Su único puerto `eth0` lleva una IP pública en la misma red que el puerto del router que la conecta (por ejemplo 200.45.7.1/30 y el router 200.45.7.2/30). Cualquier IP pública que no sea de un equipo de la red la contesta la nube, y el DNS 8.8.8.8 resuelve nombres como google.com.
-- **Cables** (`enlaces`): cada uno con `id` único, `a` y `b` (`{ "dispositivo": id, "interfaz": puerto }`), `tipo` igual al `medio` de los dos puertos, `estado` (`"up"` activo o `"down"` caído), `velocidadMbps` y `retardoMs`. Un puerto de cobre o de fibra lleva un solo cable; un puerto inalámbrico en modo `"ap"` admite uno por cliente.
+- **Cables** (`enlaces`): cada uno con `id` único, `a` y `b` (`{ "dispositivo": id, "interfaz": puerto }`), `tipo` igual al `medio` de los dos puertos, `estado` (`"up"` activo o `"down"` caído) y `retardoMs`. En un cable de cobre o de fibra no escribas `velocidadMbps`: el simulador la calcula con los puertos, y lo que pongas se ignora (un cable inalámbrico sí la lleva, por ejemplo 54). Un puerto de cobre o de fibra lleva un solo cable; un puerto inalámbrico en modo `"ap"` admite uno por cliente.
 - **Servidor DNS** (sólo en un `servidor`): en `servicios.dns`, con `zona` (por ejemplo `oficina.local`), `recursivo` y `registros` (`nombre`, `tipo` y `valor`). Los registros tienen que ser de la zona. En un registro **A** el valor es una IP; en **CNAME, MX, NS y PTR** es un nombre, nunca una IP. Un MX puede llevar `prioridad`. El servidor es autoritativo de su zona; con `"recursivo": true` (lo normal) resuelve además los nombres de afuera, y con `false` sólo responde por su zona.
 - **Router que reenvía DNS** (como el de una casa): `"reenviaDns": true` en el router, y en el router `dns` con el servidor al que le pregunta (por ejemplo `"8.8.8.8"`). Los equipos ponen como `dns` la IP del router. Sin `reenviaDns`, el router no contesta consultas DNS.
 
@@ -33,10 +33,17 @@ Preguntá lo que falte, de a pocas preguntas, y no inventes datos que cambien el
 |---|---|---|
 | La red | `version`, `dispositivos`, `enlaces` | `nombre`, `enunciado`, `escenario` |
 | Cada equipo | `id`, `tipo`, `x`, `y`, `encendido`, `interfaces` | `nombre`, `gateway`, `dns`, `rutas`, `dhcp` |
-| Cada puerto | `id`, `medio`, `habilitada`, `prefijo` | `nombre`, `modo`, `ip`, `mac` |
-| Cada cable | `id`, `a`, `b`, `tipo`, `estado` | `velocidadMbps`, `retardoMs`, `nombre` |
+| Cada puerto | `id`, `medio`, `habilitada`, `prefijo` | `nombre`, `modo`, `ip`, `mac`, `velocidadMbps` |
+| Cada cable | `id`, `a`, `b`, `tipo`, `estado` | `retardoMs`, `nombre` |
 
 **Valores vacíos:** una IP, una puerta de enlace o un DNS sin configurar van en `null` (se acepta `""`); `rutas` en `[]`; `dhcp` y `escenario` en `null`. En un registro DNS no puede quedar nada vacío.
+
+### Velocidad de los enlaces
+
+- Un cable de cobre o de fibra anda a la **menor velocidad de sus dos puntas**. Máximos por puerto: los `fa` de un switch o de un hub y los de una cámara, 100 Mbps; el resto del cobre (PC, servidor, router, firewall, punto de acceso, ONT, internet y el `up1` de la OLT), 1000; la fibra, 1000. Un hub hace andar todo su dominio de colisión a la velocidad de su puerto más lento. La red óptica GPON y los puertos inalámbricos no negocian.
+- Para que un equipo anuncie menos de su máximo, un puerto de cobre que no sea de un hub puede llevar `"velocidadMbps": 10` (o `100`, o `1000`). Sin ese campo (o con `null`) anuncia su máximo; uno igual o mayor al máximo no cambia nada. Cualquier otro número rechaza el archivo.
+- La velocidad del cable no se escribe: se calcula. No hace falta que coincida con nada.
+- Es informativa: el ping, la conexión y el resto de las pruebas dan lo mismo con cualquier velocidad.
 
 ### Redes inalámbricas
 
@@ -150,9 +157,9 @@ Una PC, un switch, un router con NAT e internet. Es un laboratorio de una falla:
       "gateway": "192.168.10.1", "dns": "8.8.8.8", "rutas": [], "dhcp": null }
   ],
   "enlaces": [
-    { "id": "l1", "a": { "dispositivo": "r1", "interfaz": "g0/1" }, "b": { "dispositivo": "nube", "interfaz": "eth0" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 },
-    { "id": "l2", "a": { "dispositivo": "r1", "interfaz": "g0/0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/1" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 },
-    { "id": "l3", "a": { "dispositivo": "pc1", "interfaz": "eth0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/2" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 }
+    { "id": "l1", "a": { "dispositivo": "r1", "interfaz": "g0/1" }, "b": { "dispositivo": "nube", "interfaz": "eth0" }, "tipo": "ethernet", "estado": "up", "retardoMs": 1 },
+    { "id": "l2", "a": { "dispositivo": "r1", "interfaz": "g0/0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/1" }, "tipo": "ethernet", "estado": "up", "retardoMs": 1 },
+    { "id": "l3", "a": { "dispositivo": "pc1", "interfaz": "eth0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/2" }, "tipo": "ethernet", "estado": "up", "retardoMs": 1 }
   ],
   "escenario": {
     "modo": "docente",

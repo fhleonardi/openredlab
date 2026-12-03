@@ -56,7 +56,7 @@ footer{color:var(--tenue)}
 <li><strong>Puerta de enlace y DNS:</strong> <code>gateway</code> y <code>dns</code> en cada equipo que los use, con una IP o <code>null</code>. La puerta de enlace tiene que estar en la red del equipo: es la IP del router en esa red.</li>
 <li><strong>Routers:</strong> una IP por cada red que conectan, <code>rutas</code> hacia las redes que no tienen conectadas (o una ruta por defecto <code>0.0.0.0/0</code> hacia el siguiente router), y <code>"nat": true</code> en el puerto que va a internet.</li>
 <li><strong>Internet:</strong> el equipo de tipo <code>internet</code> es la nube. Su único puerto <code>eth0</code> lleva una IP pública en la misma red que el puerto del router que la conecta (por ejemplo 200.45.7.1/30 y el router 200.45.7.2/30). Cualquier IP pública que no sea de un equipo de la red la contesta la nube, y el DNS 8.8.8.8 resuelve nombres como google.com.</li>
-<li><strong>Cables</strong> (<code>enlaces</code>): cada uno con <code>id</code> único, <code>a</code> y <code>b</code> (<code>{ "dispositivo": id, "interfaz": puerto }</code>), <code>tipo</code> igual al <code>medio</code> de los dos puertos, <code>estado</code> (<code>"up"</code> activo o <code>"down"</code> caído), <code>velocidadMbps</code> y <code>retardoMs</code>. Un puerto de cobre o de fibra lleva un solo cable; un puerto inalámbrico en modo <code>"ap"</code> admite uno por cliente.</li>
+<li><strong>Cables</strong> (<code>enlaces</code>): cada uno con <code>id</code> único, <code>a</code> y <code>b</code> (<code>{ "dispositivo": id, "interfaz": puerto }</code>), <code>tipo</code> igual al <code>medio</code> de los dos puertos, <code>estado</code> (<code>"up"</code> activo o <code>"down"</code> caído) y <code>retardoMs</code>. En un cable de cobre o de fibra no escribas <code>velocidadMbps</code>: el simulador la calcula con los puertos, y lo que pongas se ignora (un cable inalámbrico sí la lleva, por ejemplo 54). Un puerto de cobre o de fibra lleva un solo cable; un puerto inalámbrico en modo <code>"ap"</code> admite uno por cliente.</li>
 <li><strong>Servidor DNS</strong> (sólo en un <code>servidor</code>): en <code>servicios.dns</code>, con <code>zona</code> (por ejemplo <code>oficina.local</code>), <code>recursivo</code> y <code>registros</code> (<code>nombre</code>, <code>tipo</code> y <code>valor</code>). Los registros tienen que ser de la zona. En un registro <strong>A</strong> el valor es una IP; en <strong>CNAME, MX, NS y PTR</strong> es un nombre, nunca una IP. Un MX puede llevar <code>prioridad</code>. El servidor es autoritativo de su zona; con <code>"recursivo": true</code> (lo normal) resuelve además los nombres de afuera, y con <code>false</code> sólo responde por su zona.</li>
 <li><strong>Router que reenvía DNS</strong> (como el de una casa): <code>"reenviaDns": true</code> en el router, y en el router <code>dns</code> con el servidor al que le pregunta (por ejemplo <code>"8.8.8.8"</code>). Los equipos ponen como <code>dns</code> la IP del router. Sin <code>reenviaDns</code>, el router no contesta consultas DNS.</li>
 </ul>
@@ -66,11 +66,18 @@ footer{color:var(--tenue)}
 <tbody>
 <tr><td>La red</td><td><code>version</code>, <code>dispositivos</code>, <code>enlaces</code></td><td><code>nombre</code>, <code>enunciado</code>, <code>escenario</code></td></tr>
 <tr><td>Cada equipo</td><td><code>id</code>, <code>tipo</code>, <code>x</code>, <code>y</code>, <code>encendido</code>, <code>interfaces</code></td><td><code>nombre</code>, <code>gateway</code>, <code>dns</code>, <code>rutas</code>, <code>dhcp</code></td></tr>
-<tr><td>Cada puerto</td><td><code>id</code>, <code>medio</code>, <code>habilitada</code>, <code>prefijo</code></td><td><code>nombre</code>, <code>modo</code>, <code>ip</code>, <code>mac</code></td></tr>
-<tr><td>Cada cable</td><td><code>id</code>, <code>a</code>, <code>b</code>, <code>tipo</code>, <code>estado</code></td><td><code>velocidadMbps</code>, <code>retardoMs</code>, <code>nombre</code></td></tr>
+<tr><td>Cada puerto</td><td><code>id</code>, <code>medio</code>, <code>habilitada</code>, <code>prefijo</code></td><td><code>nombre</code>, <code>modo</code>, <code>ip</code>, <code>mac</code>, <code>velocidadMbps</code></td></tr>
+<tr><td>Cada cable</td><td><code>id</code>, <code>a</code>, <code>b</code>, <code>tipo</code>, <code>estado</code></td><td><code>retardoMs</code>, <code>nombre</code></td></tr>
 </tbody>
 </table></div>
 <p><strong>Valores vacíos:</strong> una IP, una puerta de enlace o un DNS sin configurar van en <code>null</code> (se acepta <code>""</code>); <code>rutas</code> en <code>[]</code>; <code>dhcp</code> y <code>escenario</code> en <code>null</code>. En un registro DNS no puede quedar nada vacío.</p>
+<h3 id="velocidad-de-los-enlaces">Velocidad de los enlaces</h3>
+<ul>
+<li>Un cable de cobre o de fibra anda a la <strong>menor velocidad de sus dos puntas</strong>. Máximos por puerto: los <code>fa</code> de un switch o de un hub y los de una cámara, 100 Mbps; el resto del cobre (PC, servidor, router, firewall, punto de acceso, ONT, internet y el <code>up1</code> de la OLT), 1000; la fibra, 1000. Un hub hace andar todo su dominio de colisión a la velocidad de su puerto más lento. La red óptica GPON y los puertos inalámbricos no negocian.</li>
+<li>Para que un equipo anuncie menos de su máximo, un puerto de cobre que no sea de un hub puede llevar <code>"velocidadMbps": 10</code> (o <code>100</code>, o <code>1000</code>). Sin ese campo (o con <code>null</code>) anuncia su máximo; uno igual o mayor al máximo no cambia nada. Cualquier otro número rechaza el archivo.</li>
+<li>La velocidad del cable no se escribe: se calcula. No hace falta que coincida con nada.</li>
+<li>Es informativa: el ping, la conexión y el resto de las pruebas dan lo mismo con cualquier velocidad.</li>
+</ul>
 <h3 id="redes-inalámbricas">Redes inalámbricas</h3>
 <ul>
 <li>Cada puerto <code>wireless</code> tiene un modo de radio, <code>modoRadio</code>: <code>"ap"</code>, <code>"cliente"</code> o <code>"bridge"</code>. Si no se escribe, es <code>"ap"</code> en los puntos de acceso y los routers, y <code>"cliente"</code> en el resto.</li>
@@ -172,9 +179,9 @@ footer{color:var(--tenue)}
       "gateway": "192.168.10.1", "dns": "8.8.8.8", "rutas": [], "dhcp": null }
   ],
   "enlaces": [
-    { "id": "l1", "a": { "dispositivo": "r1", "interfaz": "g0/1" }, "b": { "dispositivo": "nube", "interfaz": "eth0" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 },
-    { "id": "l2", "a": { "dispositivo": "r1", "interfaz": "g0/0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/1" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 },
-    { "id": "l3", "a": { "dispositivo": "pc1", "interfaz": "eth0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/2" }, "tipo": "ethernet", "estado": "up", "velocidadMbps": 100, "retardoMs": 1 }
+    { "id": "l1", "a": { "dispositivo": "r1", "interfaz": "g0/1" }, "b": { "dispositivo": "nube", "interfaz": "eth0" }, "tipo": "ethernet", "estado": "up", "retardoMs": 1 },
+    { "id": "l2", "a": { "dispositivo": "r1", "interfaz": "g0/0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/1" }, "tipo": "ethernet", "estado": "up", "retardoMs": 1 },
+    { "id": "l3", "a": { "dispositivo": "pc1", "interfaz": "eth0" }, "b": { "dispositivo": "sw1", "interfaz": "fa0/2" }, "tipo": "ethernet", "estado": "up", "retardoMs": 1 }
   ],
   "escenario": {
     "modo": "docente",
