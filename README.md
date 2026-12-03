@@ -129,7 +129,7 @@ Para probar, abrí `index.html` en el navegador. El botón **Autotest** muestra 
 | [`docs/`](docs/) | Las guías para alumnos, docentes e IA (los `.html` se generan desde los `.md` con el ensamblador), con sus capturas en `docs/img/` (se rehacen con `node herramientas/capturas.js`) |
 | [`escenarios/`](escenarios/) | Laboratorios y desafíos para importar |
 | [`schema/`](schema/) | El esquema JSON del formato de red (se genera con `node herramientas/esquema.js`) |
-| [`herramientas/`](herramientas/) | El ensamblador de `index.html`, los generadores de capturas y del esquema, y las pruebas del simulador (`pruebas/`) |
+| [`herramientas/`](herramientas/) | El ensamblador de `index.html`, los generadores de capturas, del GIF de esta portada (`gif-portada.js`) y del esquema, y las pruebas del simulador (`pruebas/`) |
 | [`img/`](img/) | Logo (color y blanco), marca y favicons |
 
 ## Versiones
